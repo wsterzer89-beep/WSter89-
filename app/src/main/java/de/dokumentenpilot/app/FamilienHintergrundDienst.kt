@@ -77,7 +77,7 @@ class FamilienHintergrundDienst : Service() {
         }
         val peer = intent.getStringExtra(GERAET)
         val manager = getSystemService(NotificationManager::class.java)
-        if (peer == null || !rechte.erlaubt(peer) || !manager.areNotificationsEnabled() ||
+        if (peer == null || !AppSperre.geraetGeschuetzt(this) || !rechte.erlaubt(peer) || !manager.areNotificationsEnabled() ||
             manager.getNotificationChannel(KANAL)?.importance == NotificationManager.IMPORTANCE_NONE) {
             letzteMeldung = "Gerätefreigabe oder Benachrichtigungen fehlen. Der Dienst wurde nicht gestartet."
             abbrechen()
@@ -157,7 +157,7 @@ class FamilienHintergrundDienst : Service() {
             override fun onLinkPropertiesChanged(network: android.net.Network, properties: android.net.LinkProperties) = aufwecken()
         }
         val manager = getSystemService(NotificationManager::class.java)
-        fun aktiv() = gestartet && laufzeit.aktive(rechte::erlaubt).isNotEmpty() &&
+        fun aktiv() = gestartet && AppSperre.geraetGeschuetzt(this) && laufzeit.aktive(rechte::erlaubt).isNotEmpty() &&
             manager.areNotificationsEnabled() && manager.getNotificationChannel(KANAL)?.importance != NotificationManager.IMPORTANCE_NONE
         var beobachtet = false
         var wartet = false
@@ -184,7 +184,7 @@ class FamilienHintergrundDienst : Service() {
                 try {
                     if (!aktiv()) break
                     if (runCatching { aktuell.wlanUeberwachen(cm) }.isFailure || !netz.gueltig()) continue
-                    fun erlaubt(peer: String) = gestartet && aktuell.aktiv() && netz.gueltig() &&
+                    fun erlaubt(peer: String) = gestartet && AppSperre.geraetGeschuetzt(this) && aktuell.aktiv() && netz.gueltig() &&
                         (netz.netz == ursprungsNetz?.netz || passtZumUrsprung(netz)) && rechte.erlaubt(peer) && laufzeit.rest(peer) != 0L && manager.areNotificationsEnabled() &&
                         manager.getNotificationChannel(KANAL)?.importance != NotificationManager.IMPORTANCE_NONE
                     fun katalog() = FamilienArchivDaten.vomDatentraeger(this, owner)

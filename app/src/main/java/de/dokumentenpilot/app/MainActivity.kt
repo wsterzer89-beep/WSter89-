@@ -60,8 +60,11 @@ class MainActivity : Activity() {
     private val mappenImportKategorie = MappenImportRegeln.KATEGORIE
 
     private var entsperrt = false
-    private var anmeldungLaeuft = false
+    private var biometrieAnmeldung: android.os.CancellationSignal? = null
     private var pinAnmeldungLaeuft = false
+    private var methodeNachBestaetigung: AppSperre.Methode? = null
+    private var bestaetigteAnmeldung: (() -> Unit)? = null
+    private var sperrHinweis: Int? = null
     private var appImVordergrund = false
     private var scannerGestartet = false
     private var scannerStartZeit = 0L
@@ -391,6 +394,10 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        val anmeldung = biometrieAnmeldung
+        biometrieAnmeldung = null
+        anmeldung?.cancel()
+        bestaetigteAnmeldung = null
         archivAenderungen.unregisterOnSharedPreferenceChangeListener(archivAenderungsListener)
         familienExport?.fill(0)
         familienExport = null
@@ -424,8 +431,15 @@ class MainActivity : Activity() {
                 sperrbildschirmAnzeigen()
             }
         }
-        if (!entsperrt && !anmeldungLaeuft && !pinAnmeldungLaeuft) {
-            window.decorView.post { anmeldungStarten() }
+        if (!AppSperre.geraetGeschuetzt(this)) {
+            bestaetigteAnmeldung = null
+            FamilienHintergrundDienst.beenden(this)
+            lokalesArchivSperren()
+        } else if (!entsperrt && !pinAnmeldungLaeuft && biometrieAnmeldung == null) {
+            sperrbildschirmAnzeigen()
+            val aktion = bestaetigteAnmeldung
+            bestaetigteAnmeldung = null
+            aktion?.invoke()
         }
     }
 
@@ -448,68 +462,183 @@ class MainActivity : Activity() {
             return
         }
 
+        val anmeldung = biometrieAnmeldung
+        biometrieAnmeldung = null
+        anmeldung?.cancel()
         entsperrt = false
-        anmeldungLaeuft = false
         ++ocrGeneration
         ocrTexte.clear()
         sperrbildschirmAnzeigen()
     }
 
     private fun sperrbildschirmAnzeigen() {
-        val layout = grundLayout()
-        layout.gravity = Gravity.CENTER
-        layout.addView(markensymbol(), LinearLayout.LayoutParams(dp(76), dp(76)).apply {
-            bottomMargin = dp(12)
-        })
-        layout.addView(titelText("DokumentenPilot"))
-        layout.addView(TextView(this).apply {
-            text = getString(R.string.lock_message)
-            textSize = 16f
+        val dunkel = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val hintergrundFarbe = if (dunkel) 0xFF081A32.toInt() else 0xFFF0F7FA.toInt()
+        val panel = if (dunkel) 0xFF102C49.toInt() else Color.WHITE
+        val titelFarbe = if (dunkel) Color.WHITE else 0xFF0B2645.toInt()
+        val textFarbe = if (dunkel) 0xFFC7DAEB.toInt() else 0xFF355673.toInt()
+        val akzent = if (dunkel) 0xFF6DE7D6.toInt() else 0xFF076B65.toInt()
+        val layout = grundLayout().apply {
+            setBackgroundColor(hintergrundFarbe)
             gravity = Gravity.CENTER
-            setPadding(0, dp(12), 0, dp(20))
-        })
-        layout.addView(dunkelblauerButton(getString(R.string.lock_unlock)) {
-            anmeldungStarten()
-        })
+        }
+        val scroll = ScrollView(this).apply { isFillViewport = true }
+        val rahmen = android.widget.FrameLayout(this).apply {
+            setPadding(dp(4), dp(12), dp(4), dp(12))
+        }
+        val breite = minOf(dp(440), (resources.displayMetrics.widthPixels - dp(72)).coerceAtLeast(dp(192)))
+        val karte = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = hintergrund(panel, 24f)
+            setPadding(dp(20), dp(24), dp(20), dp(20))
+        }
+        rahmen.addView(karte, android.widget.FrameLayout.LayoutParams(breite, -2, Gravity.CENTER))
+        scroll.addView(rahmen)
+        layout.addView(scroll, LinearLayout.LayoutParams(-1, -1))
+
+        fun text(res: Int, groesse: Float, farbe: Int, fett: Boolean = false, abstand: Int = 8) =
+            TextView(this).apply {
+                setText(res)
+                textSize = groesse
+                setTextColor(farbe)
+                gravity = Gravity.CENTER
+                if (fett) setTypeface(null, Typeface.BOLD)
+                setPadding(0, dp(abstand), 0, dp(4))
+                karte.addView(this, LinearLayout.LayoutParams(-1, -2))
+            }
+
+        fun knopf(label: Int, primaer: Boolean, aktion: () -> Unit) {
+            karte.addView(Button(this).apply {
+                setText(label)
+                isAllCaps = false
+                textSize = 16f
+                minimumHeight = dp(52)
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                setTextColor(if (primaer) 0xFF082337.toInt() else akzent)
+                background = hintergrund(if (primaer) 0xFF6DE7D6.toInt() else panel, 14f)
+                setOnClickListener { aktion() }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(if (primaer) 16 else 4) })
+        }
+
+        karte.addView(markensymbol(), LinearLayout.LayoutParams(dp(76), dp(76)))
+        text(R.string.app_name, 25f, titelFarbe, fett = true)
+        text(R.string.lock_tagline, 14f, textFarbe, abstand = 2)
+        text(R.string.lock_protected_title, 21f, titelFarbe, fett = true, abstand = 18)
+        if (!AppSperre.geraetGeschuetzt(this)) {
+            text(R.string.lock_no_device_security, 16f, textFarbe)
+            knopf(R.string.lock_configure_device, true) {
+                runCatching { startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)) }
+                    .onFailure { sperrHinweis = R.string.lock_open_settings_manually; sperrbildschirmAnzeigen() }
+            }
+        } else {
+            val methode = AppSperre.methode(this)
+            val biometrie = methode != AppSperre.Methode.GERAET && AppSperre.biometrieBereit(this)
+            text(if (biometrie) R.string.lock_method_biometric_icon else R.string.lock_method_device_icon, 15f, akzent)
+            knopf(R.string.lock_unlock, true) { anmeldungStarten(if (biometrie) methode else AppSperre.Methode.GERAET) }
+            if (biometrie) knopf(R.string.lock_use_device, false) { anmeldungStarten(AppSperre.Methode.GERAET) }
+        }
+        sperrHinweis?.let { text(it, 14f, textFarbe).accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         setContentView(layout)
     }
 
-    private fun anmeldungStarten() {
-        if (entsperrt || anmeldungLaeuft || pinAnmeldungLaeuft || !appImVordergrund) return
-        anmeldungLaeuft = true
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) {
-            pinAnmeldungLaeuft = true
+    private fun lokalesArchivSperren() {
+        entsperrt = false
+        startseiteAktiv = true
+        familienSeite = false
+        familienGeteiltSeite = false
+        familienArchivNavigation = null
+        familienSuchtext = ""
+        familienZuletzt.clear()
+        familienEmpfangBeenden()
+        familienAbbrechen()
+        familienExport?.fill(0)
+        familienExport = null
+        ausstehendesErgebnis = null
+        ++ocrGeneration
+        ocrTexte.clear()
+        sperrbildschirmAnzeigen()
+    }
+
+    private fun anmeldungStarten(methode: AppSperre.Methode, neueMethode: AppSperre.Methode? = null) {
+        if (!appImVordergrund || pinAnmeldungLaeuft || biometrieAnmeldung != null ||
+            entsperrt != (neueMethode != null)) return
+        sperrHinweis = null
+        if (!AppSperre.geraetGeschuetzt(this)) {
+            FamilienHintergrundDienst.beenden(this)
+            lokalesArchivSperren()
+            return
         }
-        AppSperre.entsperren(
-            this,
-            beiErfolg = {
-                anmeldungLaeuft = false
-                pinAnmeldungLaeuft = false
-                if (!appImVordergrund) return@entsperren
-                entsperrt = true
-                familienAktivierungAnzeigen()
-                familienLinkAnzeigen()
-                ocrIndexLaden()
-                if (familienSeite && familienPilot == null && familienDialog == null) {
-                    familienTestAnzeigen()
-                } else if (startseiteAktiv) {
-                    startseiteAnzeigen()
-                } else {
-                    dokumentenAnsichtAnzeigen(aktiveKategorie)
-                }
-                ausstehendesErgebnis?.let { ergebnis ->
-                    ausstehendesErgebnis = null
-                    ergebnisVerarbeiten(ergebnis.first, ergebnis.second, ergebnis.third)
-                }
-            },
-            beiAbbruch = {
-                anmeldungLaeuft = false
-                pinAnmeldungLaeuft = false
-                if (!entsperrt) sperrbildschirmAnzeigen()
+        val gestartet = runCatching {
+            if (methode != AppSperre.Methode.GERAET && Build.VERSION.SDK_INT >= 30 && AppSperre.biometrieBereit(this)) {
+                val signal = android.os.CancellationSignal()
+                biometrieAnmeldung = signal
+                AppSperre.biometrischerDialog(this, signal, methode == AppSperre.Methode.STANDARD,
+                    beiErfolg = {
+                        if (biometrieAnmeldung === signal) {
+                            biometrieAnmeldung = null
+                            anmeldungErfolgreich()
+                        }
+                    },
+                    beiAbbruch = {
+                        if (biometrieAnmeldung === signal) {
+                            biometrieAnmeldung = null
+                            sperrHinweis = R.string.lock_auth_cancelled
+                            if (appImVordergrund && !entsperrt) sperrbildschirmAnzeigen()
+                        }
+                    })
+                true
+            } else {
+                pinAnmeldungLaeuft = true
+                methodeNachBestaetigung = neueMethode
+                AppSperre.geraeteDialog(this)
             }
-        )
-        // Auf Android 10 und älter verarbeitet onActivityResult die PIN-Anmeldung.
-        if (pinAnmeldungLaeuft) anmeldungLaeuft = false
+        }.getOrDefault(false)
+        if (!gestartet) {
+            biometrieAnmeldung = null
+            pinAnmeldungLaeuft = false
+            methodeNachBestaetigung = null
+            sperrHinweis = R.string.lock_auth_unavailable
+            if (entsperrt) meldung(getString(R.string.lock_auth_unavailable)) else sperrbildschirmAnzeigen()
+        }
+    }
+
+    private fun anmeldungErfolgreich(neueMethode: AppSperre.Methode? = null) {
+        if (!appImVordergrund || !AppSperre.geraetGeschuetzt(this)) return
+        if (verschluesselteArchivdateienVorhanden() && runCatching {
+                javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+                    .init(javax.crypto.Cipher.ENCRYPT_MODE, schluesselHolen(erzeugenErlaubt = false))
+            }.isFailure) {
+            FamilienHintergrundDienst.beenden(this)
+            sperrHinweis = R.string.lock_key_unavailable
+            lokalesArchivSperren()
+            return
+        }
+        sperrHinweis = null
+        if (neueMethode != null) {
+            if (neueMethode == AppSperre.Methode.BIOMETRIE && !AppSperre.biometrieBereit(this)) {
+                sperrHinweis = R.string.lock_biometric_unavailable
+            } else if (AppSperre.speichern(this, neueMethode)) {
+                FamilienHintergrundDienst.beenden(this)
+                sperrHinweis = R.string.lock_method_saved
+            } else {
+                sperrHinweis = R.string.lock_save_failed
+            }
+            lokalesArchivSperren()
+            return
+        }
+        entsperrt = true
+        familienAktivierungAnzeigen()
+        familienLinkAnzeigen()
+        ocrIndexLaden()
+        if (familienSeite && familienPilot == null && familienDialog == null) familienTestAnzeigen()
+        else if (startseiteAktiv) startseiteAnzeigen()
+        else dokumentenAnsichtAnzeigen(aktiveKategorie)
+        ausstehendesErgebnis?.let { ergebnis ->
+            ausstehendesErgebnis = null
+            ergebnisVerarbeiten(ergebnis.first, ergebnis.second, ergebnis.third)
+        }
     }
 
     private fun dp(wert: Int): Int {
@@ -913,6 +1042,10 @@ class MainActivity : Activity() {
             }
         )
 
+        layout.addView(dunkelblauerButton(getString(R.string.lock_security_settings)) {
+            sicherheitAnzeigen()
+        })
+
         layout.addView(
             dunkelblauerButton("← " + getString(R.string.settings_back)) {
                 startseiteAnzeigen()
@@ -920,6 +1053,41 @@ class MainActivity : Activity() {
         )
 
         setContentView(layout)
+    }
+
+    private fun sicherheitAnzeigen() {
+        if (!entsperrt || !appImVordergrund) return
+        val aktuell = AppSperre.methode(this)
+        val eintraege = buildList {
+            add(AppSperre.Methode.STANDARD to R.string.lock_method_standard)
+            add(AppSperre.Methode.GERAET to R.string.lock_method_device)
+            if (AppSperre.biometrieBereit(this@MainActivity)) add(AppSperre.Methode.BIOMETRIE to R.string.lock_method_biometric)
+        }
+        val aktuellText = when (aktuell) {
+            AppSperre.Methode.STANDARD -> R.string.lock_method_standard
+            AppSperre.Methode.GERAET -> R.string.lock_method_device
+            AppSperre.Methode.BIOMETRIE -> R.string.lock_method_biometric
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.lock_security_settings)
+            .setItems((listOf(getString(R.string.lock_now)) + eintraege.map { (methode, label) ->
+                if (methode == aktuell) getString(R.string.lock_current_method, getString(label)) else getString(label)
+            }).toTypedArray()) { _, position ->
+                if (position == 0) {
+                    sperrHinweis = null
+                    lokalesArchivSperren()
+                } else {
+                    val (methode, label) = eintraege[position - 1]
+                    if (methode != aktuell) AlertDialog.Builder(this)
+                        .setTitle(R.string.lock_change_method)
+                        .setMessage(getString(R.string.lock_confirm_change, getString(aktuellText), getString(label)))
+                        .setPositiveButton(R.string.lock_confirm_device) { _, _ ->
+                            anmeldungStarten(AppSperre.Methode.GERAET, methode)
+                        }
+                        .setNegativeButton(android.R.string.cancel, null).show()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null).show()
     }
 
     private fun assistentStarten() {
@@ -3692,6 +3860,11 @@ class MainActivity : Activity() {
     // VERSCHLÜSSELUNG
     // Schlüsselname und Dateiformat bleiben unverändert.
 
+    private fun verschluesselteArchivdateienVorhanden(): Boolean = listOf("dokumente", "ocr_index").any { name ->
+        val ordner = File(filesDir, name)
+        ordner.exists() && (ordner.listFiles()?.any { it.isFile } != false)
+    }
+
     @Synchronized
     private fun schluesselHolen(erzeugenErlaubt: Boolean = true): SecretKey {
         val keyStore = KeyStore.getInstance(
@@ -3712,11 +3885,7 @@ class MainActivity : Activity() {
         // Nie stillschweigend einen Ersatzschlüssel erzeugen, solange
         // verschlüsselte Dokumente vorhanden sind. Sonst wären bestehende
         // Dateien nach weiteren Speichervorgängen nicht mehr zuzuordnen.
-        val verschluesselteDaten = listOf("dokumente", "ocr_index").any { name ->
-            val ordner = File(filesDir, name)
-            ordner.exists() && (ordner.listFiles()?.any { it.isFile } != false)
-        }
-        if (!erzeugenErlaubt || verschluesselteDaten) {
+        if (!erzeugenErlaubt || verschluesselteArchivdateienVorhanden()) {
             throw IllegalStateException(
                 "Vorhandene Dokumente können ohne ihren ursprünglichen AndroidKeyStore-Schlüssel nicht geöffnet werden"
             )
@@ -4767,21 +4936,16 @@ class MainActivity : Activity() {
         }
 
         if (requestCode == AppSperre.PIN_ANFRAGE) {
+            val erwartet = pinAnmeldungLaeuft
+            val neueMethode = methodeNachBestaetigung
+            methodeNachBestaetigung = null
             pinAnmeldungLaeuft = false
-            anmeldungLaeuft = false
-            if (resultCode == RESULT_OK) {
-                entsperrt = true
-                familienLinkAnzeigen()
-                ocrIndexLaden()
-                if (startseiteAktiv) startseiteAnzeigen()
-                else dokumentenAnsichtAnzeigen(aktiveKategorie)
-                ausstehendesErgebnis?.let { ergebnis ->
-                    ausstehendesErgebnis = null
-                    ergebnisVerarbeiten(ergebnis.first, ergebnis.second, ergebnis.third)
-                }
-            } else {
-                entsperrt = false
-                sperrbildschirmAnzeigen()
+            if (erwartet && resultCode == RESULT_OK) {
+                if (appImVordergrund) anmeldungErfolgreich(neueMethode)
+                else bestaetigteAnmeldung = { anmeldungErfolgreich(neueMethode) }
+            } else if (erwartet) {
+                sperrHinweis = R.string.lock_auth_cancelled
+                if (appImVordergrund && !entsperrt) sperrbildschirmAnzeigen()
             }
             return
         }

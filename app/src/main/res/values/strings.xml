@@ -7,7 +7,7 @@
     <string name="settings_back">Zurück</string>
     <string name="settings_cancel">Abbrechen</string>
     <string name="lock_message">Deine Dokumente sind gesperrt.</string>
-    <string name="lock_unlock">ENTSPERREN</string>
+    <string name="lock_unlock">Archiv entsperren</string>
     <string name="home_subtitle">Deine Dokumente sicher verwalten</string>
     <string name="home_add_pdf">＋ PDF SICHER HINZUFÜGEN</string>
     <string name="home_assistant">📄 UNTERLAGEN-ASSISTENT</string>

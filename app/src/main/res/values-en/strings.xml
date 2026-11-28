@@ -7,7 +7,7 @@
     <string name="settings_back">Back</string>
     <string name="settings_cancel">Cancel</string>
     <string name="lock_message">Your documents are locked.</string>
-    <string name="lock_unlock">UNLOCK</string>
+    <string name="lock_unlock">Unlock archive</string>
     <string name="home_subtitle">Manage your documents securely</string>
     <string name="home_add_pdf">＋ ADD PDF SECURELY</string>
     <string name="home_assistant">📄 DOCUMENT ASSISTANT</string>
