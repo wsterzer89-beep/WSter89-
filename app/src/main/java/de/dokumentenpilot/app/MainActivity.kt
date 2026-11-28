@@ -1157,7 +1157,7 @@ class MainActivity : Activity() {
                 val gestartet = runCatching {
                     val netz = FamilienTestWlan.erfassen(getSystemService(android.net.ConnectivityManager::class.java))
                     check(FamilienHintergrundDienst.netzErlaubt(netz.netz))
-                    FamilienHintergrundDienst.starten(this, peer)
+                    FamilienHintergrundDienst.starten(this, peer, netz.netz)
                 }.isSuccess
                 if (gestartet) familienHintergrundAnzeigen()
                 else meldung("Prüfe das ursprüngliche private WLAN oder beende zuerst die laufenden Hintergrundfreigaben.")

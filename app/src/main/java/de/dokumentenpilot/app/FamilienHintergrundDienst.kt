@@ -9,8 +9,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.nsd.NsdManager
 import android.os.IBinder
+import android.os.Build
 import android.os.SystemClock
 
 internal class FamilienHintergrundRechte(
@@ -81,9 +83,11 @@ class FamilienHintergrundDienst : Service() {
             return START_NOT_STICKY
         }
         manager.createNotificationChannel(NotificationChannel(KANAL, "Familienarchiv im WLAN", NotificationManager.IMPORTANCE_LOW))
+        val autorisiert = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(NETZ, Network::class.java)
+                         else @Suppress("DEPRECATION") intent.getParcelableExtra<Network>(NETZ)
         val cm = getSystemService(ConnectivityManager::class.java)
         val netz = runCatching { FamilienTestWlan.erfassen(cm) }.getOrNull()
-        if (netz == null) {
+        if (netz == null || netz.netz != autorisiert) {
             if (!gestartet) abbrechen()
             return START_NOT_STICKY
         }
@@ -218,6 +222,7 @@ class FamilienHintergrundDienst : Service() {
 
     companion object {
         private const val GERAET = "geraet"
+        private const val NETZ = "netz"
         internal const val KANAL = "familien_archiv_wlan"
         private const val START = "de.dokumentenpilot.app.FAMILIEN_HINTERGRUND_START"
         private const val STOPP = "de.dokumentenpilot.app.FAMILIEN_HINTERGRUND_STOPP"
@@ -228,8 +233,9 @@ class FamilienHintergrundDienst : Service() {
             val dienst = instanz ?: return 0L
             return if (dienst.rechte.erlaubt(peer)) dienst.laufzeit.rest(peer) else 0L
         }
-        internal fun starten(context: Context, peer: String) = context.startForegroundService(
-            Intent(context, FamilienHintergrundDienst::class.java).setAction(START).putExtra(GERAET, peer))
+        internal fun starten(context: Context, peer: String, netz: Network) = context.startForegroundService(
+            Intent(context, FamilienHintergrundDienst::class.java).setAction(START)
+                .putExtra(GERAET, peer).putExtra(NETZ, netz))
         internal fun dauerAendern(peer: String, neu: FamilienFreigabedauer) {
             instanz?.let {
                 it.laufzeit.aendern(peer, neu)
