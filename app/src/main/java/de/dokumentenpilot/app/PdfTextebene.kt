@@ -12,12 +12,12 @@ internal object PdfTextebene {
     private val wort = Regex("[\\p{L}\\p{N}]{2,}")
 
     fun nutzbar(text: String): Boolean =
-        text.length <= MAX_TEXT && text.count { it.isLetter() } >= 24 &&
+        text.length <= MAX_TEXT && text.count { it.isLetter() } >= 36 &&
             wort.findAll(text).take(4).count() == 4 &&
             text.count { it == '\uFFFD' || (it.isISOControl() && !it.isWhitespace()) } <= text.length / 20
 
     fun gedrehtenTextKorrigieren(text: String): String {
-        if (text.isBlank() || nutzbar(text)) return text
+        if (text.isBlank() || (nutzbar(text) && text.length > 256)) return text
         val original = SynonymKatalog.erkannteArten(text).size
         val umgedreht = text.lineSequence().joinToString("\n") { it.reversed() }
         return if (SynonymKatalog.erkannteArten(umgedreht).size > original) umgedreht else text

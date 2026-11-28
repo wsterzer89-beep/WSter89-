@@ -39,7 +39,9 @@ class OcrOptimierungTest {
         assertTrue(neu.indexOf("Mietvertrag") < neu.indexOf("Kontoauszug"))
         assertTrue(neu.indexOf("Kontoauszug") < neu.indexOf("Versicherung"))
         assertEquals(listOf(1 to 3, 2 to 3, 3 to 3), fortschritt)
-        Log.i("DokumentenPilotOCR", "Synthetische Misch-PDF (3 Seiten): raster_ms=$altMs optimiert_ms=$neuMs")
+        val messung = "Synthetische Misch-PDF (3 Seiten): raster_ms=$altMs optimiert_ms=$neuMs"
+        Log.i("DokumentenPilotOCR", messung)
+        println(messung)
     }
 
     @Test fun warteschlangeSpeichertUndEntdoppeltAuftraege() {

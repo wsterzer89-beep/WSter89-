@@ -170,10 +170,11 @@ object OcrHilfe {
                                             ""
                                         }
                                     }
-                                    if (ergebnis != null && seitenText.isNotBlank()) {
+                                    if (textebene && ergebnis != null) {
                                         val vorhandeneArten = SynonymKatalog.erkannteArten(latein).toSet()
                                         val eingebetteteArten = SynonymKatalog.erkannteArten(seitenText)
-                                        if (vorhandeneArten.isEmpty() || !vorhandeneArten.containsAll(eingebetteteArten)) {
+                                        val kurzerText = latein.count { it.isLetter() } < 48 && vorhandeneArten.size < 2
+                                        if (kurzerText || !vorhandeneArten.containsAll(eingebetteteArten)) {
                                             val ergaenzung = try {
                                                 val lokal = lokaleOcr.getOrPut("deu+eng") {
                                                     LokaleSchriftOcr.oeffnen(context, "deu+eng")
