@@ -4450,7 +4450,7 @@ class MainActivity : Activity() {
         // Indexed documents are immutable; names, categories and permissions never invalidate text.
         val passende = dokumente.mapTo(mutableSetOf()) { it.first }
         val auftrag = generateSequence { ocrWarteschlange.naechster(ladegeraet) }.firstOrNull {
-            val gueltig = it.id in passende && !ocrDatei(it.id).isFile
+            val gueltig = it.id in passende && it.id !in ocrTexte
             if (!gueltig) ocrWarteschlange.abschliessen(it.id)
             gueltig
         } ?: run { ocrStatusAktualisieren(); return }
@@ -4552,7 +4552,7 @@ class MainActivity : Activity() {
 
                 if (datei.exists()) {
                     try {
-                        val klartext = datenEntschluesseln(datei.readBytes())
+                        val klartext = datenEntschluesseln(android.util.AtomicFile(datei).readFully())
                         try {
                             val text = klartext.toString(Charsets.UTF_8)
                             if (text.isNotBlank()) geladeneTexte[name] = text
@@ -4589,7 +4589,7 @@ class MainActivity : Activity() {
 
     private fun ocrManuellEinreihen(ids: List<String>) {
         if (!entsperrt || !appImVordergrund || ocrWarteschlange.modus == OcrWarteschlange.Modus.AUS) return
-        val neu = ids.filter { !ocrDatei(it).isFile }.map { OcrWarteschlange.Auftrag(it, null, true) }
+        val neu = ids.filter { it !in ocrTexte }.map { OcrWarteschlange.Auftrag(it, null, true) }
         if (neu.isEmpty()) {
             meldung(getString(R.string.ocr_no_pending))
             return

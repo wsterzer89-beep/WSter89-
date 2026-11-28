@@ -16,6 +16,13 @@ internal object PdfTextebene {
             wort.findAll(text).take(4).count() == 4 &&
             text.count { it == '\uFFFD' || (it.isISOControl() && !it.isWhitespace()) } <= text.length / 20
 
+    fun gedrehtenTextKorrigieren(text: String): String {
+        if (text.isBlank() || nutzbar(text)) return text
+        val original = SynonymKatalog.erkannteArten(text).size
+        val umgedreht = text.lineSequence().joinToString("\n") { it.reversed() }
+        return if (SynonymKatalog.erkannteArten(umgedreht).size > original) umgedreht else text
+    }
+
     /** PDFBox runs entirely in memory. Parse only once and keep the page separators. */
     fun aeltereAndroidVersionen(context: Context, bytes: ByteArray, seiten: Int): Map<Int, String> {
         if (bytes.size > 20 * 1024 * 1024 || seiten > 500) return emptyMap()

@@ -93,7 +93,7 @@ object OcrHilfe {
                             if (Thread.currentThread().isInterrupted) throw InterruptedException()
                             fortschritt(seiteNummer + 1, renderer.pageCount)
                             renderer.openPage(seiteNummer).use seitenVerarbeitung@{ seite ->
-                                val seitenText = if (textebene && Build.VERSION.SDK_INT >= 35) runCatching {
+                                val eingebetteterText = if (textebene && Build.VERSION.SDK_INT >= 35) runCatching {
                                     val inhalte = seite.textContents
                                     val bloecke = inhalte.mapNotNull { inhalt ->
                                         val grenzen = inhalt.bounds.singleOrNull() ?: return@mapNotNull null
@@ -104,6 +104,7 @@ object OcrHilfe {
                                         OcrLesereihenfolge.sortieren(bloecke, seite.width) else null
                                     sortiert?.joinToString("\n") { it.text } ?: inhalte.joinToString("\n") { it.text }
                                 }.getOrDefault("") else eingebettet[seiteNummer].orEmpty()
+                                val seitenText = PdfTextebene.gedrehtenTextKorrigieren(eingebetteterText)
                                 if (PdfTextebene.nutzbar(seitenText)) {
                                     erkannteTexte.append(seitenText).append("\n")
                                     return@seitenVerarbeitung
@@ -146,7 +147,7 @@ object OcrHilfe {
                                         }
                                     } else null
 
-                                    val latein = if (ergebnis != null) {
+                                    var latein = if (ergebnis != null) {
                                         val bloecke = ergebnis.textBlocks.mapNotNull { block ->
                                             block.boundingBox?.let {
                                                 OcrLesereihenfolge.Block(block.text, it.left, it.top, it.right, it.bottom)
@@ -167,6 +168,26 @@ object OcrHilfe {
                                         } catch (fehler: Exception) {
                                             if (ersterFehler == null) ersterFehler = fehler
                                             ""
+                                        }
+                                    }
+                                    if (ergebnis != null && seitenText.isNotBlank()) {
+                                        val vorhandeneArten = SynonymKatalog.erkannteArten(latein).toSet()
+                                        val eingebetteteArten = SynonymKatalog.erkannteArten(seitenText)
+                                        if (vorhandeneArten.isEmpty() || !vorhandeneArten.containsAll(eingebetteteArten)) {
+                                            val ergaenzung = try {
+                                                val lokal = lokaleOcr.getOrPut("deu+eng") {
+                                                    LokaleSchriftOcr.oeffnen(context, "deu+eng")
+                                                }
+                                                lokalerLateinText(lokal, bitmap)
+                                            } catch (fehler: InterruptedException) {
+                                                throw fehler
+                                            } catch (_: Exception) {
+                                                ""
+                                            }
+                                            if (!vorhandeneArten.containsAll(SynonymKatalog.erkannteArten(ergaenzung))) {
+                                                latein = listOf(latein, ergaenzung).filter { it.isNotBlank() }
+                                                    .distinct().joinToString("\n")
+                                            }
                                         }
                                     }
                                     val strukturierteListe = UnterlagenErkennung.listenpunkteErkennen(latein).size >= 2
@@ -214,6 +235,10 @@ object OcrHilfe {
                                         }
                                     }
                                     erkannteTexte.append(besterText.ifBlank { seitenText })
+                                    if (besterText.isNotBlank() &&
+                                        !SynonymKatalog.erkannteArten(besterText).containsAll(SynonymKatalog.erkannteArten(seitenText))) {
+                                        erkannteTexte.append("\n").append(seitenText)
+                                    }
                                     // Keep the Latin result if the selected model lost known document families.
                                     if (!SynonymKatalog.erkannteArten(besterText).containsAll(lateinArten)) {
                                         val vorhandeneZeilen = besterText.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
