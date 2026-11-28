@@ -47,6 +47,7 @@ import javax.crypto.SecretKey
 class MainActivity : Activity() {
 
     private companion object {
+        val ocrArbeiter = java.util.concurrent.Executors.newSingleThreadExecutor()
         val externerImportArbeiter = java.util.concurrent.ThreadPoolExecutor(
             1, 1, 0L, java.util.concurrent.TimeUnit.MILLISECONDS, java.util.concurrent.ArrayBlockingQueue(1)
         )
@@ -135,17 +136,39 @@ class MainActivity : Activity() {
     // OCR-Texte liegen nur während der Nutzung
     // entschlüsselt im Arbeitsspeicher.
     private val ocrTexte = mutableMapOf<String, String>()
-    private var ocrLaeuft = false
-    private var ocrGeneration = 0
+    private val ocrWarteschlange by lazy { OcrWarteschlange(this) }
+    private class OcrLauf(val auftrag: OcrWarteschlange.Auftrag) {
+        @Volatile var abgebrochen = false
+        private var arbeiter: Thread? = null
+        @Synchronized fun starten(): Boolean {
+            if (abgebrochen) return false
+            arbeiter = Thread.currentThread()
+            return true
+        }
+        @Synchronized fun beenden() { arbeiter = null }
+        @Synchronized fun abbrechen() {
+            abgebrochen = true
+            arbeiter?.interrupt()
+        }
+    }
+    private var ocrLauf: OcrLauf? = null
+    private var ocrFortschritt: Pair<Int, Int>? = null
+    @Volatile private var ocrGeneration = 0
     private var ocrIndexLaedt = false
-    private val laufendeImportOcr = mutableSetOf<String>()
+    private var ocrAkkuBeobachtet = false
+    private val ocrAkkuBeobachter = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context, intent: Intent) {
+            if (ocrWarteschlange.nurLaden && !ocrLaedtAkku() && ocrLauf?.auftrag?.manuell != true) ocrLauf?.abbrechen()
+            ocrNaechstenStarten()
+        }
+    }
     private var startseitenArbeitsanzeige: android.widget.ProgressBar? = null
 
     private var importVorbereitungLaeuft = false
 
     private fun startseitenArbeitsstatusAktualisieren() {
         startseitenArbeitsanzeige?.visibility = if (startseiteAktiv && entsperrt &&
-            (importVorbereitungLaeuft || ocrIndexLaedt || ocrLaeuft || laufendeImportOcr.isNotEmpty())) View.VISIBLE else View.GONE
+            (importVorbereitungLaeuft || ocrIndexLaedt || ocrLauf != null)) View.VISIBLE else View.GONE
     }
 
     private val einstellungen by lazy {
@@ -513,7 +536,6 @@ class MainActivity : Activity() {
         kategorie.setSelection(vorgeschlagen.takeIf { it >= 0 } ?: ziele.indexOf("Allgemein").coerceAtLeast(0))
         val mappe = picker(R.string.external_import_folder, listOf(getString(R.string.external_import_no_folder)) + mappen.map { it.name })
         var weiter = false
-        var ocrUebernimmt = false
         val dialog = AlertDialog.Builder(this)
             .setTitle(getString(R.string.external_import_progress, serie.position, serie.quellen.size))
             .setView(ScrollView(this).apply { addView(inhalt) })
@@ -526,7 +548,7 @@ class MainActivity : Activity() {
             if (externerImportDialog === dialog) externerImportDialog = null
             vorschau.setImageDrawable(null)
             datei.vorschau.recycle()
-            if (!ocrUebernimmt) datei.pdf.fill(0)
+            datei.pdf.fill(0)
             if (externerImport === serie) {
                 serie.aktiv = false
                 if (weiter) externenImportFortsetzen() else {
@@ -571,8 +593,7 @@ class MainActivity : Activity() {
                         ordner.speichern(aktuell)
                     }.isSuccess
                     if (!mappeGespeichert) meldung(getString(R.string.external_import_folder_failed))
-                    importOcrStarten(id, datei.pdf, null, pufferFreigeben = true)
-                    ocrUebernimmt = true
+                    importOcrEinreihen(id)
                 }
             }
             weiter = true
@@ -631,6 +652,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        ocrLauf?.abbrechen()
         externenImportVerwerfen()
         val anmeldung = biometrieAnmeldung
         biometrieAnmeldung = null
@@ -680,11 +702,26 @@ class MainActivity : Activity() {
             aktion?.invoke()
         }
         externenImportFortsetzen()
+        if (!ocrAkkuBeobachtet) {
+            val filter = android.content.IntentFilter().apply {
+                addAction(Intent.ACTION_POWER_CONNECTED)
+                addAction(Intent.ACTION_POWER_DISCONNECTED)
+            }
+            androidx.core.content.ContextCompat.registerReceiver(this, ocrAkkuBeobachter, filter,
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+            ocrAkkuBeobachtet = true
+        }
+        ocrNaechstenStarten()
     }
 
     override fun onStop() {
         super.onStop()
         appImVordergrund = false
+        ocrLauf?.abbrechen()
+        if (ocrAkkuBeobachtet) {
+            unregisterReceiver(ocrAkkuBeobachter)
+            ocrAkkuBeobachtet = false
+        }
         if (externerImport?.aktiv == true || externerImportDialog != null) externenImportVerwerfen()
         familienSuchtext = ""
         familienArchivNavigation = null
@@ -785,6 +822,7 @@ class MainActivity : Activity() {
     }
 
     private fun lokalesArchivSperren() {
+        ocrLauf?.abbrechen()
         externenImportVerwerfen()
         entsperrt = false
         startseiteAktiv = true
@@ -1290,6 +1328,8 @@ class MainActivity : Activity() {
             sicherheitAnzeigen()
         })
 
+        layout.addView(dunkelblauerButton(getString(R.string.ocr_settings)) { ocrEinstellungenAnzeigen() })
+
         layout.addView(
             dunkelblauerButton("← " + getString(R.string.settings_back)) {
                 startseiteAnzeigen()
@@ -1297,6 +1337,55 @@ class MainActivity : Activity() {
         )
 
         setContentView(layout)
+    }
+
+    private fun ocrEinstellungenAnzeigen() {
+        if (!entsperrt || !appImVordergrund) return
+        val modus = ocrWarteschlange.modus
+        val modusTexte = listOf(R.string.ocr_automatic, R.string.ocr_manual, R.string.ocr_disabled)
+        val offene = ocrWarteschlange.auftraege().size
+        val aktionen = listOf(
+            getString(R.string.ocr_mode, getString(modusTexte[modus.ordinal])),
+            getString(if (ocrWarteschlange.nurLaden) R.string.ocr_charging_on else R.string.ocr_charging_off),
+            getString(if (ocrWarteschlange.pausiert) R.string.ocr_resume else R.string.ocr_pause),
+            getString(R.string.ocr_analyze_pending),
+            getString(R.string.ocr_cancel)
+        )
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.ocr_settings_pending, offene))
+            .setItems(aktionen.toTypedArray()) { _, auswahl ->
+                if (!entsperrt || !appImVordergrund) return@setItems
+                when (auswahl) {
+                    0 -> AlertDialog.Builder(this).setTitle(R.string.ocr_settings)
+                        .setSingleChoiceItems(modusTexte.map { getString(it) }.toTypedArray(), modus.ordinal) { dialog, index ->
+                            dialog.dismiss()
+                            if (!entsperrt || !appImVordergrund) return@setSingleChoiceItems
+                            ocrWarteschlange.modus = OcrWarteschlange.Modus.entries[index]
+                            ocrLauf?.abbrechen()
+                            ocrNaechstenStarten()
+                        }.setNegativeButton(android.R.string.cancel, null).show()
+                    1 -> {
+                        ocrWarteschlange.nurLaden = !ocrWarteschlange.nurLaden
+                        if (ocrWarteschlange.nurLaden && !ocrLaedtAkku() && ocrLauf?.auftrag?.manuell != true) ocrLauf?.abbrechen()
+                        ocrNaechstenStarten()
+                    }
+                    2 -> {
+                        ocrWarteschlange.pausiert = !ocrWarteschlange.pausiert
+                        if (ocrWarteschlange.pausiert) ocrLauf?.abbrechen()
+                        ocrNaechstenStarten()
+                    }
+                    3 -> {
+                        if (modus == OcrWarteschlange.Modus.AUS) meldung(getString(R.string.ocr_disabled))
+                        else ocrManuellEinreihen(dokumente.map { it.first })
+                    }
+                    4 -> {
+                        ocrLauf?.abbrechen()
+                        ocrWarteschlange.verwerfen()
+                        ocrStatusAktualisieren()
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null).show()
     }
 
     private fun sicherheitAnzeigen() {
@@ -1814,7 +1903,7 @@ class MainActivity : Activity() {
                             val id = familienPdfSpeichern(peer, pdfDateiname(titel), importBytes, ziel)
                             if (id != null) {
                                 listeAktualisieren()
-                                importOcrStarten(id, importBytes.copyOf(), null, pufferFreigeben = true)
+                                importOcrEinreihen(id)
                             }
                             true
                         } finally {
@@ -1865,7 +1954,7 @@ class MainActivity : Activity() {
                         val regeln = store.lesen(owner, peer) ?: return null
                         return eintrag.takeIf {
                             eintrag.titel == angeboten.titel && doc.kategorie == angeboten.quellKategorie &&
-                                !regeln.ausgeschlossen(doc) && !ocrLaeuft && doc.id !in laufendeImportOcr &&
+                                !regeln.ausgeschlossen(doc) &&
                                 FamilienBerechtigungen.erlaubt(peer, doc, FamilienBerechtigungen.Aktion.ANSEHEN, regeln.freigaben) &&
                                 FamilienBerechtigungen.erlaubt(peer, doc, FamilienBerechtigungen.Aktion.LOESCHEN, regeln.freigaben)
                         }
@@ -2019,6 +2108,7 @@ class MainActivity : Activity() {
                                 return@runOnUiThread
                             }
                         }
+                        importOcrEinreihen(id)
                         meldung("PDF wurde verschlüsselt ins eigene Archiv übernommen.")
                     }
                     FamilienArchivAustausch.Kopie.VERSENDEN -> {
@@ -3852,7 +3942,8 @@ class MainActivity : Activity() {
                             }
 
                             meldung(getString(R.string.ui_text_026))
-                            importOcrStarten(dokumentId, pdfDaten, anfrageMappeFuerScan)
+                            pdfDaten.fill(0)
+                            importOcrEinreihen(dokumentId, anfrageMappeFuerScan)
                         } catch (e: Exception) {
                             aktiveAnfrageMappeId = null
                             meldung(
@@ -4339,81 +4430,107 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun importOcrStarten(dokumentId: String, pdfDaten: ByteArray, anfrageMappeId: String?, pufferFreigeben: Boolean = false) {
-        laufendeImportOcr.add(dokumentId)
-        ocrStatusAktualisieren()
-        Thread {
-            try {
-                val text = OcrHilfe.textAusPdf(applicationContext, pdfDaten)
-                ocrTextSpeichern(dokumentId, text)
-                val anforderungen = if (anfrageMappeId != null) {
-                    UnterlagenErkennung.anforderungenErkennen(text)
-                } else emptyList()
+    private fun importOcrEinreihen(id: String, mappe: String? = null) {
+        if (!ocrDatei(id).isFile) {
+            ocrWarteschlange.einreihen(listOf(OcrWarteschlange.Auftrag(id, mappe, false)))
+        }
+        ocrNaechstenStarten()
+    }
 
-                runOnUiThread {
-                    laufendeImportOcr.remove(dokumentId)
-                    startseitenArbeitsstatusAktualisieren()
-                    if (anfrageMappeId != null && anforderungen.isNotEmpty()) {
-                        val verwaltung = UnterlagenMappen(this)
-                        val mappen = verwaltung.laden()
-                        val mappe = mappen.find { it.id == anfrageMappeId }
-                        if (mappe != null) {
-                            for (anforderung in anforderungen) {
-                                val art = anforderung.dokumentenart
-                                mappe.anforderungen.removeAll { it.dokumentenart == art }
-                                mappe.anforderungen.add(anforderung)
-                                if (art !in mappe.angeforderteUnterlagen) {
-                                    mappe.angeforderteUnterlagen.add(art)
+    private fun ocrLaedtAkku(): Boolean {
+        val status = registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            ?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1)
+        return status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == android.os.BatteryManager.BATTERY_STATUS_FULL
+    }
+
+    private fun ocrNaechstenStarten() {
+        if (ocrLauf != null || !entsperrt || !appImVordergrund || isDestroyed || isFinishing || ocrIndexLaedt) return
+        val ladegeraet = !ocrWarteschlange.nurLaden || ocrLaedtAkku()
+        // Indexed documents are immutable; names, categories and permissions never invalidate text.
+        val passende = dokumente.mapTo(mutableSetOf()) { it.first }
+        val auftrag = generateSequence { ocrWarteschlange.naechster(ladegeraet) }.firstOrNull {
+            val gueltig = it.id in passende && !ocrDatei(it.id).isFile
+            if (!gueltig) ocrWarteschlange.abschliessen(it.id)
+            gueltig
+        } ?: run { ocrStatusAktualisieren(); return }
+        val lauf = OcrLauf(auftrag)
+        ocrLauf = lauf
+        ocrStatusAktualisieren()
+        listeAktualisieren()
+        ocrArbeiter.execute {
+            var text: String? = null
+            var anforderungen = emptyList<UnterlagenAnforderung>()
+            try {
+                if (lauf.starten()) {
+                    val pdf = dokumentEntschluesseln(auftrag.id)
+                    try {
+                        if (!lauf.abgebrochen) text = OcrHilfe.textAusPdfMitFortschritt(applicationContext, pdf) { seite, gesamt ->
+                            runOnUiThread {
+                                if (ocrLauf === lauf && !lauf.abgebrochen) {
+                                    ocrFortschritt = seite to gesamt
+                                    ocrStatusAktualisieren()
                                 }
                             }
-                            verwaltung.speichern(mappen)
                         }
-                    }
-                    if (entsperrt) {
-                        ocrTexte[dokumentId] = text
-                        if (!startseiteAktiv) listeAktualisieren()
-                        ocrStatusAktualisieren()
-                        if (anfrageMappeId != null) {
-                            meldung(
-                                if (anforderungen.isEmpty()) "Keine Unterlagenanforderungen erkannt"
-                                else "${anforderungen.size} Unterlagenanforderungen erkannt"
-                            )
-                        }
+                    } finally { pdf.fill(0) }
+                    if (!lauf.abgebrochen && auftrag.mappe != null) {
+                        anforderungen = text?.let(UnterlagenErkennung::anforderungenErkennen).orEmpty()
                     }
                 }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    laufendeImportOcr.remove(dokumentId)
-                    ocrStatusAktualisieren()
-                    if (entsperrt) meldung(getString(R.string.ui_text_044))
-                }
+            } catch (_: Exception) {
+                text = null
             } finally {
-                if (pufferFreigeben) pdfDaten.fill(0)
+                lauf.beenden()
+                Thread.interrupted()
             }
-        }.start()
+            runOnUiThread {
+                if (ocrLauf !== lauf) return@runOnUiThread
+                ocrLauf = null
+                ocrFortschritt = null
+                if (!lauf.abgebrochen && entsperrt && appImVordergrund && !isDestroyed && !isFinishing &&
+                    dokumente.any { it.first == auftrag.id } && File(filesDir, "dokumente/${auftrag.id}").isFile) {
+                    val erkannt = text
+                    val gespeichert = erkannt != null && runCatching { ocrTextSpeichern(auftrag.id, erkannt) }.isSuccess
+                    ocrWarteschlange.abschliessen(auftrag.id, fehler = !gespeichert)
+                    if (gespeichert) {
+                        ocrTexte[auftrag.id] = erkannt
+                        auftrag.mappe?.let { mappe ->
+                            if (anforderungen.isNotEmpty()) runCatching { ocrMappenanforderungenSpeichern(mappe, anforderungen) }
+                        }
+                    }
+                }
+                listeAktualisieren()
+                ocrNaechstenStarten()
+            }
+        }
+    }
+
+    private fun ocrMappenanforderungenSpeichern(mappeId: String, anforderungen: List<UnterlagenAnforderung>) {
+        val verwaltung = UnterlagenMappen(this)
+        val mappen = verwaltung.laden()
+        val mappe = mappen.find { it.id == mappeId } ?: return
+        for (anforderung in anforderungen) {
+            val art = anforderung.dokumentenart
+            mappe.anforderungen.removeAll { it.dokumentenart == art }
+            mappe.anforderungen.add(anforderung)
+            if (art !in mappe.angeforderteUnterlagen) mappe.angeforderteUnterlagen.add(art)
+        }
+        verwaltung.speichern(mappen)
     }
 
     private fun ocrStatusAktualisieren() {
         startseitenArbeitsstatusAktualisieren()
-        if (
-            startseiteAktiv ||
-            !::ocrAnzeige.isInitialized ||
-            !::ocrButton.isInitialized
-        ) {
-            return
-        }
-
+        if (!entsperrt || startseiteAktiv || !::ocrAnzeige.isInitialized || !::ocrButton.isInitialized) return
         val anzahl = dokumente.count { ocrTexte.containsKey(it.first) }
-
-        ocrAnzeige.text = if (ocrIndexLaedt) {
-            "Textsuche wird geladen ..."
-        } else if (importVorbereitungLaeuft || ocrLaeuft || laufendeImportOcr.isNotEmpty()) {
-            "Texterkennung läuft im Hintergrund ..."
-        } else {
-            "$anzahl von ${dokumente.size} Dokumenten für die Textsuche erfasst"
+        val fortschritt = ocrFortschritt
+        ocrAnzeige.text = when {
+            ocrIndexLaedt -> getString(R.string.ocr_loading)
+            ocrLauf?.abgebrochen == false && fortschritt != null -> getString(R.string.ocr_progress, fortschritt.first, fortschritt.second)
+            ocrLauf?.abgebrochen == false -> getString(R.string.ocr_running)
+            else -> getString(R.string.ocr_indexed, anzahl, dokumente.size)
         }
-
-        ocrButton.isEnabled = !importVorbereitungLaeuft && !ocrLaeuft && !ocrIndexLaedt && laufendeImportOcr.isEmpty()
+        ocrButton.isEnabled = ocrWarteschlange.modus != OcrWarteschlange.Modus.AUS && !ocrIndexLaedt
     }
 
     private fun ocrIndexLaden() {
@@ -4429,16 +4546,17 @@ class MainActivity : Activity() {
             val geladeneTexte =
                 mutableMapOf<String, String>()
 
-            namen.forEach { name ->
+            for (name in namen) {
+                if (generation != ocrGeneration) return@Thread
                 val datei = ocrDatei(name)
 
                 if (datei.exists()) {
                     try {
-                        val text = String(
-                            datenEntschluesseln(datei.readBytes()),
-                            Charsets.UTF_8
-                        )
-                        if (text.isNotBlank()) geladeneTexte[name] = text
+                        val klartext = datenEntschluesseln(datei.readBytes())
+                        try {
+                            val text = klartext.toString(Charsets.UTF_8)
+                            if (text.isNotBlank()) geladeneTexte[name] = text
+                        } finally { klartext.fill(0) }
                     } catch (e: Exception) {
                         // Ein fehlerhafter OCR-Index
                         // darf die PDFs nicht beeinflussen.
@@ -4453,127 +4571,32 @@ class MainActivity : Activity() {
                         geladeneTexte[name]?.let { ocrTexte.putIfAbsent(name, it) }
                     }
 
-                    if (!startseiteAktiv) {
-                        listeAktualisieren()
-                        ocrStatusAktualisieren()
-                    }
+                    listeAktualisieren()
+                    ocrNaechstenStarten()
                 }
             }
         }.start()
     }
 
     private fun ocrFuerAlleStarten(kategorie: String) {
-        if (ocrLaeuft || ocrIndexLaedt) {
-            meldung(getString(R.string.ui_text_032))
-            return
-        }
-
-        val kategoriedokumente = dokumente.filter {
+        if (!entsperrt || ocrWarteschlange.modus == OcrWarteschlange.Modus.AUS) return
+        val ids = dokumente.filter {
             val zuordnung = kategorieVon(it.first)
-            zuordnung != mappenImportKategorie &&
-                (kategorie == "Alle Kategorien" || zuordnung == kategorie)
-        }
-        if (kategoriedokumente.isEmpty()) {
-            meldung(getString(R.string.ui_text_038))
+            zuordnung != mappenImportKategorie && (kategorie == "Alle Kategorien" || zuordnung == kategorie)
+        }.map { it.first }
+        ocrManuellEinreihen(ids)
+    }
+
+    private fun ocrManuellEinreihen(ids: List<String>) {
+        if (!entsperrt || !appImVordergrund || ocrWarteschlange.modus == OcrWarteschlange.Modus.AUS) return
+        val neu = ids.filter { !ocrDatei(it).isFile }.map { OcrWarteschlange.Auftrag(it, null, true) }
+        if (neu.isEmpty()) {
+            meldung(getString(R.string.ocr_no_pending))
             return
         }
-        val nochNichtErfasst = kategoriedokumente
-            .map { it.first }
-            .filter {
-                it !in ocrTexte && it !in laufendeImportOcr
-            }
-
-        if (nochNichtErfasst.isEmpty()) {
-            meldung(
-                if (kategoriedokumente.none { it.first in laufendeImportOcr }) "Alle Dokumente wurden bereits erfasst"
-                else "Texterkennung läuft im Hintergrund ..."
-            )
-            return
-        }
-
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.ui_text_033))
-            .setMessage(
-                (if (nochNichtErfasst.size == 1) "1 Dokument wird" else "${nochNichtErfasst.size} Dokumente werden") +
-                " auf diesem Gerät verarbeitet.\n\n" +
-                "Das kann bei vielen PDF-Seiten " +
-                "einige Minuten dauern."
-            )
-            .setPositiveButton(getString(R.string.ui_text_011)) { _, _ ->
-                ocrLaeuft = true
-                ocrStatusAktualisieren()
-
-                Thread {
-                    var erfolgreich = 0
-                    var fehler = 0
-
-                    nochNichtErfasst.forEachIndexed {
-                        index, name ->
-
-                        try {
-                            val pdfDaten =
-                                dokumentEntschluesseln(name)
-
-                            // OcrHilfe.kt führt die
-                            // Texterkennung aus.
-                            val text = OcrHilfe.textAusPdf(
-                                applicationContext,
-                                pdfDaten
-                            )
-
-                            ocrTextSpeichern(name, text)
-
-                            erfolgreich++
-
-                            runOnUiThread {
-                                if (entsperrt) ocrTexte[name] = text
-
-                                if (entsperrt && !startseiteAktiv) {
-                                    listeAktualisieren()
-                                }
-                            }
-
-                        } catch (e: Exception) {
-                            fehler++
-                        }
-
-                        runOnUiThread {
-                            if (
-                                entsperrt && !startseiteAktiv &&
-                                ::ocrAnzeige.isInitialized
-                            ) {
-                                ocrAnzeige.text =
-                                    "OCR: ${index + 1} von " +
-                                    "${nochNichtErfasst.size} verarbeitet"
-                            }
-                        }
-                    }
-
-                    runOnUiThread {
-                        ocrLaeuft = false
-                        ocrStatusAktualisieren()
-
-                        if (!entsperrt) return@runOnUiThread
-                        AlertDialog.Builder(this)
-                            .setTitle(
-                                getString(R.string.ui_text_043)
-                            )
-                            .setMessage(
-                                "$erfolgreich Dokument(e) " +
-                                "erfolgreich erfasst.\n" +
-                                "$fehler Dokument(e) " +
-                                "konnten nicht verarbeitet werden."
-                            )
-                            .setPositiveButton(
-                                "OK",
-                                null
-                            )
-                            .show()
-                    }
-                }.start()
-            }
-            .setNegativeButton(getString(R.string.ui_text_000), null)
-            .show()
+        ocrWarteschlange.einreihen(neu)
+        listeAktualisieren()
+        ocrNaechstenStarten()
     }
 
     // DOKUMENT UMBENENNEN
@@ -4928,6 +4951,8 @@ class MainActivity : Activity() {
         }
 
         val familienUmfang = familienFreigabeUmfang()
+        val ocrAnstehend = ocrWarteschlange.auftraege().associateBy { it.id }
+        val ocrModus = ocrWarteschlange.modus
         sichtbareDokumente.forEach { dokument ->
             val karte = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -4970,18 +4995,28 @@ class MainActivity : Activity() {
                 }
             )
 
-            // Kennzeichnung erkannter Texte
-            if (ocrTexte.containsKey(dokument.first)) {
-                karte.addView(
-                    TextView(this).apply {
-                        text = getString(R.string.ui_text_039)
-                        textSize = 11f
-                        setTextColor(
-                            Color.rgb(35, 110, 65)
-                        )
-                        setPadding(0, 0, 0, dp(5))
-                    }
-                )
+            val id = dokument.first
+            val textVerfuegbar = ocrTexte.containsKey(id)
+            val status = when {
+                textVerfuegbar -> R.string.ocr_available
+                ocrIndexLaedt -> R.string.ocr_loading
+                ocrLauf?.let { it.auftrag.id == id && !it.abgebrochen } == true -> R.string.ocr_running
+                ocrWarteschlange.fehlgeschlagen(id) -> R.string.ocr_failed
+                id in ocrAnstehend -> R.string.ocr_pending
+                else -> R.string.ocr_unindexed
+            }
+            karte.addView(TextView(this).apply {
+                setText(status)
+                textSize = 12f
+                setTextColor(sekundaerTextfarbe)
+                setPadding(0, 0, 0, dp(5))
+            })
+            if (!textVerfuegbar && !ocrIndexLaedt && ocrAnstehend[id]?.manuell != true &&
+                ocrLauf?.auftrag?.id != id && ocrModus != OcrWarteschlange.Modus.AUS) {
+                karte.addView(Button(this).apply {
+                    setText(R.string.ocr_analyze_one)
+                    setOnClickListener { ocrManuellEinreihen(listOf(id)) }
+                })
             }
 
             if (familienArchivTestVerfuegbar) karte.addView(Button(this).apply {
@@ -5403,7 +5438,9 @@ class MainActivity : Activity() {
 
             meldung(getString(R.string.ui_text_041))
 
-            importOcrStarten(dokumentId, speicherDaten, anfrageMappeFuerOcr)
+            speicherDaten.fill(0)
+            if (speicherDaten !== daten) daten.fill(0)
+            importOcrEinreihen(dokumentId, anfrageMappeFuerOcr)
 
 
                 } catch (e: Exception) {
@@ -5423,10 +5460,10 @@ class MainActivity : Activity() {
     // DOKUMENT LÖSCHEN
 
     private fun privateMappendokumenteBereinigen(ids: List<String>) {
-        if (!entsperrt || ocrLaeuft || ocrIndexLaedt) return
+        if (!entsperrt || ocrIndexLaedt) return
         val referenzen = UnterlagenMappen(this).laden().flatMap { it.dokumentIds }.toSet()
         val kandidaten = MappenImportRegeln.loeschbareIds(
-            ids, referenzen, laufendeImportOcr.toSet(),
+            ids, referenzen, emptySet(),
             dokumente.map { it.first }.toSet(), ::kategorieVon
         )
         if (kandidaten.isEmpty()) return
@@ -5441,6 +5478,8 @@ class MainActivity : Activity() {
             entfernt.forEach { id ->
                 ocrDatei(id).delete()
                 ocrTexte.remove(id)
+                if (ocrLauf?.auftrag?.id == id) ocrLauf?.abbrechen()
+                ocrWarteschlange.abschliessen(id)
                 editor.remove(id)
             }
             editor.apply()
@@ -5455,19 +5494,12 @@ class MainActivity : Activity() {
     private fun dokumentLoeschen(
         dateiName: String
     ) {
-        if (ocrLaeuft || dateiName in laufendeImportOcr) {
-            meldung(
-                "Bitte warten, bis die Texterkennung fertig ist"
-            )
-            return
-        }
-
         val geloescht = runCatching { dokumentEntfernen(dateiName) }.getOrDefault(false)
         meldung(getString(if (geloescht) R.string.ui_text_046 else R.string.ui_text_047))
     }
 
     private fun dokumentEntfernen(id: String): Boolean {
-        if (!FamilienArchivAustausch.gueltig(id) || ocrLaeuft || id in laufendeImportOcr) return false
+        if (!FamilienArchivAustausch.gueltig(id)) return false
         dokumenteLaden()
         val datei = File(filesDir, "dokumente/$id")
         val zwischenstand = File(datei.parentFile, "$id.loeschung")
@@ -5482,6 +5514,8 @@ class MainActivity : Activity() {
         // With the index committed, startup can finish cleanup if the process stops here.
         ocrDatei(id).delete()
         ocrTexte.remove(id)
+        if (ocrLauf?.auftrag?.id == id) ocrLauf?.abbrechen()
+        ocrWarteschlange.abschliessen(id)
         einstellungen.edit().remove(id).apply()
         dokumenteLaden()
         listeAktualisieren()

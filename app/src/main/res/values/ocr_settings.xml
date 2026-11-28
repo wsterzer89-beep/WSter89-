@@ -1,0 +1,24 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="ocr_settings">PDF-Texterkennung</string>
+    <string name="ocr_settings_pending">PDF-Texterkennung · %1$d ausstehend</string>
+    <string name="ocr_automatic">Automatisch im Hintergrund</string>
+    <string name="ocr_manual">Nur manuell</string>
+    <string name="ocr_disabled">Deaktiviert</string>
+    <string name="ocr_mode">Modus · %1$s</string>
+    <string name="ocr_charging_on">Nur beim Laden · Ein</string>
+    <string name="ocr_charging_off">Nur beim Laden · Aus</string>
+    <string name="ocr_pause">Analyse pausieren</string>
+    <string name="ocr_resume">Analyse fortsetzen</string>
+    <string name="ocr_cancel">Ausstehende Analysen abbrechen</string>
+    <string name="ocr_analyze_pending">Ausstehende Dokumente analysieren</string>
+    <string name="ocr_analyze_one">Texterkennung starten</string>
+    <string name="ocr_loading">Textindex wird geladen</string>
+    <string name="ocr_progress">Texterkennung · Seite %1$d von %2$d</string>
+    <string name="ocr_running">Texterkennung läuft</string>
+    <string name="ocr_indexed">%1$d von %2$d Dokumenten mit Textindex</string>
+    <string name="ocr_available">Text verfügbar</string>
+    <string name="ocr_failed">Texterkennung fehlgeschlagen</string>
+    <string name="ocr_pending">Texterkennung ausstehend</string>
+    <string name="ocr_unindexed">Noch kein Text verfügbar</string>
+    <string name="ocr_no_pending">Die gewählten Dokumente sind bereits erfasst.</string>
+</resources>

@@ -1,0 +1,24 @@
+<resources>
+    <string name="ocr_settings">PDF text recognition</string>
+    <string name="ocr_settings_pending">PDF text recognition · %1$d pending</string>
+    <string name="ocr_automatic">Automatically in background</string>
+    <string name="ocr_manual">Manual only</string>
+    <string name="ocr_disabled">Disabled</string>
+    <string name="ocr_mode">Mode · %1$s</string>
+    <string name="ocr_charging_on">Only when charging · On</string>
+    <string name="ocr_charging_off">Only when charging · Off</string>
+    <string name="ocr_pause">Pause recognition</string>
+    <string name="ocr_resume">Resume recognition</string>
+    <string name="ocr_cancel">Cancel pending recognition</string>
+    <string name="ocr_analyze_pending">Analyze pending documents</string>
+    <string name="ocr_analyze_one">Start text recognition</string>
+    <string name="ocr_loading">Loading text index</string>
+    <string name="ocr_progress">Text recognition · Page %1$d of %2$d</string>
+    <string name="ocr_running">Recognizing text</string>
+    <string name="ocr_indexed">%1$d of %2$d documents indexed</string>
+    <string name="ocr_available">Text available</string>
+    <string name="ocr_failed">Text recognition failed</string>
+    <string name="ocr_pending">Text recognition pending</string>
+    <string name="ocr_unindexed">No text available yet</string>
+    <string name="ocr_no_pending">The selected documents are already indexed.</string>
+</resources>

@@ -7,6 +7,9 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
+import android.os.Build
+import android.system.Os
+import android.system.OsConstants
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
@@ -35,9 +38,20 @@ object OcrHilfe {
     @androidx.annotation.VisibleForTesting
     @Synchronized
     internal fun textAusPdfNurLokal(context: Context, pdfDaten: ByteArray): String =
-        textAusPdf(context, pdfDaten, mlKitAktiv = false)
+        textAusPdf(context, pdfDaten, mlKitAktiv = false, textebene = false)
 
-    private fun textAusPdf(context: Context, pdfDaten: ByteArray, mlKitAktiv: Boolean): String {
+    @Synchronized
+    internal fun textAusPdfMitFortschritt(context: Context, pdfDaten: ByteArray,
+                                        fortschritt: (Int, Int) -> Unit): String =
+        textAusPdf(context, pdfDaten, mlKitAktiv = true, fortschritt = fortschritt)
+
+    @androidx.annotation.VisibleForTesting
+    @Synchronized
+    internal fun textAusPdfNurRaster(context: Context, pdfDaten: ByteArray): String =
+        textAusPdf(context, pdfDaten, mlKitAktiv = true, textebene = false)
+
+    private fun textAusPdf(context: Context, pdfDaten: ByteArray, mlKitAktiv: Boolean,
+                           textebene: Boolean = true, fortschritt: (Int, Int) -> Unit = { _, _ -> }): String {
         val temporaereDatei = File.createTempFile(
             "ocr_",
             ".pdf",
@@ -50,18 +64,21 @@ object OcrHilfe {
         if (ausstehendeErkennung?.isComplete == true) ausstehendeErkennung = null
 
         try {
-            temporaereDatei.writeBytes(pdfDaten)
-
-            ParcelFileDescriptor.open(
-                temporaereDatei,
-                ParcelFileDescriptor.MODE_READ_ONLY
-            ).use { dateiDeskriptor ->
-
-                PdfRenderer(dateiDeskriptor).use { renderer ->
-
-                    val erkenner = if (mlKitVerwenden) TextRecognition.getClient(
-                        TextRecognizerOptions.DEFAULT_OPTIONS
-                    ) else null
+            val dateiDeskriptor = ParcelFileDescriptor.open(temporaereDatei, ParcelFileDescriptor.MODE_READ_WRITE)
+            val renderer = try {
+                check(temporaereDatei.delete())
+                ParcelFileDescriptor.AutoCloseOutputStream(ParcelFileDescriptor.dup(dateiDeskriptor.fileDescriptor))
+                    .use { it.write(pdfDaten) }
+                Os.lseek(dateiDeskriptor.fileDescriptor, 0, OsConstants.SEEK_SET)
+                PdfRenderer(dateiDeskriptor)
+            } catch (e: Exception) {
+                dateiDeskriptor.close()
+                throw e
+            }
+            renderer.use {
+                val eingebettet = if (textebene && Build.VERSION.SDK_INT < 35)
+                    PdfTextebene.aeltereAndroidVersionen(context, pdfDaten, renderer.pageCount) else emptyMap()
+                    var erkenner: com.google.mlkit.vision.text.TextRecognizer? = null
 
                     val sprache = when (context.resources.configuration.locales[0].language) {
                         "ar" -> "ara"
@@ -73,7 +90,24 @@ object OcrHilfe {
                     try {
                         for (seiteNummer in 0 until renderer.pageCount) {
 
-                            renderer.openPage(seiteNummer).use { seite ->
+                            if (Thread.currentThread().isInterrupted) throw InterruptedException()
+                            fortschritt(seiteNummer + 1, renderer.pageCount)
+                            renderer.openPage(seiteNummer).use seitenVerarbeitung@{ seite ->
+                                val seitenText = if (textebene && Build.VERSION.SDK_INT >= 35) runCatching {
+                                    val inhalte = seite.textContents
+                                    val bloecke = inhalte.mapNotNull { inhalt ->
+                                        val grenzen = inhalt.bounds.singleOrNull() ?: return@mapNotNull null
+                                        OcrLesereihenfolge.Block(inhalt.text, grenzen.left.toInt(), grenzen.top.toInt(),
+                                            grenzen.right.toInt(), grenzen.bottom.toInt())
+                                    }
+                                    if (bloecke.size == inhalte.size && bloecke.size > 1) {
+                                        OcrLesereihenfolge.sortieren(bloecke, seite.width).joinToString("\n") { it.text }
+                                    } else inhalte.joinToString("\n") { it.text }
+                                }.getOrDefault("") else eingebettet[seiteNummer].orEmpty()
+                                if (PdfTextebene.nutzbar(seitenText)) {
+                                    erkannteTexte.append(seitenText).append("\n")
+                                    return@seitenVerarbeitung
+                                }
 
                                 val faktor = minOf(2.0, 2400.0 / maxOf(seite.width, seite.height))
 
@@ -94,9 +128,11 @@ object OcrHilfe {
                                         PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY
                                     )
 
-                                    val ergebnis = if (mlKitVerwenden && erkenner != null) {
+                                    val ergebnis = if (mlKitVerwenden) {
                                         try {
-                                            val task = erkenner.process(InputImage.fromBitmap(bitmap, 0))
+                                            val client = erkenner ?: TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                                                .also { erkenner = it }
+                                            val task = client.process(InputImage.fromBitmap(bitmap, 0))
                                             aufgabe = task
                                             ausstehendeErkennung = task
                                             Tasks.await(task, 60, TimeUnit.SECONDS)
@@ -147,6 +183,7 @@ object OcrHilfe {
                                     var besteAnzahl = lateinBuchstaben
                                     var besteArten = lateinArten.size
                                     for (modell in aktiveKandidaten) {
+                                        if (Thread.currentThread().isInterrupted) throw InterruptedException()
                                         val (engine, text) = try {
                                             val lokal = lokaleOcr.getOrPut(modell) { LokaleSchriftOcr.oeffnen(context, modell) }
                                             lokal to lokal.text(bitmap)
@@ -176,7 +213,7 @@ object OcrHilfe {
                                             besteArten = erkannteArten
                                         }
                                     }
-                                    erkannteTexte.append(besterText)
+                                    erkannteTexte.append(besterText.ifBlank { seitenText })
                                     // Keep the Latin result if the selected model lost known document families.
                                     if (!SynonymKatalog.erkannteArten(besterText).containsAll(lateinArten)) {
                                         val vorhandeneZeilen = besterText.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
@@ -213,9 +250,7 @@ object OcrHilfe {
                             erkenner?.close()
                         }
                     }
-                }
             }
-
         } finally {
             temporaereDatei.delete()
         }
