@@ -55,8 +55,6 @@ class FamilienKopieProvider : ContentProvider() {
             var vollstaendig = false
             try {
                 val fd = ausgang.fileDescriptor
-                val flags = Os.fcntlInt(fd, OsConstants.F_GETFL, 0)
-                Os.fcntlInt(fd, OsConstants.F_SETFL, flags or OsConstants.O_NONBLOCK)
                 val poll = StructPollfd().apply {
                     this.fd = fd
                     events = OsConstants.POLLOUT.toShort()
@@ -70,9 +68,10 @@ class FamilienKopieProvider : ContentProvider() {
                     val geschrieben = synchronized(lock) {
                         if (finden(uri) !== kopie) return@synchronized 0
                         try {
-                            Os.write(fd, kopie.bytes, offset, minOf(64 * 1024, kopie.bytes.size - offset))
+                            // POLLOUT on a Linux pipe guarantees PIPE_BUF bytes for its sole writer.
+                            Os.write(fd, kopie.bytes, offset, minOf(4096, kopie.bytes.size - offset))
                         } catch (fehler: ErrnoException) {
-                            if (fehler.errno != OsConstants.EAGAIN && fehler.errno != OsConstants.EINTR) throw fehler
+                            if (fehler.errno != OsConstants.EINTR) throw fehler
                             0
                         }
                     }

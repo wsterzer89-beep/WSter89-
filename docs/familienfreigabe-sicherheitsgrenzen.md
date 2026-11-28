@@ -60,6 +60,6 @@ nur im laufenden Dienst. Bei fehlendem Nachweis bleibt der Wechsel auf eine neue
 Netzkennung gesperrt. Das gilt auch für einen anderen Zugangspunkt eines Mesh-WLANs.
 Die Sitzung bleibt an das private WLAN und authentifizierte Familiengeräte gebunden.
 
-Der Versand schreibt in eine nicht blockierende Pipe. Bei ablaufender oder ersetzter
+Der Versand wartet nur befristet auf eine schreibbereite Pipe und schreibt in kleine Blöcke. Bei ablaufender oder ersetzter
 Freigabe wird die laufende Bereitstellung beendet, auch wenn die Ziel-App die
 Leseseite offen lässt. Dadurch werden die beiden Versandplätze wieder verfügbar.
