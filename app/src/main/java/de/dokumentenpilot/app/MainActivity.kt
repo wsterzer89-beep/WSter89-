@@ -176,6 +176,7 @@ class MainActivity : Activity() {
     private var familienLinkAusstehend: String? = null
     @Volatile private var familienPilot: FamilienTestPilot? = null
     @Volatile private var familienEmpfang: FamilienTestPilot? = null
+    @Volatile private var familienEmpfangPeer: String? = null
     private var familienSeite = false
     private var familienStatusAnzeige: TextView? = null
     private val familienLetzteVerbindung by lazy { getSharedPreferences("familien_letzte_verbindung", MODE_PRIVATE) }
@@ -192,6 +193,15 @@ class MainActivity : Activity() {
     private fun familienEmpfangBeenden() {
         familienEmpfang?.close()
         familienEmpfang = null
+        familienEmpfangPeer = null
+    }
+
+    private fun familienBetroffeneSitzungenBeenden(peers: Set<String>) {
+        FamilienHintergrundDienst.sitzungenBeenden(peers)
+        if (familienEmpfangPeer in peers) {
+            familienEmpfangBeenden()
+            if (familienSeite) familienStatusAnzeige?.let(::familienEmpfangStarten)
+        }
     }
     private var familienTeilen = false
     private var familienAktivierung: java.util.concurrent.CompletableFuture<Boolean>? = null
@@ -1198,6 +1208,7 @@ class MainActivity : Activity() {
                     if (familienEmpfang === pilot) status.text = "Gekoppelte Geräte · Archiv im WLAN verfügbar"
                 }
                 pilot.archivBereitstellen(getSystemService(android.net.nsd.NsdManager::class.java), archiv) { peer ->
+                    if (familienEmpfang === pilot) familienEmpfangPeer = peer
                     familienLetzteVerbindung.edit().putLong(peer, System.currentTimeMillis()).apply()
                 }
             }.isSuccess
@@ -1205,6 +1216,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (familienEmpfang === pilot) {
                     familienEmpfang = null
+                    familienEmpfangPeer = null
                     if (bereit && netz?.gueltig() == true && entsperrt && familienSeite && appImVordergrund) {
                         familienEmpfangStarten(status)
                     } else {
@@ -2129,11 +2141,9 @@ class MainActivity : Activity() {
                     val owner = FamilienGeraeteIdentitaet.laden().fingerprint
                     val store = FamilienArchivFreigaben(this)
                     val alt = store.lesen(owner, peer) ?: return@runCatching false
-                    familienAbbrechen()
                     val ok = store.speichern(owner, peer, alt.ausschluss(bereich, id, entziehen = !aufheben),
                         familienArchivKatalog(owner).map { it.dokument })
-                    FamilienHintergrundDienst.sitzungenBeenden()
-                    if (familienSeite) familienStatusAnzeige?.let(::familienEmpfangStarten)
+                    if (ok) familienBetroffeneSitzungenBeenden(setOf(peer))
                     ok
                 }.getOrDefault(false)
                 if (gespeichert) {
@@ -2161,15 +2171,13 @@ class MainActivity : Activity() {
         val empfaenger = listOf(peer) + weitereEmpfaenger
         fun speichern(anpassen: (String, FamilienArchivFreigaben.Regeln) -> FamilienArchivFreigaben.Regeln) {
             if (!entsperrt || !appImVordergrund) return
-            familienAbbrechen()
             val aktuell = runCatching { familienArchivKatalog(owner).map { it.dokument } }.getOrNull()
-            val anzahl = if (aktuell == null) 0 else empfaenger.count { ziel ->
-                val alt = store.lesen(owner, ziel) ?: return@count false
+            val gespeichert = if (aktuell == null) emptySet() else empfaenger.filterTo(mutableSetOf()) { ziel ->
+                val alt = store.lesen(owner, ziel) ?: return@filterTo false
                 store.speichern(owner, ziel, anpassen(ziel, alt), aktuell)
             }
-            FamilienHintergrundDienst.sitzungenBeenden()
-            if (familienSeite) familienStatusAnzeige?.let(::familienEmpfangStarten)
-            if (anzahl != empfaenger.size) meldung("Freigaben gespeichert für $anzahl von ${empfaenger.size} Geräten.")
+            if (gespeichert.isNotEmpty()) familienBetroffeneSitzungenBeenden(gespeichert)
+            if (gespeichert.size != empfaenger.size) meldung("Freigaben gespeichert für ${gespeichert.size} von ${empfaenger.size} Geräten.")
             else if (direkt.isEmpty()) familienArchivRegelnAnzeigen(peer)
             else {
                 if (!startseiteAktiv) listeAktualisieren()

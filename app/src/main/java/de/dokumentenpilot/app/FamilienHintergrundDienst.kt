@@ -270,9 +270,9 @@ class FamilienHintergrundDienst : Service() {
                 it.ablaufPlanen()
             }
         }
-        internal fun sitzungenBeenden() {
+        internal fun sitzungenBeenden(peers: Set<String>? = null) {
             instanz?.let {
-                it.pilot?.close()
+                if (peers == null || it.aktiverPeer in peers) it.pilot?.close()
                 it.ablaufPlanen()
             }
         }
