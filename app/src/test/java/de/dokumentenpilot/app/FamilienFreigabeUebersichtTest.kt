@@ -54,4 +54,24 @@ class FamilienFreigabeUebersichtTest {
             FamilienFreigabeUebersicht.auswirkung(vorher, nachher, mappe))
         assertTrue(FamilienFreigabeUebersicht.umfasst(nachher.single(), Bereich.KATEGORIE, "Verträge"))
     }
+
+    @Test fun privaterMappenausschlussSchlaegtArchivKategorieUndDirekteRegelnAuchFuerNeueDokumente() {
+        val a = eintrag("a")
+        val neu = eintrag("neu")
+        val ausserhalb = eintrag("ausserhalb").let { it.copy(dokument = it.dokument.copy(mappenIds = emptySet()), mappen = emptyMap()) }
+        val katalog = listOf(a, a, neu, ausserhalb)
+        val regelnA = FamilienArchivFreigaben.Regeln(listOf(
+            regel(alpha, Bereich.GESAMTES_ARCHIV, "", Aktion.ANSEHEN, automatisch = true),
+            regel(alpha, Bereich.KATEGORIE, "Verträge", Aktion.ANSEHEN, automatisch = true),
+            regel(alpha, Bereich.DOKUMENT, "a", Aktion.ANSEHEN, Aktion.SUCHEN)
+        ), emptySet())
+        val regelnB = FamilienArchivFreigaben.Regeln(
+            listOf(regel(beta, Bereich.GESAMTES_ARCHIV, "", Aktion.ANSEHEN, automatisch = true)), emptySet())
+        val sperre = regelnA.ausschluss(Bereich.MAPPE, "mappe", entziehen = true)
+        assertEquals(listOf("ausserhalb"), FamilienFreigabeUebersicht.zugriffe(alpha, katalog, sperre, emptyList())
+            .map { it.eintrag.dokument.id })
+        assertEquals(3, FamilienFreigabeUebersicht.zugriffe(beta, katalog, regelnB, emptyList()).size)
+        assertEquals(listOf("ausserhalb"), FamilienArchivDaten.neuesAngebot(alpha, katalog, emptyList(), sperre, false).map { it.id })
+        assertEquals(regelnA, sperre.ausschluss(Bereich.MAPPE, "mappe", entziehen = false))
+    }
 }

@@ -8,7 +8,23 @@ import org.json.JSONObject
 internal class FamilienArchivFreigaben(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("familien_archiv_regeln_v1", Context.MODE_PRIVATE)
     private val trust = FamilienGeraeteVertrauen(context)
-    data class Regeln(val freigaben: List<FamilienBerechtigungen.Freigabe>, val privat: Set<String>)
+    data class Regeln(
+        val freigaben: List<FamilienBerechtigungen.Freigabe>, val privat: Set<String>,
+        val privateMappen: Set<String> = emptySet(), val privateKategorien: Set<String> = emptySet()
+    ) {
+        fun ausgeschlossen(doc: FamilienBerechtigungen.Dokument): Boolean =
+            doc.id in privat || doc.kategorie in privateKategorien || doc.mappenIds.any { it in privateMappen }
+
+        fun ausschluss(bereich: FamilienBerechtigungen.Bereich, id: String, entziehen: Boolean): Regeln {
+            fun aktualisieren(ids: Set<String>) = if (entziehen) ids + id else ids - id
+            return when (bereich) {
+                FamilienBerechtigungen.Bereich.DOKUMENT -> copy(privat = aktualisieren(privat))
+                FamilienBerechtigungen.Bereich.MAPPE -> copy(privateMappen = aktualisieren(privateMappen))
+                FamilienBerechtigungen.Bereich.KATEGORIE -> copy(privateKategorien = aktualisieren(privateKategorien))
+                FamilienBerechtigungen.Bereich.GESAMTES_ARCHIV -> if (entziehen) copy(freigaben = emptyList()) else this
+            }
+        }
+    }
 
     fun speichern(owner: String, peer: String, regeln: Regeln,
                   katalog: List<FamilienBerechtigungen.Dokument>): Boolean = synchronized(lock) {
@@ -17,6 +33,8 @@ internal class FamilienArchivFreigaben(context: Context) {
             owner == peer || owner.isBlank() || regeln.freigaben.size > 1000 ||
             regeln.freigaben.distinctBy { it.bereich to it.bereichId }.size != regeln.freigaben.size ||
             !regeln.freigaben.all { it in bisher.freigaben || FamilienArchivRegeln.validieren(owner, peer, it, katalog) } ||
+            regeln.privateMappen.size > 1000 || regeln.privateKategorien.size > 1000 ||
+            (regeln.privateMappen + regeln.privateKategorien).any { it.isBlank() || it.length > 200 || it.any(Char::isISOControl) } ||
             !(regeln.privat - bisher.privat).all { id -> katalog.any { it.id == id && it.eigentuemerId == owner } }) return@synchronized false
         runCatching {
             val array = JSONArray()
@@ -27,7 +45,9 @@ internal class FamilienArchivFreigaben(context: Context) {
                     .put("auto", r.neueDokumenteAutomatisch))
             }
             prefs.edit().putString(peer, JSONObject().put("owner", owner).put("rules", array)
-                .put("private", JSONArray(regeln.privat.toList())).toString()).commit()
+                .put("private", JSONArray(regeln.privat.toList()))
+                .put("privateFolders", JSONArray(regeln.privateMappen.toList()))
+                .put("privateCategories", JSONArray(regeln.privateKategorien.toList())).toString()).commit()
         }.getOrDefault(false)
     }
 
@@ -46,7 +66,9 @@ internal class FamilienArchivFreigaben(context: Context) {
                     r.getString("id"), actions, strings(r.getJSONArray("snapshot")), r.getBoolean("auto"),
                     archivEigentuemerId = owner)
             }
-            Regeln(rules, strings(json.getJSONArray("private")))
+            Regeln(rules, strings(json.getJSONArray("private")),
+                json.optJSONArray("privateFolders")?.let(::strings).orEmpty(),
+                json.optJSONArray("privateCategories")?.let(::strings).orEmpty())
         }.getOrNull()
     }
 

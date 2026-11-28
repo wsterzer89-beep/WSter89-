@@ -11,13 +11,16 @@ internal object FamilienFreigabeUebersicht {
                  kategorien: List<String>): List<Zugriff> =
         katalog.distinctBy { it.dokument.id }.mapNotNull { eintrag ->
             val doc = eintrag.dokument
-            if (doc.id in regeln.privat || peer == doc.eigentuemerId) return@mapNotNull null
+            if (regeln.ausgeschlossen(doc) || peer == doc.eigentuemerId) return@mapNotNull null
             fun erlaubt(aktion: Aktion) = FamilienBerechtigungen.erlaubt(peer, doc, aktion, regeln.freigaben)
             if (!erlaubt(Aktion.ANSEHEN)) return@mapNotNull null
             val rechte = FamilienArchivRegeln.aktionen.filterTo(mutableSetOf()) {
                 when (it) {
                     Aktion.IMPORTIEREN -> false
-                    Aktion.VERSCHIEBEN -> kategorien.any { ziel -> FamilienArchivRegeln.darfVerschieben(peer, doc, ziel, regeln.freigaben) }
+                    Aktion.VERSCHIEBEN -> kategorien.any { ziel ->
+                        !regeln.ausgeschlossen(doc.copy(kategorie = ziel)) &&
+                            FamilienArchivRegeln.darfVerschieben(peer, doc, ziel, regeln.freigaben)
+                    }
                     else -> erlaubt(it)
                 }
             }

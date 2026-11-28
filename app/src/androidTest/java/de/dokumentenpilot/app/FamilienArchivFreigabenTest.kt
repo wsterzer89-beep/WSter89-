@@ -44,7 +44,8 @@ class FamilienArchivFreigabenTest {
                 aktiv = { true }, katalog = { listOf(doc, neu) },
                 freigaben = { erneut.lesen(owner, peer)?.freigaben.orEmpty() },
                 privat = { erneut.lesen(owner, peer)?.privat.orEmpty() },
-                lesen = { error("Berechtigungsprüfung darf keine PDF entschlüsseln") }
+                lesen = { error("Berechtigungsprüfung darf keine PDF entschlüsseln") },
+                ausgeschlossen = { erneut.lesen(owner, peer)?.ausgeschlossen(it) ?: true }
             )
             assertFalse(zugriff.darfAnsehen(peer, doc.id))
             assertFalse(zugriff.darfAnsehen(peer, neu.id))
@@ -52,6 +53,12 @@ class FamilienArchivFreigabenTest {
             assertTrue(erneut.speichern(owner, peer, automatisch, listOf(doc, neu)))
             assertTrue(zugriff.darfAnsehen(peer, neu.id))
             assertFalse(zugriff.darfAnsehen(anderesGeraet, neu.id))
+            val ausschluss = automatisch.ausschluss(FamilienBerechtigungen.Bereich.MAPPE, "testmappe", entziehen = true)
+            assertTrue(erneut.speichern(owner, peer, ausschluss, listOf(doc, neu)))
+            assertEquals(ausschluss, FamilienArchivFreigaben(context).lesen(owner, peer))
+            assertFalse(zugriff.darfAnsehen(peer, neu.id))
+            assertTrue(erneut.speichern(owner, peer, automatisch, listOf(doc, neu)))
+            assertTrue(zugriff.darfAnsehen(peer, neu.id))
             assertTrue(trust.geraetWiderrufen(peer))
             assertFalse(zugriff.darfAnsehen(peer, neu.id))
             assertNull(erneut.lesen(owner, peer))

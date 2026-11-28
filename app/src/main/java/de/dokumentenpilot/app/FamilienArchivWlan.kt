@@ -21,20 +21,33 @@ internal object FamilienArchivWlan {
             setAttribute("tls", pin)
             if (hintergrund) setAttribute("hintergrund", "1")
         }
+        val registriert = java.util.concurrent.CompletableFuture<Boolean>()
         val listener = object : NsdManager.RegistrationListener {
-            override fun onServiceRegistered(info: NsdServiceInfo) = Unit
+            override fun onServiceRegistered(info: NsdServiceInfo) { registriert.complete(true) }
             override fun onServiceUnregistered(info: NsdServiceInfo) = Unit
-            override fun onRegistrationFailed(info: NsdServiceInfo, error: Int) = Unit
+            override fun onRegistrationFailed(info: NsdServiceInfo, error: Int) { registriert.complete(false) }
             override fun onUnregistrationFailed(info: NsdServiceInfo, error: Int) = Unit
         }
         nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
-        return AutoCloseable { runCatching { nsd.unregisterService(listener) } }
+        val anmeldung = AutoCloseable { runCatching { nsd.unregisterService(listener) } }
+        try {
+            check(registriert.get(5, TimeUnit.SECONDS))
+            return anmeldung
+        } catch (fehler: Exception) {
+            anmeldung.close()
+            throw fehler
+        }
     }
+
+    internal data class Endpunkt(val einladung: FamilienTestEinladungFormat.Einladung, val hintergrund: Boolean)
+
+    internal fun reihenfolge(endpunkte: List<Endpunkt>, bearbeiten: Boolean): List<Endpunkt> =
+        endpunkte.distinct().filter { !bearbeiten || !it.hintergrund }.sortedByDescending { it.hintergrund }
 
     @Suppress("DEPRECATION")
     fun suchen(
-        nsd: NsdManager, geraet: String, netz: FamilienTestWlan.Bindung, aktiv: () -> Boolean
-    ): FamilienTestEinladungFormat.Einladung? {
+        nsd: NsdManager, geraet: String, netz: FamilienTestWlan.Bindung, bearbeiten: Boolean, aktiv: () -> Boolean
+    ): List<Endpunkt> {
         val dienste = ArrayBlockingQueue<NsdServiceInfo>(32)
         val listener = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(type: String) = Unit
@@ -46,7 +59,7 @@ internal object FamilienArchivWlan {
         }
         nsd.discoverServices(TYP, NsdManager.PROTOCOL_DNS_SD, listener)
         var ende = SystemClock.elapsedRealtime() + 10_000L
-        var reserve: FamilienTestEinladungFormat.Einladung? = null
+        val gefunden = mutableListOf<Endpunkt>()
         try {
             while (aktiv() && SystemClock.elapsedRealtime() < ende) {
                 val dienst = dienste.poll(350, TimeUnit.MILLISECONDS) ?: continue
@@ -66,13 +79,13 @@ internal object FamilienArchivWlan {
                     !aktiv() || runCatching { netz.peerPruefen(host) }.isFailure) continue
                 // The reconnect protocol does not use an invitation token.
                 val einladung = FamilienTestEinladungFormat.Einladung(host.hostAddress ?: continue, info.port, "A".repeat(43), pin)
-                if (!info.attributes.containsKey("hintergrund")) return einladung
-                if (reserve == null) {
-                    reserve = einladung
-                    ende = minOf(ende, SystemClock.elapsedRealtime() + 1_500L)
-                }
+                val hintergrund = info.attributes.containsKey("hintergrund")
+                if (bearbeiten && hintergrund) continue
+                gefunden.add(Endpunkt(einladung, hintergrund))
+                if (bearbeiten || gefunden.map { it.hintergrund }.distinct().size == 2) break
+                if (gefunden.size == 1) ende = minOf(ende, SystemClock.elapsedRealtime() + 3_000L)
             }
-            return reserve.takeIf { aktiv() }
+            return if (aktiv()) reihenfolge(gefunden, bearbeiten) else emptyList()
         } finally {
             runCatching { nsd.stopServiceDiscovery(listener) }
         }

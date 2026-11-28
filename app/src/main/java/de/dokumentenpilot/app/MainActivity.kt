@@ -925,7 +925,7 @@ class MainActivity : Activity() {
             familienfreigabeVorhanden = { id ->
                 (FamilienBerechtigungen.Bereich.MAPPE to id) in geteilterUmfang
             },
-            geteiltMit = { id -> familienGeteiltMit(FamilienBerechtigungen.Bereich.MAPPE, id) }
+            geteiltMit = { id, zurueck -> familienGeteiltMit(FamilienBerechtigungen.Bereich.MAPPE, id, zurueck = zurueck) }
         ).anzeigen()
     }
 
@@ -1061,7 +1061,12 @@ class MainActivity : Activity() {
         val namen = familienNamen()
         if (namen.isEmpty()) status.text = "Noch kein Familiengerät gekoppelt."
         for ((peer, name) in namen) {
-            inhalt.addView(dunkelblauerButton(name) { familienPartnerarchivOeffnen(peer, status) })
+            inhalt.addView(dunkelblauerButton(name) {
+                AlertDialog.Builder(this).setTitle(name)
+                    .setItems(arrayOf("Archiv öffnen", "Archiv zur Bearbeitung öffnen")) { _, i ->
+                        familienPartnerarchivOeffnen(peer, status, bearbeiten = i == 1)
+                    }.setNegativeButton(android.R.string.cancel, null).familienSicherAnzeigen()
+            })
         }
         setContentView(layout)
     }
@@ -1070,9 +1075,12 @@ class MainActivity : Activity() {
         val dauer = rechte.dauer(peer)
         val rest = FamilienHintergrundDienst.rest(peer)
         return when {
-            rest == null -> "Aktiv · ${dauer.titel}"
-            rest <= 0 -> "Inaktiv · ${dauer.titel}"
-            else -> "Aktiv · ${dauer.titel} · noch ${(rest + 59_999) / 60_000} Min."
+            rest == 0L -> "Inaktiv · ${dauer.titel}"
+            else -> {
+                val status = if (FamilienHintergrundDienst.erreichbar()) "Aktiv" else "WLAN-Dienst nicht verfügbar"
+                if (rest == null) "$status · ${dauer.titel}"
+                else "$status · ${dauer.titel} · noch ${(rest + 59_999) / 60_000} Min."
+            }
         }
     }
 
@@ -1089,6 +1097,12 @@ class MainActivity : Activity() {
             .setPositiveButton("Alle Hintergrundfreigaben beenden") { _, _ ->
                 FamilienHintergrundDienst.beenden(this)
                 familienHintergrundAnzeigen()
+            }.setNeutralButton("Dienststatus") { _, _ ->
+                AlertDialog.Builder(this).setTitle("Hintergrunddienst")
+                    .setMessage(FamilienHintergrundDienst.letzteMeldung ?: if (FamilienHintergrundDienst.erreichbar())
+                        "Das Archiv ist im privaten WLAN erreichbar."
+                    else "Das Archiv ist im Hintergrund nicht erreichbar. Prüfe das ursprüngliche WLAN. Nach einem Dienststopp muss der Zugriff erneut aktiviert werden.")
+                    .setPositiveButton("‹ Zurück") { _, _ -> familienHintergrundAnzeigen() }.familienSicherAnzeigen()
             }.setNegativeButton("‹ Zurück", null).familienSicherAnzeigen()
         val refresh = object : Runnable {
             override fun run() {
@@ -1201,7 +1215,7 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun familienPartnerarchivOeffnen(peer: String, status: TextView, wiederholung: Boolean = false) {
+    private fun familienPartnerarchivOeffnen(peer: String, status: TextView, wiederholung: Boolean = false, bearbeiten: Boolean = false) {
         if (!familienArchivTestVerfuegbar || !entsperrt || !appImVordergrund || familienPilot != null) return
         val pilot = FamilienTestPilot(this)
         familienPilot = pilot
@@ -1217,7 +1231,7 @@ class MainActivity : Activity() {
             val verbunden = netz != null && runCatching {
                 pilot.wlanUeberwachen(cm)
                 pilot.archivOeffnen(getSystemService(android.net.nsd.NsdManager::class.java), peer,
-                    familienArchivAustausch(pilot, wiederverbinden = true) { lokalesDokument = it }) { geraet ->
+                    familienArchivAustausch(pilot, wiederverbinden = true) { lokalesDokument = it }, bearbeiten = bearbeiten) { geraet ->
                         familienLetzteVerbindung.edit().putLong(geraet, System.currentTimeMillis()).apply()
                         runOnUiThread { if (familienPilot === pilot) status.text = "$name · Verbunden" }
                     }
@@ -1230,7 +1244,7 @@ class MainActivity : Activity() {
                 familienSuchtext = ""
                 if (!entsperrt || !appImVordergrund) return@runOnUiThread
                 if (!verbunden && !wiederholung && familienGeteiltSeite && netz?.gueltig() == true) {
-                    familienPartnerarchivOeffnen(peer, status, wiederholung = true)
+                    familienPartnerarchivOeffnen(peer, status, wiederholung = true, bearbeiten = bearbeiten)
                     return@runOnUiThread
                 }
                 status.text = if (verbunden) "$name · Gekoppelt"
@@ -1279,7 +1293,8 @@ class MainActivity : Activity() {
                 val datei = File(filesDir, "dokumente/$it")
                 require(datei.length() in 1L..(FamilienArchivAustausch.MAX_PDF + 64L))
                 dokumentEntschluesseln(it)
-            })
+            },
+            ausgeschlossen = { store.lesen(owner, peer)?.ausgeschlossen(it) ?: true })
         fun aendern(
             peer: String, id: String,
             anwenden: (FamilienArchivDaten.Eintrag, FamilienArchivFreigaben.Regeln) -> Boolean
@@ -1291,7 +1306,7 @@ class MainActivity : Activity() {
                 val eintrag = familienArchivKatalog(owner).singleOrNull { it.dokument.id == id }
                     ?: return@FutureTask false
                 val regeln = store.lesen(owner, peer) ?: return@FutureTask false
-                if (id in regeln.privat || !pilot.aktiv()) return@FutureTask false
+                if (regeln.ausgeschlossen(eintrag.dokument) || !pilot.aktiv()) return@FutureTask false
                 if (!anwenden(eintrag, regeln)) return@FutureTask false
                 listeAktualisieren()
                 true
@@ -1305,7 +1320,7 @@ class MainActivity : Activity() {
         }
         fun importErlaubt(peer: String, ziel: String, kategorien: List<String>): Boolean {
             val regeln = store.lesen(owner, peer) ?: return false
-            return ziel in kategorien && ziel != mappenImportKategorie &&
+            return ziel in kategorien && ziel != mappenImportKategorie && ziel !in regeln.privateKategorien &&
                 FamilienArchivRegeln.darfEinreichen(owner, peer, ziel, regeln.freigaben)
         }
         return FamilienArchivAustausch(
@@ -1369,6 +1384,7 @@ class MainActivity : Activity() {
                 aendern(peer, id) { eintrag, regeln ->
                     val doc = eintrag.dokument
                     if (quelle != doc.kategorie || ziel == mappenImportKategorie || ziel !in kategorien ||
+                        regeln.ausgeschlossen(doc.copy(kategorie = ziel)) ||
                         !FamilienArchivRegeln.darfVerschieben(peer, doc, ziel, regeln.freigaben) ||
                         !pilot.aktiv()) return@aendern false
                     val bisher = einstellungen.getString(id, null)
@@ -1393,7 +1409,7 @@ class MainActivity : Activity() {
                         val regeln = store.lesen(owner, peer) ?: return null
                         return eintrag.takeIf {
                             eintrag.titel == angeboten.titel && doc.kategorie == angeboten.quellKategorie &&
-                                doc.id !in regeln.privat && !ocrLaeuft && doc.id !in laufendeImportOcr &&
+                                !regeln.ausgeschlossen(doc) && !ocrLaeuft && doc.id !in laufendeImportOcr &&
                                 FamilienBerechtigungen.erlaubt(peer, doc, FamilienBerechtigungen.Aktion.ANSEHEN, regeln.freigaben) &&
                                 FamilienBerechtigungen.erlaubt(peer, doc, FamilienBerechtigungen.Aktion.LOESCHEN, regeln.freigaben)
                         }
@@ -1970,47 +1986,166 @@ class MainActivity : Activity() {
             .setNegativeButton("‹ Zurück", null).familienSicherAnzeigen()
     }
 
-    private fun familienGeteiltMit(bereich: FamilienBerechtigungen.Bereich, id: String) {
+    private fun familienGeteiltMit(
+        bereich: FamilienBerechtigungen.Bereich, id: String, nurPeer: String? = null, zurueck: (() -> Unit)? = null
+    ) {
         if (!entsperrt || !appImVordergrund) return
         val stand = familienFreigabeStand() ?: return
         val mappen = UnterlagenMappen(this).laden().associate { it.id to it.name }
         val titel = familienFreigabeName(bereich, id, stand.katalog, mappen)
-        val zeilen = familienNamen().mapNotNull { (peer, name) ->
+        val inhalt = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(hellblau)
+            setPadding(dp(12), dp(8), dp(12), dp(12))
+        }
+        fun zeile(text: String, fett: Boolean = false) = TextView(this).apply {
+            this.text = text
+            textSize = if (fett) 17f else 14f
+            setTextColor(if (fett) dunkelblau else sekundaerTextfarbe)
+            if (fett) setTypeface(null, Typeface.BOLD)
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        inhalt.addView(zeile(titel, fett = true))
+        val hintergrundRechte = FamilienHintergrundRechte(this)
+        fun wiederOeffnen() = familienGeteiltMit(bereich, id, nurPeer, zurueck)
+        val dialog = AlertDialog.Builder(this).setTitle("Geteilt mit")
+            .setView(ScrollView(this).apply { addView(inhalt) })
+            .setNegativeButton("‹ Zurück") { _, _ -> zurueck?.invoke() }
+        if (bereich == FamilienBerechtigungen.Bereich.GESAMTES_ARCHIV || bereich == FamilienBerechtigungen.Bereich.KATEGORIE) {
+            dialog.setPositiveButton("Weitere Freigabe") { _, _ ->
+                familienArchivFreigabeStarten(if (bereich == FamilienBerechtigungen.Bereich.GESAMTES_ARCHIV) "Alle Kategorien" else id)
+            }
+        }
+        for ((peer, name) in familienNamen()) {
+            if (nurPeer != null && peer != nurPeer) continue
+            val regeln = stand.regeln[peer] ?: continue
             val zugriffe = stand.zugriffe[peer].orEmpty().filter { FamilienFreigabeUebersicht.umfasst(it, bereich, id) }
-            val regel = stand.regeln[peer]?.freigaben?.firstOrNull { it.bereich == bereich && it.bereichId == id }
-            val ausnahmen = stand.regeln[peer]?.privat.orEmpty()
-            if (zugriffe.isEmpty() && regel == null && !(bereich == FamilienBerechtigungen.Bereich.DOKUMENT && id in ausnahmen))
-                return@mapNotNull null
-            buildString {
-                append(name).append(" · ").append(zugriffe.size).append(" zugängliche Dokumente")
-                if (bereich == FamilienBerechtigungen.Bereich.DOKUMENT && id in ausnahmen) append("\nPrivate Ausnahme · kein Zugriff")
-                if (regel?.neueDokumenteAutomatisch == true) append("\nNeue passende Dokumente automatisch")
-                if (regel != null && FamilienBerechtigungen.Aktion.IMPORTIEREN in regel.erlaubteAktionen)
-                    append("\nPDFs einreichen")
-                zugriffe.forEach { zugriff ->
-                    if (bereich != FamilienBerechtigungen.Bereich.DOKUMENT) append("\n").append(zugriff.eintrag.titel)
-                    append("\n").append(familienRechteText(zugriff.rechte))
-                    zugriff.urspruenge.forEach { ursprung ->
-                        val direkt = ursprung.bereich == FamilienBerechtigungen.Bereich.DOKUMENT
-                        append("\n").append(if (direkt) "Direkt" else "Geerbt über " +
-                            familienFreigabeName(ursprung.bereich, ursprung.bereichId, stand.katalog, mappen))
-                        append(" · ").append(familienRechteText(zugriff.rechte intersect ursprung.erlaubteAktionen))
+            val regel = regeln.freigaben.firstOrNull { it.bereich == bereich && it.bereichId == id }
+            val ausgeschlossen = when (bereich) {
+                FamilienBerechtigungen.Bereich.DOKUMENT -> id in regeln.privat
+                FamilienBerechtigungen.Bereich.MAPPE -> id in regeln.privateMappen
+                FamilienBerechtigungen.Bereich.KATEGORIE -> id in regeln.privateKategorien
+                FamilienBerechtigungen.Bereich.GESAMTES_ARCHIV -> false
+            }
+            val karte = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = hintergrund(kartenFarbe, 14f)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+            }
+            karte.addView(zeile("♧  $name", fett = true))
+            karte.addView(zeile(when {
+                ausgeschlossen -> "Privater Ausschluss"
+                zugriffe.isNotEmpty() -> "Freigegeben · ${zugriffe.size} zugängliche Dokumente"
+                else -> "Derzeit kein Dokumentenzugriff"
+            }))
+            karte.addView(zeile("Hintergrund: " + familienHintergrundStatus(peer, hintergrundRechte)))
+            val rechte = zugriffe.map { it.rechte }.distinct()
+            val gesamt = rechte.flatten().toMutableSet()
+            val einreichen = FamilienBerechtigungen.Aktion.IMPORTIEREN
+            val kannEinreichen = when (bereich) {
+                FamilienBerechtigungen.Bereich.KATEGORIE ->
+                    id !in regeln.privateKategorien && (regel?.erlaubteAktionen?.contains(einreichen) == true ||
+                        regeln.freigaben.any { it.bereich == FamilienBerechtigungen.Bereich.GESAMTES_ARCHIV && einreichen in it.erlaubteAktionen })
+                FamilienBerechtigungen.Bereich.GESAMTES_ARCHIV ->
+                    regeln.freigaben.any { einreichen in it.erlaubteAktionen && it.bereichId !in regeln.privateKategorien }
+                else -> false
+            }
+            if (kannEinreichen) gesamt.add(einreichen)
+            if (gesamt.isNotEmpty()) karte.addView(zeile(familienRechteText(gesamt)))
+            if (rechte.size > 1) karte.addView(zeile("Die Rechte unterscheiden sich je Dokument."))
+            if (regel?.neueDokumenteAutomatisch == true) karte.addView(zeile("Regel umfasst zukünftige passende Dokumente."))
+
+            fun aufklappen(label: String, fuellen: (LinearLayout) -> Unit) {
+                val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+                val schalter = Button(this).apply {
+                    text = "▸ $label"
+                    setOnClickListener {
+                        val offen = details.visibility == View.VISIBLE
+                        if (!offen && details.childCount == 0) fuellen(details)
+                        details.visibility = if (offen) View.GONE else View.VISIBLE
+                        text = if (offen) "▸ $label" else "▾ $label"
+                    }
+                }
+                karte.addView(schalter)
+                karte.addView(details)
+            }
+            if (zugriffe.isNotEmpty()) {
+                aufklappen("Dokumente (${zugriffe.size})") { details ->
+                    if (rechte.size == 1) details.addView(zeile(zugriffe.joinToString("\n") { it.eintrag.titel }))
+                    else for (zugriff in zugriffe) {
+                        val knopf = Button(this).apply {
+                            text = zugriff.eintrag.titel
+                            setOnClickListener {
+                                familienDialog?.dismiss()
+                                AlertDialog.Builder(this@MainActivity).setTitle(zugriff.eintrag.titel)
+                                    .setMessage(familienRechteText(zugriff.rechte))
+                                    .setPositiveButton("‹ Zurück") { _, _ -> wiederOeffnen() }.familienSicherAnzeigen()
+                            }
+                        }
+                        details.addView(knopf)
+                    }
+                }
+                aufklappen("Herkunft der Berechtigungen") { details ->
+                    zugriffe.flatMap { it.urspruenge }.distinct().forEach { ursprung ->
+                        val anzahl = zugriffe.count { ursprung in it.urspruenge }
+                        val quelle = if (ursprung.bereich == FamilienBerechtigungen.Bereich.DOKUMENT) "Direkt"
+                            else "Geerbt über " + familienFreigabeName(ursprung.bereich, ursprung.bereichId, stand.katalog, mappen)
+                        details.addView(zeile("$quelle · $anzahl Dokumente\n${familienRechteText(ursprung.erlaubteAktionen)}"))
                     }
                 }
             }
+            karte.addView(dunkelblauerButton("Freigabe bearbeiten") {
+                familienDialog?.dismiss()
+                familienArchivRegelnAnzeigen(peer, listOf(bereich to id), danach = ::wiederOeffnen)
+            })
+            if (zugriffe.isNotEmpty() || ausgeschlossen || regel != null || kannEinreichen) {
+                karte.addView(Button(this).apply {
+                    text = if (ausgeschlossen) "Ausschluss aufheben" else "Zugriff entziehen"
+                    setOnClickListener {
+                        familienDialog?.dismiss()
+                        familienAusschlussBestaetigen(peer, bereich, id, ausgeschlossen, ::wiederOeffnen)
+                    }
+                })
+            }
+            inhalt.addView(karte, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }
-        AlertDialog.Builder(this).setTitle("Geteilt mit")
-            .setMessage(titel + "\n\n" + zeilen.ifEmpty { listOf("Keine Freigaben.") }.joinToString("\n\n"))
-            .setPositiveButton("Freigabe bearbeiten") { _, _ -> familienDirektFreigeben(bereich, listOf(id)) }
-            .setNeutralButton(if (bereich == FamilienBerechtigungen.Bereich.GESAMTES_ARCHIV ||
-                bereich == FamilienBerechtigungen.Bereich.KATEGORIE) "Weitere Freigabe" else null) { _, _ ->
-                familienArchivFreigabeStarten(if (bereich == FamilienBerechtigungen.Bereich.GESAMTES_ARCHIV) "Alle Kategorien" else id)
-            }.setNegativeButton("Schließen", null).familienSicherAnzeigen()
+        dialog.familienSicherAnzeigen()
+    }
+
+    private fun familienAusschlussBestaetigen(
+        peer: String, bereich: FamilienBerechtigungen.Bereich, id: String, aufheben: Boolean, danach: () -> Unit
+    ) {
+        if (!entsperrt || !appImVordergrund) return
+        val name = familienName(peer)
+        val archiv = bereich == FamilienBerechtigungen.Bereich.GESAMTES_ARCHIV
+        AlertDialog.Builder(this).setTitle(if (aufheben) "Privaten Ausschluss aufheben?" else "Zugriff vollständig entziehen?")
+            .setMessage(when {
+                aufheben -> "Die vorhandenen Freigaben für $name können danach wieder gelten. Andere private Ausnahmen bleiben wirksam."
+                archiv -> "Alle Archivfreigaben für $name werden entfernt. Die Dokumente und die Freigaben anderer Geräte bleiben erhalten."
+                else -> "$name verliert den Zugriff in diesem Umfang auch über geerbte Freigaben. Die Dokumente und die Freigaben anderer Geräte bleiben erhalten."
+            }).setPositiveButton(if (aufheben) "Aufheben" else "Zugriff entziehen") { _, _ ->
+                if (!entsperrt || !appImVordergrund) return@setPositiveButton
+                val gespeichert = runCatching {
+                    val owner = FamilienGeraeteIdentitaet.laden().fingerprint
+                    val store = FamilienArchivFreigaben(this)
+                    val alt = store.lesen(owner, peer) ?: return@runCatching false
+                    familienAbbrechen()
+                    val ok = store.speichern(owner, peer, alt.ausschluss(bereich, id, entziehen = !aufheben),
+                        familienArchivKatalog(owner).map { it.dokument })
+                    FamilienHintergrundDienst.sitzungenBeenden()
+                    if (familienSeite) familienStatusAnzeige?.let(::familienEmpfangStarten)
+                    ok
+                }.getOrDefault(false)
+                if (gespeichert) {
+                    if (!startseiteAktiv) listeAktualisieren()
+                    danach()
+                } else meldung("Freigabe konnte nicht geändert werden.")
+            }.setNegativeButton("‹ Zurück") { _, _ -> danach() }.familienSicherAnzeigen()
     }
 
     private fun familienArchivRegelnAnzeigen(
         peer: String, direkt: List<Pair<FamilienBerechtigungen.Bereich, String>> = emptyList(),
-        weitereEmpfaenger: List<String> = emptyList()
+        weitereEmpfaenger: List<String> = emptyList(), danach: (() -> Unit)? = null
     ) {
         if (!entsperrt || !appImVordergrund || !familienArchivTestVerfuegbar) return
         val owner = runCatching { FamilienGeraeteIdentitaet.laden().fingerprint }.getOrNull()
@@ -2038,7 +2173,7 @@ class MainActivity : Activity() {
             else if (direkt.isEmpty()) familienArchivRegelnAnzeigen(peer)
             else {
                 if (!startseiteAktiv) listeAktualisieren()
-                meldung("Familienfreigabe gespeichert.")
+                if (danach != null) danach() else meldung("Familienfreigabe gespeichert.")
             }
         }
         val mappen = runCatching { UnterlagenMappen(this).laden() }.getOrNull() ?: return
@@ -2103,7 +2238,7 @@ class MainActivity : Activity() {
                         } + neu)
                     }
                 }
-                .setNegativeButton(android.R.string.cancel, null).familienSicherAnzeigen()
+                .setNegativeButton("‹ Zurück") { _, _ -> danach?.invoke() }.familienSicherAnzeigen()
         }
         if (direkt.isNotEmpty()) {
             val (bereich, id) = direkt.first()
@@ -2112,7 +2247,7 @@ class MainActivity : Activity() {
         }
         val zugriffe = FamilienFreigabeUebersicht.zugriffe(peer, katalog, regeln, kategorien)
         val optionen = listOf("Freigabe hinzufügen oder erweitern", "Private Ausnahmen (${regeln.privat.size})",
-            "Regeln und Berechtigungen (${regeln.freigaben.size})", "Zugängliche Dokumente (${zugriffe.size})")
+            "Regeln und Berechtigungen (${regeln.freigaben.size})", "Zugängliche Dokumente (${zugriffe.size})", "Geteilt mit")
         AlertDialog.Builder(this).setTitle(familienName(peer))
             .setItems(optionen.toTypedArray()) { _, index ->
                 if (!entsperrt || !appImVordergrund) return@setItems
@@ -2180,6 +2315,9 @@ class MainActivity : Activity() {
                                 }
                         }.ifBlank { "Keine Dokumente verfügbar." })
                         .setNegativeButton("‹ Zurück") { _, _ -> familienArchivRegelnAnzeigen(peer) }.familienSicherAnzeigen()
+                    4 -> familienGeteiltMit(FamilienBerechtigungen.Bereich.GESAMTES_ARCHIV, "", peer) {
+                        familienArchivRegelnAnzeigen(peer)
+                    }
                 }
             }.setNegativeButton("‹ Zurück") { _, _ -> familienFreigabenZentral() }.familienSicherAnzeigen()
     }
@@ -2193,6 +2331,11 @@ class MainActivity : Activity() {
                 add(FamilienBerechtigungen.Bereich.KATEGORIE to doc.kategorie)
                 add(FamilienBerechtigungen.Bereich.GESAMTES_ARCHIV to "")
                 doc.mappenIds.forEach { add(FamilienBerechtigungen.Bereich.MAPPE to it) }
+            }
+            stand.regeln.values.forEach {
+                it.privat.forEach { id -> add(FamilienBerechtigungen.Bereich.DOKUMENT to id) }
+                it.privateMappen.forEach { id -> add(FamilienBerechtigungen.Bereich.MAPPE to id) }
+                it.privateKategorien.forEach { id -> add(FamilienBerechtigungen.Bereich.KATEGORIE to id) }
             }
             stand.regeln.values.flatMap { it.freigaben }.forEach {
                 if (it.neueDokumenteAutomatisch || FamilienBerechtigungen.Aktion.IMPORTIEREN in it.erlaubteAktionen)

@@ -43,6 +43,7 @@ class FamilienHintergrundDienst : Service() {
     private val rechte by lazy { FamilienHintergrundRechte(this) }
     private val signal = java.util.concurrent.Semaphore(0)
     @Volatile private var gestartet = false
+    @Volatile private var erreichbar = false
     @Volatile private var aktiverPeer: String? = null
 
     private fun aufwecken() {
@@ -79,6 +80,7 @@ class FamilienHintergrundDienst : Service() {
         val manager = getSystemService(NotificationManager::class.java)
         if (peer == null || !rechte.erlaubt(peer) || !manager.areNotificationsEnabled() ||
             manager.getNotificationChannel(KANAL)?.importance == NotificationManager.IMPORTANCE_NONE) {
+            letzteMeldung = "Gerätefreigabe oder Benachrichtigungen fehlen. Der Dienst wurde nicht gestartet."
             abbrechen()
             return START_NOT_STICKY
         }
@@ -88,11 +90,21 @@ class FamilienHintergrundDienst : Service() {
         val cm = getSystemService(ConnectivityManager::class.java)
         val netz = runCatching { FamilienTestWlan.erfassen(cm) }.getOrNull()
         if (netz == null || netz.netz != autorisiert) {
-            if (!gestartet) abbrechen()
+            if (!gestartet) {
+                letzteMeldung = "Start fehlgeschlagen. Verbinde dich erneut mit dem privaten WLAN."
+                abbrechen()
+            }
             return START_NOT_STICKY
         }
         if (gestartet && ursprungsNetz != netz.netz) return START_NOT_STICKY
-        startForeground(87, benachrichtigung(wartet = false))
+        try {
+            startForeground(87, benachrichtigung(wartet = false))
+        } catch (_: RuntimeException) {
+            letzteMeldung = "Android hat den Start des Hintergrunddienstes abgelehnt."
+            abbrechen()
+            return START_NOT_STICKY
+        }
+        letzteMeldung = null
         laufzeit.aktivieren(peer, rechte.dauer(peer))
         if (laufzeit.aktive(rechte::erlaubt).isEmpty()) {
             abbrechen()
@@ -168,7 +180,8 @@ class FamilienHintergrundDienst : Service() {
                         aktiv = { erlaubt(peer) }, katalog = { katalog().map { it.dokument } },
                         freigaben = { freigaben.lesen(owner, peer)?.freigaben.orEmpty() },
                         privat = { freigaben.lesen(owner, peer)?.privat.orEmpty() },
-                        lesen = { FamilienArchivDaten.entschluesseln(this, it) })
+                        lesen = { FamilienArchivDaten.entschluesseln(this, it) },
+                        ausgeschlossen = { freigaben.lesen(owner, peer)?.ausgeschlossen(it) ?: true })
                     val archiv = FamilienArchivAustausch(
                         katalog = { peer ->
                             if (!erlaubt(peer)) emptyList() else freigaben.lesen(owner, peer)?.let {
@@ -181,19 +194,20 @@ class FamilienHintergrundDienst : Service() {
                         empfangen = { _, _, _ -> }
                     )
                     aktuell.archivBereitstellen(getSystemService(NsdManager::class.java), archiv, hintergrund = true,
-                        zugelassen = ::erlaubt) { peer ->
+                        zugelassen = ::erlaubt, bereit = { erreichbar = true }) { peer ->
                         aktiverPeer = peer
                         getSharedPreferences("familien_letzte_verbindung", MODE_PRIVATE).edit()
                             .putLong(peer, System.currentTimeMillis()).apply()
                     }
                 } finally {
+                    erreichbar = false
                     aktuell.close()
                     pilot = null
                     aktiverPeer = null
                 }
             }
         } catch (_: Exception) {
-            // Failed network, key or storage checks end the service without exposing data.
+            if (gestartet) letzteMeldung = "Der Hintergrunddienst konnte das Archiv nicht im WLAN bereitstellen."
         } finally {
             if (beobachtet) runCatching { cm.unregisterNetworkCallback(callback) }
             stopSelf()
@@ -202,6 +216,7 @@ class FamilienHintergrundDienst : Service() {
 
     private fun abbrechen() {
         gestartet = false
+        erreichbar = false
         laufzeit.alleBeenden()
         pilot?.close()
         aufwecken()
@@ -212,7 +227,10 @@ class FamilienHintergrundDienst : Service() {
 
     override fun onDestroy() {
         timer.removeCallbacksAndMessages(null)
+        if (gestartet && laufzeit.aktive(rechte::erlaubt).isNotEmpty() && letzteMeldung == null)
+            letzteMeldung = "Der Hintergrunddienst ist nicht mehr verfügbar. Aktiviere ihn bei Bedarf erneut."
         gestartet = false
+        erreichbar = false
         laufzeit.alleBeenden()
         pilot?.close()
         aufwecken()
@@ -227,6 +245,10 @@ class FamilienHintergrundDienst : Service() {
         private const val START = "de.dokumentenpilot.app.FAMILIEN_HINTERGRUND_START"
         private const val STOPP = "de.dokumentenpilot.app.FAMILIEN_HINTERGRUND_STOPP"
         @Volatile private var instanz: FamilienHintergrundDienst? = null
+
+        @Volatile internal var letzteMeldung: String? = null
+            private set
+        internal fun erreichbar() = instanz?.let { it.erreichbar && it.pilot?.aktiv() == true } == true
 
         internal fun netzErlaubt(netz: android.net.Network) = instanz?.ursprungsNetz?.let { it == netz } ?: true
         internal fun rest(peer: String): Long? {

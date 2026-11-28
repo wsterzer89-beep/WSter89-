@@ -8,11 +8,12 @@ internal class FamilienArchivZugriff(
     private val katalog: () -> List<FamilienBerechtigungen.Dokument>,
     private val freigaben: () -> List<FamilienBerechtigungen.Freigabe>,
     private val privat: () -> Set<String>,
-    private val lesen: (String) -> ByteArray
+    private val lesen: (String) -> ByteArray,
+    private val ausgeschlossen: (FamilienBerechtigungen.Dokument) -> Boolean = { false }
 ) {
     private fun erlaubt(peer: String, doc: FamilienBerechtigungen.Dokument, aktion: FamilienBerechtigungen.Aktion): Boolean =
         aktiv() && peer != eigentuemer && bestaetigt(peer) &&
-            doc.eigentuemerId == eigentuemer && doc.id !in privat() &&
+            doc.eigentuemerId == eigentuemer && doc.id !in privat() && !ausgeschlossen(doc) &&
             FamilienBerechtigungen.erlaubt(peer, doc, aktion, freigaben())
 
     fun sichtbareDokumente(peer: String): List<FamilienBerechtigungen.Dokument> =

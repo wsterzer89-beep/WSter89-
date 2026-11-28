@@ -51,7 +51,7 @@ internal class FamilienTestPilot(context: android.content.Context) : AutoCloseab
     fun archivBereitstellen(
         nsd: android.net.nsd.NsdManager, archiv: FamilienArchivAustausch,
         hintergrund: Boolean = false, zugelassen: (String) -> Boolean = { true },
-        verbunden: (String) -> Unit
+        bereit: () -> Unit = {}, verbunden: (String) -> Unit
     ) {
         try {
             val netz = wlan()
@@ -59,6 +59,7 @@ internal class FamilienTestPilot(context: android.content.Context) : AutoCloseab
             val server = scope.registrieren(FamilienTestServer(identitaet, netz))
             val lokal = FamilienGeraeteIdentitaet.laden().fingerprint
             scope.registrieren(FamilienArchivWlan.anmelden(nsd, server.port, lokal, identitaet.fingerprint, hintergrund))
+            if (aktiv()) bereit()
             while (aktiv()) {
                 val verbindung = try { server.annehmen(scope) } catch (_: Exception) { continue }
                 try {
@@ -70,13 +71,24 @@ internal class FamilienTestPilot(context: android.content.Context) : AutoCloseab
         } finally { close() }
     }
 
-    fun archivOeffnen(nsd: android.net.nsd.NsdManager, geraet: String, archiv: FamilienArchivAustausch, verbunden: (String) -> Unit): Boolean {
+    fun archivOeffnen(nsd: android.net.nsd.NsdManager, geraet: String, archiv: FamilienArchivAustausch, bearbeiten: Boolean = false, verbunden: (String) -> Unit): Boolean {
         try {
             if (vertrauen.status(geraet) != FamilienGeraeteVertrauen.Status.BESTAETIGT) return false
             val netz = wlan()
-            val ziel = FamilienArchivWlan.suchen(nsd, geraet, netz, ::aktiv) ?: return false
-            val verbindung = FamilienTestVerbindung.verbinden(ziel, scope, netz)
-            return FamilienTestProtokoll.wiederverbinden(verbindung, false, geraet, ::aktiv, vertrauen, archiv, verbunden = verbunden)
+            val ziele = FamilienArchivWlan.suchen(nsd, geraet, netz, bearbeiten, ::aktiv)
+            for (ziel in ziele) {
+                if (!aktiv()) break
+                var authentifiziert = false
+                val erfolgreich = runCatching {
+                    val verbindung = FamilienTestVerbindung.verbinden(ziel.einladung, scope, netz)
+                    FamilienTestProtokoll.wiederverbinden(verbindung, false, geraet, ::aktiv, vertrauen, archiv) { peer ->
+                        authentifiziert = true
+                        verbunden(peer)
+                    }
+                }.getOrDefault(false)
+                if (authentifiziert || erfolgreich) return erfolgreich
+            }
+            return false
         } finally { close() }
     }
 

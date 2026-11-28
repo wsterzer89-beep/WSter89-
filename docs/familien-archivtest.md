@@ -204,3 +204,49 @@ Rechte für B und C korrekt angezeigt werden.
   die Benachrichtigung alle beenden. Erzwungenen App-Stopp und Neustart
   prüfen. Die Auswahl muss erhalten bleiben, aktive Freigaben dürfen nicht
   wieder starten.
+
+## Gerätetest-Korrekturen 1.7.0-test
+
+Die frühere Endpunktsuche zog die Familienoberfläche dem Hintergrunddienst
+vor. Beim Verlassen der Familienübersicht schloss Android deshalb den
+genutzten Oberflächen-Endpunkt, auch bei weiterhin autorisiertem Dienst.
+**Archiv öffnen** versucht jetzt zuerst den authentifizierten
+Hintergrund-Endpunkt. Lehnt er die Anmeldung ab, kann die App den
+Vordergrund-Endpunkt verwenden. **Archiv zur Bearbeitung öffnen** nutzt
+ausdrücklich den Vordergrund für die dort verfügbaren Änderungen. Daten
+werden auf beiden Wegen erst nach Prüfung des Geräteschlüssels übertragen.
+Der Status unterscheidet zwischen laufender Freigabezeit und tatsächlich
+registriertem WLAN-Dienst.
+
+**Geteilt mit** zeigt je Familiengerät eine Karte mit Dokumentzahl,
+wirksamen Rechten und Hintergrundstatus. Vorhandene Dokumente und die
+Herkunft der Rechte sind eingeklappt. Bei abweichenden Rechten öffnet
+ein Dokument seine Einzelheiten. Der Widerruf einer einzelnen Regel
+zeigt weiterhin verbleibende Zugriffe. **Zugriff entziehen** setzt für
+das ausgewählte Gerät eine private Dokument-, Mappen- oder
+Kategorieausnahme. Sie hat Vorrang vor allen Freigaben und gilt bei
+Mappen und Kategorien auch für nachträglich zugeordnete Dokumente.
+Sich überschneidende Zuordnungen heben die Ausnahme nicht auf.
+Der Eigentümer kann die Ausnahme separat aufheben. Beim vollständigen
+Entzug auf Archivebene werden die Freigaberegeln dieses Geräts entfernt.
+Dokumente werden dabei nicht gelöscht.
+
+### Abnahme auf echten Geräten
+
+- Hintergrundfreigabe für B auf A aktivieren, während A die Familienübersicht
+  geöffnet hat. Auf B über **Archiv öffnen** ein synthetisches PDF anzeigen.
+  A zur Startseite und ins eigene Archiv wechseln lassen, dann Scan und
+  Import öffnen und eine andere App in den Vordergrund holen. B weiter nutzen.
+  Vorgang bei ausgeschaltetem Bildschirm wiederholen.
+- Mit und ohne Hintergrundfreigabe für B prüfen. Kontrollieren, dass der
+  Bearbeitungsmodus Umbenennen und Verschieben bei den vorhandenen Rechten
+  erlaubt. WLAN unterbrechen und wieder verbinden. Android-Dienststopp und
+  Anzeigen für Startfehler und unerreichbares Netz prüfen.
+- B gleichzeitig Archive, Kategorie und eine Mappe freigeben. Eine PDF
+  mehreren Mappen zuordnen und den Zugriff auf eine Mappe vollständig
+  entziehen. B darf deren PDFs über keine andere Regel erhalten. Gerät C
+  muss seine bisherige Freigabe behalten. Neue PDF zuordnen, Vorschau bei
+  Widerruf geöffnet lassen und anschließend den Ausschluss wieder aufheben.
+- Karten, Detailwechsel, Zurück-Navigation, große Schrift, Hell- und
+  Dunkelmodus und die Aktualisierung über 1.6.0-test mit Originalsignatur
+  prüfen. Die automatisierten Tests verwenden synthetische Unterlagen.

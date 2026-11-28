@@ -29,7 +29,7 @@ internal object FamilienArchivDaten {
         fun erlaubt(aktion: FamilienBerechtigungen.Aktion) =
             FamilienBerechtigungen.erlaubt(peer, doc, aktion, regeln.freigaben)
         val ansehen = FamilienBerechtigungen.Aktion.ANSEHEN
-        if (doc.id in regeln.privat || !erlaubt(ansehen)) return@mapNotNull null
+        if (regeln.ausgeschlossen(doc) || !erlaubt(ansehen)) return@mapNotNull null
         val sichtbareMappen = mappen.filterKeys { id ->
             regeln.freigaben.any { regel ->
                 regel.bereich == FamilienBerechtigungen.Bereich.MAPPE && regel.bereichId == id &&
@@ -45,7 +45,10 @@ internal object FamilienArchivDaten {
         FamilienArchivAustausch.Eintrag(doc.id, titel,
             erlaubt(FamilienBerechtigungen.Aktion.SUCHEN), erlaubt(FamilienBerechtigungen.Aktion.ASSISTENT),
             bearbeiten && erlaubt(FamilienBerechtigungen.Aktion.UMBENENNEN),
-            if (bearbeiten) kategorien.filter { FamilienArchivRegeln.darfVerschieben(peer, doc, it, regeln.freigaben) } else emptyList(),
+            if (bearbeiten) kategorien.filter {
+                !regeln.ausgeschlossen(doc.copy(kategorie = it)) &&
+                    FamilienArchivRegeln.darfVerschieben(peer, doc, it, regeln.freigaben)
+            } else emptyList(),
             doc.kategorie,
             bearbeiten && erlaubt(FamilienBerechtigungen.Aktion.LOESCHEN),
             sichtbareMappen,

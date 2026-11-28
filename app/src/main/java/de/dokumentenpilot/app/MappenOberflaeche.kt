@@ -17,7 +17,7 @@ class MappenOberflaeche(
     private val zugriffErlaubt: () -> Boolean = { false },
     private val familienfreigabe: ((String) -> Unit)? = null,
     private val familienfreigabeVorhanden: (String) -> Boolean = { false },
-    private val geteiltMit: (String) -> Unit = {}
+    private val geteiltMit: (String, () -> Unit) -> Unit = { _, _ -> }
 ) {
     private val verwaltung = UnterlagenMappen(activity)
     private fun archivDokumente() = MappenImportRegeln.nachweise(dokumente, kategorieVon)
@@ -100,7 +100,7 @@ class MappenOberflaeche(
                         } else if (position == 2) {
                             mappenAktionen(mappe)
                         } else if (zugriffErlaubt()) {
-                            if (familienfreigabeVorhanden(mappe.id)) geteiltMit(mappe.id)
+                            if (familienfreigabeVorhanden(mappe.id)) geteiltMit(mappe.id) { mappeOeffnen(mappe) }
                             else familienfreigabe?.invoke(mappe.id)
                         }
                     }
