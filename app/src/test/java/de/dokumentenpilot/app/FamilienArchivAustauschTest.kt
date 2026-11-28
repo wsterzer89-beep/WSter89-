@@ -368,6 +368,65 @@ class FamilienArchivAustauschTest {
         assertNotEquals(id, FamilienArchivAustausch.einreichId("familiengeraet", "Kategorie", pdf + 0.toByte()))
     }
 
+    @Test fun kopieraktionenPruefenJeweilsIhrEigenesRechtErneut() {
+        for (kopie in FamilienArchivAustausch.Kopie.entries) {
+            var gelesen = false
+            val protokoll = FamilienArchivAustausch(
+                katalog = { listOf(eintrag.copy(kopien = FamilienArchivAustausch.Kopie.entries.toSet())) },
+                lesen = { _, _, liefern -> gelesen = true; liefern(pdf); true },
+                darfAnsehen = { _, _ -> true },
+                auswaehlen = { _, _, _, _ -> null },
+                empfangen = { _, _, _ -> },
+                darfKopie = { _, _, art -> art == FamilienArchivAustausch.Kopie.UEBERNEHMEN }
+            )
+            val eingang = eingang {
+                writeByte(kopie.opcode)
+                writeUTF(id)
+                writeByte(1)
+                writeByte(0)
+            }
+            assertTrue(protokoll.senden("peer", eingang, DataOutputStream(ByteArrayOutputStream()), { true },
+                metadaten = true, erweiterungen = true) {})
+            assertEquals(kopie == FamilienArchivAustausch.Kopie.UEBERNEHMEN, gelesen)
+        }
+    }
+
+    @Test fun kopieWirdErstNachAktuellerBestaetigungWeiterverarbeitet() {
+        val kopie = FamilienArchivAustausch.Kopie.EXPORTIEREN
+        for (bestaetigt in listOf(true, false)) {
+            var empfangen: ByteArray? = null
+            val protokoll = FamilienArchivAustausch(
+                katalog = { emptyList() },
+                lesen = { _, _, _ -> false },
+                darfAnsehen = { _, _ -> false },
+                auswaehlen = { _, angebot, _, _ ->
+                    assertEquals(setOf(kopie), angebot.single().kopien)
+                    FamilienArchivAustausch.Anfrage(id, kopie = kopie)
+                },
+                empfangen = { _, _, _ -> error("Eine Kopie ist keine Vorschau") },
+                kopieEmpfangen = { _, _, bytes -> empfangen = bytes.copyOf() }
+            )
+            val eingang = eingang {
+                writeInt(1)
+                writeUTF(id)
+                writeUTF(eintrag.titel)
+                repeat(3) { writeBoolean(false) }
+                writeByte(0)
+                writeBoolean(false)
+                writeUTF("")
+                writeByte(0)
+                writeByte(1 shl kopie.ordinal)
+                writeByte(0)
+                writeInt(pdf.size)
+                write(pdf)
+                writeBoolean(bestaetigt)
+            }
+            assertEquals(bestaetigt, protokoll.empfangen("peer", eingang,
+                DataOutputStream(ByteArrayOutputStream()), { true }, metadaten = true, erweiterungen = true) {})
+            if (bestaetigt) assertArrayEquals(pdf, empfangen) else assertNull(empfangen)
+        }
+    }
+
     private fun eingang(schreiben: DataOutputStream.() -> Unit): DataInputStream {
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { it.schreiben() }

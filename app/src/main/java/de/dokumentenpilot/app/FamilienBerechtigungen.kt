@@ -12,7 +12,7 @@ object FamilienBerechtigungen {
         ANSEHEN, SUCHEN, EXPORTIEREN, HINZUFUEGEN, SCANNEN, IMPORTIEREN,
         BEARBEITEN, UMBENENNEN, VERSCHIEBEN, LOESCHEN, MAPPE_ERSTELLEN,
         MAPPE_BEARBEITEN, ASSISTENT, ZUSAMMENSTELLEN, CHECKLISTE,
-        WEITERGEBEN, EINLADEN
+        WEITERGEBEN, EINLADEN, UEBERNEHMEN
     }
 
     enum class Bereich { GESAMTES_ARCHIV, KATEGORIE, MAPPE, DOKUMENT }
@@ -46,7 +46,7 @@ object FamilienBerechtigungen {
             Aktion.ANSEHEN, Aktion.SUCHEN, Aktion.HINZUFUEGEN, Aktion.SCANNEN, Aktion.IMPORTIEREN
         )
         Vorlage.MITARBEIT -> Aktion.entries.toSet() -
-            setOf(Aktion.EINLADEN, Aktion.WEITERGEBEN, Aktion.LOESCHEN)
+            setOf(Aktion.EINLADEN, Aktion.WEITERGEBEN, Aktion.LOESCHEN, Aktion.UEBERNEHMEN, Aktion.EXPORTIEREN)
         Vorlage.INDIVIDUELL -> emptySet()
     }
 

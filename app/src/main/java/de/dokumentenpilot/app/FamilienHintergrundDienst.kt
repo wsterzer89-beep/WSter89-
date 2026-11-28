@@ -44,7 +44,6 @@ class FamilienHintergrundDienst : Service() {
     private val signal = java.util.concurrent.Semaphore(0)
     @Volatile private var gestartet = false
     @Volatile private var erreichbar = false
-    @Volatile private var aktiverPeer: String? = null
 
     private fun aufwecken() {
         if (signal.availablePermits() == 0) signal.release()
@@ -57,7 +56,7 @@ class FamilienHintergrundDienst : Service() {
         val aktive = laufzeit.aktive(rechte::erlaubt)
         if (aktive.isEmpty()) abbrechen()
         else {
-            if (aktiverPeer?.let { it !in aktive } == true) pilot?.close()
+            pilot?.archivSitzungenBeenden { it !in aktive }
             aktive.mapNotNull(laufzeit::rest).minOrNull()?.let {
                 timer.postDelayed(ablauf, it.coerceAtLeast(1L))
             }
@@ -182,20 +181,25 @@ class FamilienHintergrundDienst : Service() {
                         privat = { freigaben.lesen(owner, peer)?.privat.orEmpty() },
                         lesen = { FamilienArchivDaten.entschluesseln(this, it) },
                         ausgeschlossen = { freigaben.lesen(owner, peer)?.ausgeschlossen(it) ?: true })
+                    val schreiben = FamilienArchivSchreiben(this, owner, ::erlaubt)
                     val archiv = FamilienArchivAustausch(
                         katalog = { peer ->
                             if (!erlaubt(peer)) emptyList() else freigaben.lesen(owner, peer)?.let {
-                                FamilienArchivDaten.neuesAngebot(peer, katalog(), emptyList(), it, bearbeiten = false)
+                                FamilienArchivDaten.neuesAngebot(peer, katalog(), FamilienArchivDaten.kategorien(this), it,
+                                    bearbeiten = true, loeschen = false)
                             }.orEmpty()
                         },
                         lesen = { peer, id, liefern -> zugriff(peer).ansehen(peer, id, liefern) },
                         darfAnsehen = { peer, id -> zugriff(peer).darfAnsehen(peer, id) },
                         auswaehlen = { _, _, _, _ -> null },
-                        empfangen = { _, _, _ -> }
+                        empfangen = { _, _, _ -> },
+                        umbenennen = schreiben::umbenennen,
+                        verschieben = schreiben::verschieben,
+                        darfKopie = { peer, id, kopie -> erlaubt(peer) &&
+                            FamilienArchivDaten.darfKopie(peer, katalog(), id, kopie, freigaben.lesen(owner, peer)) }
                     )
                     aktuell.archivBereitstellen(getSystemService(NsdManager::class.java), archiv, hintergrund = true,
                         zugelassen = ::erlaubt, bereit = { erreichbar = true }) { peer ->
-                        aktiverPeer = peer
                         getSharedPreferences("familien_letzte_verbindung", MODE_PRIVATE).edit()
                             .putLong(peer, System.currentTimeMillis()).apply()
                     }
@@ -203,7 +207,6 @@ class FamilienHintergrundDienst : Service() {
                     erreichbar = false
                     aktuell.close()
                     pilot = null
-                    aktiverPeer = null
                 }
             }
         } catch (_: Exception) {
@@ -272,7 +275,7 @@ class FamilienHintergrundDienst : Service() {
         }
         internal fun sitzungenBeenden(peers: Set<String>? = null) {
             instanz?.let {
-                if (peers == null || it.aktiverPeer in peers) it.pilot?.close()
+                it.pilot?.archivSitzungenBeenden { peer -> peers == null || peer in peers }
                 it.ablaufPlanen()
             }
         }

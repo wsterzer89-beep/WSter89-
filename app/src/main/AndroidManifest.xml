@@ -40,6 +40,10 @@
         <service android:name=".FamilienHintergrundDienst" android:exported="false"
             android:foregroundServiceType="connectedDevice" />
 
+        <provider android:name=".FamilienKopieProvider"
+            android:authorities="de.dokumentenpilot.app.familienkopie"
+            android:exported="false" android:grantUriPermissions="true" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="de.dokumentenpilot.app.fileprovider"

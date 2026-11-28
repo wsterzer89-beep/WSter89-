@@ -5,7 +5,8 @@ internal object FamilienArchivRegeln {
     val aktionen = setOf(
         FamilienBerechtigungen.Aktion.ANSEHEN, FamilienBerechtigungen.Aktion.SUCHEN,
         FamilienBerechtigungen.Aktion.ASSISTENT, FamilienBerechtigungen.Aktion.UMBENENNEN,
-        FamilienBerechtigungen.Aktion.VERSCHIEBEN, FamilienBerechtigungen.Aktion.LOESCHEN, FamilienBerechtigungen.Aktion.IMPORTIEREN
+        FamilienBerechtigungen.Aktion.VERSCHIEBEN, FamilienBerechtigungen.Aktion.LOESCHEN, FamilienBerechtigungen.Aktion.IMPORTIEREN,
+        FamilienBerechtigungen.Aktion.UEBERNEHMEN, FamilienBerechtigungen.Aktion.WEITERGEBEN, FamilienBerechtigungen.Aktion.EXPORTIEREN
     )
 
     fun darfEinreichen(owner: String, peer: String, ziel: String,

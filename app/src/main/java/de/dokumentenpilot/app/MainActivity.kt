@@ -47,6 +47,15 @@ class MainActivity : Activity() {
 
     private val PDF_AUSWAHL = 100
     private val SCAN_AUSWAHL = 101
+    private val FAMILIEN_EXPORT = 111
+    private var familienExport: ByteArray? = null
+    private val archivAenderungen by lazy {
+        getSharedPreferences(FamilienArchivDaten.AENDERUNGEN, MODE_PRIVATE)
+    }
+    private val archivAenderungsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        dokumenteLaden()
+        if (entsperrt && appImVordergrund && !startseiteAktiv) listeAktualisieren()
+    }
     private var aktiveAnfrageMappeId: String? = null
     private val mappenImportKategorie = MappenImportRegeln.KATEGORIE
 
@@ -377,7 +386,15 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         kategorienLaden()
         dokumenteLaden()
+        archivAenderungen.registerOnSharedPreferenceChangeListener(archivAenderungsListener)
         sperrbildschirmAnzeigen()
+    }
+
+    override fun onDestroy() {
+        archivAenderungen.unregisterOnSharedPreferenceChangeListener(archivAenderungsListener)
+        familienExport?.fill(0)
+        familienExport = null
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -1073,7 +1090,7 @@ class MainActivity : Activity() {
         for ((peer, name) in namen) {
             inhalt.addView(dunkelblauerButton(name) {
                 AlertDialog.Builder(this).setTitle(name)
-                    .setItems(arrayOf("Archiv öffnen", "Archiv zur Bearbeitung öffnen")) { _, i ->
+                    .setItems(arrayOf("Archiv öffnen", "Archiv mit Löschanfragen und Einreichen öffnen")) { _, i ->
                         familienPartnerarchivOeffnen(peer, status, bearbeiten = i == 1)
                     }.setNegativeButton(android.R.string.cancel, null).familienSicherAnzeigen()
             })
@@ -1344,6 +1361,10 @@ class MainActivity : Activity() {
             },
             lesen = { peer, id, weitergeben -> zugriff(peer).ansehen(peer, id, weitergeben) },
             darfAnsehen = { peer, id -> zugriff(peer).darfAnsehen(peer, id) },
+            darfKopie = { peer, id, kopie ->
+                pilot.aktiv() && FamilienArchivDaten.darfKopie(peer, katalog().first, id, kopie, store.lesen(owner, peer))
+            },
+            kopieEmpfangen = { eintrag, anfrage, bytes -> familienKopieEmpfangen(pilot, eintrag, anfrage, bytes) },
             auswaehlen = { peer, eintraege, importZiele, verbunden ->
                 familienArchivDokumentWaehlen(pilot, peer, eintraege, importZiele, lokalOeffnen, verbunden, wiederverbinden)
             },
@@ -1497,8 +1518,11 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun familienPdfSpeichern(peer: String, titel: String, bytes: ByteArray, kategorie: String): String? {
-        val id = FamilienArchivAustausch.einreichId(peer, kategorie, bytes)
+    private fun familienPdfSpeichern(peer: String, titel: String, bytes: ByteArray, kategorie: String,
+                                    kopie: Boolean = false): String? {
+        dokumenteLaden()
+        val id = FamilienArchivAustausch.einreichId(if (kopie) "eigene-archivkopie" else peer,
+            if (kopie) "" else kategorie, bytes)
         val ordner = File(filesDir, "dokumente")
         if (!ordner.isDirectory) check(ordner.mkdirs())
         val staging = File(ordner, "$id.einreichung")
@@ -1526,6 +1550,108 @@ class MainActivity : Activity() {
         dokumenteLaden()
         check(datei.isFile)
         return id
+    }
+
+    private fun familienKopieEmpfangen(
+        pilot: FamilienTestPilot, eintrag: FamilienArchivAustausch.Eintrag,
+        anfrage: FamilienArchivAustausch.Anfrage, bytes: ByteArray
+    ) {
+        val bereitsVorhanden = anfrage.kopie == FamilienArchivAustausch.Kopie.UEBERNEHMEN &&
+            familienKopieBereitsVorhanden(bytes)
+        val puffer = bytes.copyOf()
+        runOnUiThread {
+            var behalten = false
+            try {
+                if (!entsperrt || !appImVordergrund || familienPilot !== pilot) return@runOnUiThread
+                val titel = pdfDateiname(eintrag.titel.take(196))
+                when (anfrage.kopie) {
+                    FamilienArchivAustausch.Kopie.UEBERNEHMEN -> {
+                        if (bereitsVorhanden) {
+                            meldung("Diese PDF ist bereits im eigenen Archiv vorhanden.")
+                            return@runOnUiThread
+                        }
+                        val ziel = anfrage.eigeneKategorie?.takeIf { it in kategorien && it != mappenImportKategorie }
+                            ?: return@runOnUiThread
+                        val verwaltung = UnterlagenMappen(this)
+                        val mappen = verwaltung.laden()
+                        val vorhanden = anfrage.eigeneMappe?.let { id -> mappen.firstOrNull { it.id == id } }
+                        if (anfrage.eigeneMappe != null && vorhanden == null) {
+                            meldung("Die Zielmappe ist nicht mehr vorhanden.")
+                            return@runOnUiThread
+                        }
+                        val id = familienPdfSpeichern("", titel, puffer, ziel, kopie = true)
+                        if (id == null) {
+                            meldung("Diese PDF ist bereits als Kopie im eigenen Archiv vorhanden.")
+                            return@runOnUiThread
+                        }
+                        if (vorhanden != null || anfrage.neueMappe != null) {
+                            val mappe = vorhanden ?: verwaltung.neueMappe(checkNotNull(anfrage.neueMappe)).also { mappen.add(it) }
+                            mappe.dokumentIds.add(id)
+                            if (runCatching { verwaltung.speichern(mappen) }.isFailure) {
+                                meldung("PDF ist im eigenen Archiv gespeichert. Die Zielmappe konnte nicht gespeichert werden.")
+                                return@runOnUiThread
+                            }
+                        }
+                        meldung("PDF wurde verschlüsselt ins eigene Archiv übernommen.")
+                    }
+                    FamilienArchivAustausch.Kopie.VERSENDEN -> {
+                        val uri = FamilienKopieProvider.bereitstellen(this, titel, puffer)
+                        behalten = true
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/pdf"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            clipData = android.content.ClipData.newUri(contentResolver, "PDF", uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(Intent.createChooser(send, "PDF versenden"))
+                    }
+                    FamilienArchivAustausch.Kopie.EXPORTIEREN -> {
+                        familienExport?.fill(0)
+                        familienExport = puffer
+                        behalten = true
+                        android.os.Handler(mainLooper).postDelayed({
+                            if (familienExport === puffer) {
+                                familienExport = null
+                                puffer.fill(0)
+                            }
+                        }, 120_000L)
+                        try {
+                            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "application/pdf"
+                                putExtra(Intent.EXTRA_TITLE, titel)
+                            }, FAMILIEN_EXPORT)
+                        } catch (e: Exception) {
+                            familienExport = null
+                            behalten = false
+                            throw e
+                        }
+                    }
+                    null -> Unit
+                }
+            } catch (_: Exception) {
+                meldung("Die Kopie konnte nicht verarbeitet werden.")
+            } finally {
+                if (!behalten) puffer.fill(0)
+            }
+        }
+    }
+
+    private fun familienKopieBereitsVorhanden(bytes: ByteArray): Boolean {
+        val ordner = File(filesDir, "dokumente")
+        val bis = android.os.SystemClock.elapsedRealtime() + 1_500L
+        return FamilienArchivDaten.indexLesen(this).any { (id, _) ->
+            if (android.os.SystemClock.elapsedRealtime() >= bis ||
+                File(ordner, id).length() != bytes.size + ArchivKryptografie.DATEI_OVERHEAD.toLong()) {
+                return@any false
+            }
+            val vorhandenePdf = runCatching { dokumentEntschluesseln(id) }.getOrNull() ?: return@any false
+            try {
+                vorhandenePdf.contentEquals(bytes)
+            } finally {
+                vorhandenePdf.fill(0)
+            }
+        }
     }
 
     private fun familienArchivDokumentWaehlen(
@@ -1640,6 +1766,39 @@ class MainActivity : Activity() {
                 antwort.whenComplete { _, _ -> runOnUiThread { fenster.dismiss() } }
                 return fenster
             }
+            fun kopierziel(eintrag: FamilienArchivAustausch.Eintrag) {
+                val ziele = kategorien.filter { it != mappenImportKategorie }
+                editor(AlertDialog.Builder(this).setTitle("Kategorie im eigenen Archiv")
+                    .setItems(ziele.toTypedArray()) { _, kategorieIndex ->
+                        val kategorie = ziele[kategorieIndex]
+                        val mappen = UnterlagenMappen(this).laden()
+                        fun anfrage(mappe: String? = null, neu: String? = null) =
+                            FamilienArchivAustausch.Anfrage(eintrag.id, kopie = FamilienArchivAustausch.Kopie.UEBERNEHMEN,
+                                eigeneKategorie = kategorie, eigeneMappe = mappe, neueMappe = neu)
+                        val optionen = listOf("Ohne Mappe", "Neue Mappe anlegen") + mappen.map { it.name }
+                        editor(AlertDialog.Builder(this).setTitle("Mappe im eigenen Archiv")
+                            .setItems(optionen.toTypedArray()) { _, wahl ->
+                                when (wahl) {
+                                    0 -> ausfuehren(anfrage())
+                                    1 -> {
+                                        val name = EditText(this).apply {
+                                            hint = "Name der neuen Mappe"
+                                            setSingleLine()
+                                            filters = arrayOf(android.text.InputFilter.LengthFilter(120))
+                                        }
+                                        val dialog = editor(AlertDialog.Builder(this).setTitle("Neue Mappe")
+                                            .setView(name).setPositiveButton("Übernehmen", null))
+                                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                                            val titel = name.text.toString().trim()
+                                            if (titel.isBlank() || titel.any { it.isISOControl() }) name.error = "Bitte Namen eingeben"
+                                            else ausfuehren(anfrage(neu = titel))
+                                        }
+                                    }
+                                    else -> ausfuehren(anfrage(mappe = mappen[wahl - 2].id))
+                                }
+                            })
+                    })
+            }
             fun dokumentAktion(eintrag: FamilienArchivAustausch.Eintrag, aktion: String) {
                 if (!weiterhinAktiv()) return
                 when (aktion) {
@@ -1662,6 +1821,31 @@ class MainActivity : Activity() {
                         .setItems(eintrag.zielKategorien.toTypedArray()) { _, index ->
                             ausfuehren(FamilienArchivAustausch.Anfrage(eintrag.id, zielKategorie = eintrag.zielKategorien[index]))
                         })
+                    "Ins eigene Archiv übernehmen" -> kopierziel(eintrag)
+                    "Versenden", "Exportieren" -> editor(AlertDialog.Builder(this)
+                        .setTitle(if (aktion == "Versenden") "Kopie versenden?" else "Kopie exportieren?")
+                        .setMessage("Die Kopie kann außerhalb von DokumentenPilot weiterverwendet werden. Der Eigentümer kann sie später nicht zurückrufen.")
+                        .setPositiveButton(aktion) { _, _ ->
+                            val kopie = if (aktion == "Versenden") FamilienArchivAustausch.Kopie.VERSENDEN
+                                        else FamilienArchivAustausch.Kopie.EXPORTIEREN
+                            ausfuehren(FamilienArchivAustausch.Anfrage(eintrag.id, kopie = kopie))
+                        })
+                    "Assistent" -> {
+                        val frage = EditText(this).apply { hint = "Welche Unterlage suchst du?"; setSingleLine() }
+                        val fenster = editor(AlertDialog.Builder(this).setTitle("Assistent · ${eintrag.titel}")
+                            .setView(frage).setPositiveButton("Prüfen", null))
+                        fenster.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                            val anfrage = AssistentErkennung.erkennen(frage.text.toString())
+                            if (anfrage == null) frage.error = "Bitte eine Unterlage angeben"
+                            else {
+                                val treffer = AssistentSuche.assistentTreffer(listOf(eintrag.id to eintrag.titel), emptyMap(), anfrage)
+                                fenster.dismiss()
+                                editor(AlertDialog.Builder(this).setTitle("Ergebnis anhand des Titels")
+                                    .setMessage(if (treffer.isEmpty()) "Der freigegebene Titel passt nicht zur Anfrage."
+                                        else "${eintrag.titel} · $name"))
+                            }
+                        }
+                    }
                     "Dokumenteninformationen" -> editor(AlertDialog.Builder(this).setTitle(eintrag.titel)
                         .setMessage((listOf("Eigentümer: $name") +
                             listOfNotNull(eintrag.quellKategorie.takeIf { it.isNotBlank() }?.let { "Kategorie: $it" }) +
@@ -1969,6 +2153,9 @@ class MainActivity : Activity() {
                 FamilienBerechtigungen.Aktion.VERSCHIEBEN -> "Verschieben"
                 FamilienBerechtigungen.Aktion.LOESCHEN -> "Löschung anfragen"
                 FamilienBerechtigungen.Aktion.IMPORTIEREN -> "PDFs einreichen"
+                FamilienBerechtigungen.Aktion.UEBERNEHMEN -> "Ins eigene Archiv übernehmen"
+                FamilienBerechtigungen.Aktion.WEITERGEBEN -> "Versenden"
+                FamilienBerechtigungen.Aktion.EXPORTIEREN -> "Exportieren"
                 else -> ""
             }
         }
@@ -2195,10 +2382,13 @@ class MainActivity : Activity() {
             val importMoeglich = bereich == FamilienBerechtigungen.Bereich.GESAMTES_ARCHIV ||
                 bereich == FamilienBerechtigungen.Bereich.KATEGORIE
             val optionen = mutableListOf("Lesen · Dokumente ansehen", "Lesen · In Suche anzeigen", "Lesen · Assistent verwenden",
-                "Bearbeiten · Umbenennen", "Organisieren · Verschieben", "Erweitert · Löschung anfragen")
+                "Bearbeiten · Umbenennen", "Organisieren · Verschieben", "Erweitert · Löschung anfragen",
+                "Kopie · Ins eigene Archiv übernehmen", "Kopie · Versenden", "Kopie · Exportieren")
             val aktionen = listOf(FamilienBerechtigungen.Aktion.ANSEHEN, FamilienBerechtigungen.Aktion.SUCHEN,
                 FamilienBerechtigungen.Aktion.ASSISTENT, FamilienBerechtigungen.Aktion.UMBENENNEN,
-                FamilienBerechtigungen.Aktion.VERSCHIEBEN, FamilienBerechtigungen.Aktion.LOESCHEN)
+                FamilienBerechtigungen.Aktion.VERSCHIEBEN, FamilienBerechtigungen.Aktion.LOESCHEN,
+                FamilienBerechtigungen.Aktion.UEBERNEHMEN, FamilienBerechtigungen.Aktion.WEITERGEBEN,
+                FamilienBerechtigungen.Aktion.EXPORTIEREN)
             val autoIndex = optionen.size
             if (!einzeln) optionen.add("Neue passende Dokumente automatisch freigeben")
             val importIndex = optionen.size
@@ -2231,20 +2421,28 @@ class MainActivity : Activity() {
                             FamilienBerechtigungen.Bereich.DOKUMENT -> false
                         }
                     }.map { it.id }.toSet()
-                    speichern { ziel, alt ->
-                        val neu = ids.map { bereichId ->
-                            val bisherigerUmfang = alt.freigaben.firstOrNull {
-                                it.bereich == bereich && it.bereichId == bereichId
-                            }?.dokumentIdsBeiFreigabe
-                            val aktuellFreigegeben = if (bisherigerUmfang == null || (umfangAktualisierbar && werte[aktualisierenIndex])) snapshot
-                                else bisherigerUmfang intersect snapshot
-                            FamilienBerechtigungen.Freigabe(ziel, bereich, bereichId, erlaubt,
-                                aktuellFreigegeben, !einzeln && werte[autoIndex], archivEigentuemerId = owner)
+                    fun anwenden() {
+                        speichern { ziel, alt ->
+                            val neu = ids.map { bereichId ->
+                                val bisherigerUmfang = alt.freigaben.firstOrNull {
+                                    it.bereich == bereich && it.bereichId == bereichId
+                                }?.dokumentIdsBeiFreigabe
+                                val aktuellFreigegeben = if (bisherigerUmfang == null || (umfangAktualisierbar && werte[aktualisierenIndex])) snapshot
+                                    else bisherigerUmfang intersect snapshot
+                                FamilienBerechtigungen.Freigabe(ziel, bereich, bereichId, erlaubt,
+                                    aktuellFreigegeben, !einzeln && werte[autoIndex], archivEigentuemerId = owner)
+                            }
+                            alt.copy(freigaben = alt.freigaben.filterNot {
+                                it.bereich == bereich && it.bereichId in ids
+                            } + neu)
                         }
-                        alt.copy(freigaben = alt.freigaben.filterNot {
-                            it.bereich == bereich && it.bereichId in ids
-                        } + neu)
                     }
+                    if (FamilienArchivAustausch.Kopie.entries.any { it.recht in erlaubt }) {
+                        AlertDialog.Builder(this).setTitle("Dauerhafte Kopien erlauben?")
+                            .setMessage("Bereits übernommene, versendete oder exportierte Kopien können auch nach einem Widerruf außerhalb deiner Kontrolle bleiben.")
+                            .setPositiveButton("Freigabe bestätigen") { _, _ -> anwenden() }
+                            .setNegativeButton(android.R.string.cancel, null).familienSicherAnzeigen()
+                    } else anwenden()
                 }
                 .setNegativeButton("‹ Zurück") { _, _ -> danach?.invoke() }.familienSicherAnzeigen()
         }
@@ -4005,6 +4203,7 @@ class MainActivity : Activity() {
         if (name.endsWith(".pdf", ignoreCase = true)) name else "$name.pdf"
 
     private fun dokumentNamenSpeichern(id: String, neuerName: String) {
+        dokumenteLaden()
         check(dokumente.count { it.first == id } == 1)
         dokumentIndexSpeichern(dokumente.map { (dateiname, titel) ->
             dateiname to if (dateiname == id) neuerName else titel
@@ -4012,21 +4211,8 @@ class MainActivity : Activity() {
         dokumenteLaden()
     }
 
-    private fun dokumentIndexSpeichern(eintraege: List<Pair<String, String>>) {
-        val index = File(filesDir, "dokumentnamen.txt")
-        val temp = File(filesDir, "dokumentnamen_neu.tmp")
-        try {
-            java.io.FileOutputStream(temp).use { ausgabe ->
-                for ((id, titel) in eintraege) {
-                    ausgabe.write("$id|$titel\n".toByteArray(Charsets.UTF_8))
-                }
-                ausgabe.fd.sync()
-            }
-            check(temp.renameTo(index)) { "Namensliste konnte nicht gespeichert werden" }
-        } finally {
-            temp.delete()
-        }
-    }
+    private fun dokumentIndexSpeichern(eintraege: List<Pair<String, String>>) =
+        FamilienArchivDaten.indexSpeichern(this, eintraege)
 
     // PDF-VORSCHAU UND TEILEN
 
@@ -4577,6 +4763,11 @@ class MainActivity : Activity() {
             return
         }
 
+        if (requestCode == FAMILIEN_EXPORT && resultCode != RESULT_OK) {
+            familienExport?.fill(0)
+            familienExport = null
+            return
+        }
         if (!entsperrt) {
             if (resultCode == RESULT_OK) {
                 ausstehendesErgebnis = Triple(requestCode, resultCode, data)
@@ -4596,6 +4787,23 @@ class MainActivity : Activity() {
     ) {
         if (resultCode != RESULT_OK && (requestCode == PDF_AUSWAHL || requestCode == SCAN_AUSWAHL)) aktiveAnfrageMappeId = null
         if (!entsperrt || resultCode != RESULT_OK) return
+
+        if (requestCode == FAMILIEN_EXPORT) {
+            val bytes = familienExport
+            familienExport = null
+            if (bytes == null) { meldung("Die Exportfreigabe ist abgelaufen. Starte den Export erneut."); return }
+            val uri = data?.data
+            Thread {
+                val gespeichert = runCatching {
+                    checkNotNull(contentResolver.openOutputStream(checkNotNull(uri), "w")).use { it.write(bytes) }
+                }.isSuccess
+                bytes.fill(0)
+                runOnUiThread {
+                    if (entsperrt && appImVordergrund) meldung(if (gespeichert) "PDF exportiert." else "PDF konnte nicht exportiert werden.")
+                }
+            }.start()
+            return
+        }
 
         if (requestCode == SCAN_AUSWAHL) {
             try {
@@ -4790,10 +4998,7 @@ class MainActivity : Activity() {
             }.toSet()
             if (entfernt.isEmpty()) return
             val uebrige = dokumente.filter { it.first !in entfernt }
-            File(filesDir, "dokumentnamen.txt").writeText(
-                uebrige.joinToString("\n") { "${it.first}|${it.second}" } +
-                    if (uebrige.isNotEmpty()) "\n" else ""
-            )
+            dokumentIndexSpeichern(uebrige)
             val editor = einstellungen.edit()
             entfernt.forEach { id ->
                 ocrDatei(id).delete()
@@ -4825,6 +5030,7 @@ class MainActivity : Activity() {
 
     private fun dokumentEntfernen(id: String): Boolean {
         if (!FamilienArchivAustausch.gueltig(id) || ocrLaeuft || id in laufendeImportOcr) return false
+        dokumenteLaden()
         val datei = File(filesDir, "dokumente/$id")
         val zwischenstand = File(datei.parentFile, "$id.loeschung")
         if (!datei.isFile || zwischenstand.exists() || !datei.renameTo(zwischenstand)) return false

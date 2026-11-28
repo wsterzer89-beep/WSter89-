@@ -17,12 +17,21 @@ internal class FamilienArchivAustausch(
     private val einreichZiele: (String) -> List<String> = { emptyList() },
     private val darfEinreichen: (String, String) -> Boolean = { _, _ -> false },
     private val lokalePdf: (String) -> LokalePdf? = { null },
-    private val pdfEinreichen: (String, String, String, ByteArray) -> Boolean = { _, _, _, _ -> false }
+    private val pdfEinreichen: (String, String, String, ByteArray) -> Boolean = { _, _, _, _ -> false },
+    private val darfKopie: (String, String, Kopie) -> Boolean = { _, _, _ -> false },
+    private val kopieEmpfangen: (Eintrag, Anfrage, ByteArray) -> Unit = { _, _, _ -> }
 ) {
+    enum class Kopie(val opcode: Int, val recht: FamilienBerechtigungen.Aktion) {
+        UEBERNEHMEN(6, FamilienBerechtigungen.Aktion.UEBERNEHMEN),
+        VERSENDEN(7, FamilienBerechtigungen.Aktion.WEITERGEBEN),
+        EXPORTIEREN(8, FamilienBerechtigungen.Aktion.EXPORTIEREN)
+    }
     data class Eintrag(val id: String, val titel: String, val suchbar: Boolean, val assistent: Boolean, val umbenennbar: Boolean = false,
-                     val zielKategorien: List<String> = emptyList(), val quellKategorie: String = "", val loeschbar: Boolean = false, val mappen: List<String> = emptyList(), val kategorieSichtbar: Boolean = true)
-    data class Anfrage(val id: String, val neuerTitel: String? = null, val zielKategorie: String? = null, val loeschen: Boolean = false, val einreichKategorie: String? = null) {
-        init { require(listOf(neuerTitel != null, zielKategorie != null, loeschen, einreichKategorie != null).count { it } <= 1) }
+                     val zielKategorien: List<String> = emptyList(), val quellKategorie: String = "", val loeschbar: Boolean = false, val mappen: List<String> = emptyList(), val kategorieSichtbar: Boolean = true, val kopien: Set<Kopie> = emptySet())
+    data class Anfrage(val id: String, val neuerTitel: String? = null, val zielKategorie: String? = null, val loeschen: Boolean = false, val einreichKategorie: String? = null,
+                       val kopie: Kopie? = null, val eigeneKategorie: String? = null,
+                       val eigeneMappe: String? = null, val neueMappe: String? = null) {
+        init { require(listOf(neuerTitel != null, zielKategorie != null, loeschen, einreichKategorie != null, kopie != null).count { it } <= 1) }
     }
 
     private var weitereAuswahl = false
@@ -33,7 +42,7 @@ internal class FamilienArchivAustausch(
     fun senden(peer: String, input: DataInputStream, output: DataOutputStream, aktiv: () -> Boolean, timeout: (Int) -> Unit): Boolean =
         senden(peer, input, output, aktiv, metadaten = false, timeout = timeout)
 
-    fun senden(peer: String, input: DataInputStream, output: DataOutputStream, aktiv: () -> Boolean, metadaten: Boolean, timeout: (Int) -> Unit): Boolean {
+    fun senden(peer: String, input: DataInputStream, output: DataOutputStream, aktiv: () -> Boolean, metadaten: Boolean, erweiterungen: Boolean = false, timeout: (Int) -> Unit): Boolean {
         if (!aktiv()) return false
         val eintraege = katalog(peer).filter { gueltig(it.id) }.distinctBy { it.id }.take(MAX_EINTRAEGE)
         if (!aktiv()) return false
@@ -55,6 +64,7 @@ internal class FamilienArchivAustausch(
                 output.writeByte(mappen.size)
                 mappen.forEach(output::writeUTF)
             }
+            if (erweiterungen) output.writeByte(it.kopien.fold(0) { bits, kopie -> bits or (1 shl kopie.ordinal) })
         }
         val importZiele = einreichZiele(peer).filter(::gueltigeKategorie).distinct().take(MAX_KATEGORIEN)
         if (!aktiv()) return false
@@ -65,12 +75,16 @@ internal class FamilienArchivAustausch(
         val anfrage = try {
             var wahl: Anfrage? = null
             while (aktiv() && wahl == null) {
-                when (input.readUnsignedByte()) {
+                when (val opcode = input.readUnsignedByte()) {
                     0 -> wahl = Anfrage(input.readUTF())
                     2 -> wahl = Anfrage(input.readUTF(), input.readUTF())
                     3 -> wahl = Anfrage(input.readUTF(), zielKategorie = input.readUTF())
                     4 -> wahl = Anfrage(input.readUTF(), loeschen = true)
                     5 -> wahl = Anfrage(input.readUTF(), einreichKategorie = input.readUTF())
+                    in 6..8 -> {
+                        if (!erweiterungen) return false
+                        wahl = Anfrage(input.readUTF(), kopie = Kopie.entries.first { it.opcode == opcode })
+                    }
                     1 -> {
                         output.writeBoolean(aktiv())
                         output.flush()
@@ -103,7 +117,7 @@ internal class FamilienArchivAustausch(
             return aktiv()
         }
         val id = anfrage.id
-        if (id.isEmpty()) return anfrage.neuerTitel == null && anfrage.zielKategorie == null && !anfrage.loeschen
+        if (id.isEmpty()) return anfrage.neuerTitel == null && anfrage.zielKategorie == null && !anfrage.loeschen && anfrage.kopie == null
         val eintrag = eintraege.find { it.id == id } ?: return false
         anfrage.neuerTitel?.let { titel ->
             val gespeichert = eintrag.umbenennbar && gueltigerTitel(titel) && aktiv() && umbenennen(peer, id, eintrag.titel, titel)
@@ -124,12 +138,24 @@ internal class FamilienArchivAustausch(
             output.flush()
             return aktiv()
         }
+        val kopie = anfrage.kopie
+        fun darfSenden() = aktiv() && darfAnsehen(peer, id) &&
+            (kopie == null || kopie in eintrag.kopien && darfKopie(peer, id, kopie))
         var begonnen = false
-        val gesendet = lesen(peer, id) { bytes ->
-            if (!aktiv() || bytes.size !in 5..MAX_PDF || !istPdf(bytes)) return@lesen
+        val gesendet = if (kopie != null && !darfSenden()) false else lesen(peer, id) { bytes ->
+            if (!aktiv() || kopie != null && !darfSenden() || bytes.size !in 5..MAX_PDF || !istPdf(bytes)) return@lesen
             begonnen = true
             output.writeInt(bytes.size)
-            output.write(bytes)
+            if (kopie == null) output.write(bytes)
+            else {
+                var position = 0
+                while (position < bytes.size) {
+                    check(darfSenden())
+                    val laenge = minOf(1024 * 1024, bytes.size - position)
+                    output.write(bytes, position, laenge)
+                    position += laenge
+                }
+            }
             output.flush()
         }
         if (!aktiv()) return false
@@ -145,7 +171,7 @@ internal class FamilienArchivAustausch(
                 when (input.readUnsignedByte()) {
                     0 -> return true
                     1 -> {
-                        val erlaubt = darfAnsehen(peer, id) && aktiv()
+                        val erlaubt = darfSenden()
                         output.writeBoolean(erlaubt)
                         output.flush()
                         if (!erlaubt) return false
@@ -162,7 +188,7 @@ internal class FamilienArchivAustausch(
     fun empfangen(peer: String, input: DataInputStream, output: DataOutputStream, aktiv: () -> Boolean, timeout: (Int) -> Unit): Boolean =
         empfangen(peer, input, output, aktiv, metadaten = false, timeout = timeout)
 
-    fun empfangen(peer: String, input: DataInputStream, output: DataOutputStream, aktiv: () -> Boolean, metadaten: Boolean, timeout: (Int) -> Unit): Boolean {
+    fun empfangen(peer: String, input: DataInputStream, output: DataOutputStream, aktiv: () -> Boolean, metadaten: Boolean, erweiterungen: Boolean = false, timeout: (Int) -> Unit): Boolean {
         val anzahl = input.readInt()
         if (anzahl !in 0..MAX_EINTRAEGE || !aktiv()) return false
         val ids = mutableSetOf<String>()
@@ -186,7 +212,10 @@ internal class FamilienArchivAustausch(
             if (anzahlMappen > MAX_KATEGORIEN) return false
             val mappen = List(anzahlMappen) { input.readUTF() }
             if (!mappen.all(::gueltigerTitel) || mappen.distinct().size != mappen.size) return false
-            eintraege.add(Eintrag(id, titel, suchbar, assistent, umbenennbar, ziele, kategorie, loeschbar, mappen))
+            val bits = if (erweiterungen) input.readUnsignedByte() else 0
+            if (bits and 7 != bits) return false
+            val kopien = Kopie.entries.filter { bits and (1 shl it.ordinal) != 0 }.toSet()
+            eintraege.add(Eintrag(id, titel, suchbar, assistent, umbenennbar, ziele, kategorie, loeschbar, mappen, kopien = kopien))
         }
         val importAnzahl = input.readUnsignedByte()
         if (importAnzahl > MAX_KATEGORIEN || !aktiv()) return false
@@ -274,7 +303,9 @@ internal class FamilienArchivAustausch(
             aenderungGemeldet(geloescht)
             return true
         }
-        output.writeByte(0)
+        val kopie = wahl?.kopie
+        if (kopie != null && (!erweiterungen || eintrag == null || kopie !in eintrag.kopien)) return false
+        output.writeByte(kopie?.opcode ?: 0)
         output.writeUTF(eintrag?.id.orEmpty())
         output.flush()
         if (eintrag == null) return true
@@ -294,10 +325,11 @@ internal class FamilienArchivAustausch(
             timeout(3_000)
             try {
                 if (!verlaengern()) return false
-                empfangen(eintrag, bytes, ::verlaengern)
+                if (kopie == null) empfangen(eintrag, bytes, ::verlaengern)
                 if (!aktiv()) return false
                 output.writeByte(0)
                 output.flush()
+                if (kopie != null) kopieEmpfangen(eintrag, checkNotNull(wahl), bytes)
                 return true
             } finally {
                 timeout(150_000)

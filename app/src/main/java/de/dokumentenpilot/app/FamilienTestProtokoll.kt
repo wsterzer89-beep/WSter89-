@@ -118,11 +118,11 @@ internal object FamilienTestProtokoll {
         peer.soTimeout = 5_000
         val input = DataInputStream(peer.inputStream)
         val output = DataOutputStream(peer.outputStream)
-        output.writeUTF("DokumentenPilot/WLAN-Archiv/1")
+        output.writeUTF("DokumentenPilot/WLAN-Archiv/2")
         output.flush()
-        if (input.readUTF() != "DokumentenPilot/WLAN-Archiv/1") return false
+        if (input.readUTF() != "DokumentenPilot/WLAN-Archiv/2") return false
         val fingerprint = identitaet(input, output, server, aktiv,
-            lokalesGeraet, peer, "DokumentenPilot/WLAN-Archiv/1") ?: return false
+            lokalesGeraet, peer, "DokumentenPilot/WLAN-Archiv/2") ?: return false
         fun erlaubt() = aktiv() && vertrauen.status(fingerprint) == FamilienGeraeteVertrauen.Status.BESTAETIGT && zugelassen(fingerprint)
         val lokal = erlaubt() && (erwartet == null || erwartet == fingerprint)
         output.writeBoolean(lokal)
@@ -133,9 +133,9 @@ internal object FamilienTestProtokoll {
         // One reader per connection. Both devices can independently initiate a connection.
         do {
             val erfolgreich = if (server) {
-                archiv.senden(fingerprint, input, output, ::erlaubt, metadaten = true) { peer.soTimeout = it }
+                archiv.senden(fingerprint, input, output, ::erlaubt, metadaten = true, erweiterungen = true) { peer.soTimeout = it }
             } else {
-                archiv.empfangen(fingerprint, input, output, ::erlaubt, metadaten = true) { peer.soTimeout = it }
+                archiv.empfangen(fingerprint, input, output, ::erlaubt, metadaten = true, erweiterungen = true) { peer.soTimeout = it }
             }
             if (!erfolgreich || !erlaubt()) return false
             peer.soTimeout = 5_000

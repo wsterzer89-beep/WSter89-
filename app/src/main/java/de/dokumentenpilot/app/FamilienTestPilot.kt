@@ -10,6 +10,11 @@ internal class FamilienTestPilot(context: android.content.Context) : AutoCloseab
     private fun wlan(): FamilienTestWlan.Bindung = checkNotNull(bindung).also { it.pruefen() }
     private val freigaben = FamilienGeraeteFreigaben(context)
     private val vertrauen = FamilienGeraeteVertrauen(context)
+    private val archivPeers = java.util.concurrent.ConcurrentHashMap<javax.net.ssl.SSLSocket, String>()
+    fun archivSitzungenBeenden(betroffen: (String) -> Boolean) {
+        archivPeers.forEach { (socket, peer) -> if (betroffen(peer)) runCatching { socket.close() } }
+    }
+
     private val scope = FamilienTestLebenszyklus()
     private val sitzung = FamilienTestSitzung { SystemClock.elapsedRealtime() }
     init { scope.registrieren(AutoCloseable { sitzung.beenden() }) }
@@ -60,12 +65,39 @@ internal class FamilienTestPilot(context: android.content.Context) : AutoCloseab
             val lokal = FamilienGeraeteIdentitaet.laden().fingerprint
             scope.registrieren(FamilienArchivWlan.anmelden(nsd, server.port, lokal, identitaet.fingerprint, hintergrund))
             if (aktiv()) bereit()
-            while (aktiv()) {
-                val verbindung = try { server.annehmen(scope) } catch (_: Exception) { continue }
+            fun austauschen(verbindung: javax.net.ssl.SSLSocket) {
                 try {
-                    runCatching { FamilienTestProtokoll.wiederverbinden(verbindung, true, null, ::aktiv, vertrauen, archiv, zugelassen = zugelassen, verbunden = verbunden) }
+                    runCatching {
+                        FamilienTestProtokoll.wiederverbinden(verbindung, true, null, ::aktiv, vertrauen, archiv,
+                            zugelassen = zugelassen) { peer ->
+                            archivPeers[verbindung] = peer
+                            verbunden(peer)
+                        }
+                    }
                 } finally {
+                    archivPeers.remove(verbindung)
                     scope.entfernen(verbindung)
+                    runCatching { verbindung.close() }
+                }
+            }
+            val worker = if (hintergrund) java.util.concurrent.Executors.newFixedThreadPool(4) else null
+            if (worker != null) scope.registrieren(AutoCloseable { worker.shutdownNow() })
+            val kapazitaet = java.util.concurrent.Semaphore(4)
+            while (aktiv()) {
+                if (worker != null && !kapazitaet.tryAcquire(300, java.util.concurrent.TimeUnit.MILLISECONDS)) continue
+                val verbindung = try { server.annehmen(scope) } catch (_: Exception) {
+                    if (worker != null) kapazitaet.release()
+                    continue
+                }
+                if (worker == null) austauschen(verbindung)
+                else try {
+                    worker.execute {
+                        try { austauschen(verbindung) } finally { kapazitaet.release() }
+                    }
+                } catch (_: java.util.concurrent.RejectedExecutionException) {
+                    scope.entfernen(verbindung)
+                    runCatching { verbindung.close() }
+                    kapazitaet.release()
                 }
             }
         } finally { close() }
