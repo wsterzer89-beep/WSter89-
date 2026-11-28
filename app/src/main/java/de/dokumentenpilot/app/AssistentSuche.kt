@@ -2,6 +2,8 @@ package de.dokumentenpilot.app
 
 object AssistentSuche {
 
+    private fun abbruchPruefen() = AssistentFortschritt.abbruchPruefen()
+
     private fun monatsSchluessel(
         art: String,
         dateiname: String,
@@ -29,7 +31,9 @@ object AssistentSuche {
         ocrTexte: Map<String, String>,
         anforderungen: List<UnterlagenAnforderung>,
         anforderungsschreiben: MutableMap<String, Boolean> = mutableMapOf(),
-        erkannteArten: MutableMap<String, Set<String>> = mutableMapOf()
+        erkannteArten: MutableMap<String, Set<String>> = mutableMapOf(),
+        geprueft: (Pair<String, String>) -> Unit = {},
+        kandidat: (Pair<String, String>) -> Unit = {}
     ): List<Pair<String, String>> {
         val ergebnis = mutableListOf<Pair<String, String>>()
         val verwendeteIds = mutableSetOf<String>()
@@ -41,73 +45,76 @@ object AssistentSuche {
             val istMonatsdokument = istGehaltsabrechnung ||
                 anforderung.dokumentenart == "Kontoauszüge"
             val kandidaten = eindeutigeDokumente.filter { dokument ->
-                val ocr = ocrTexte[dokument.first] ?: ""
-                val text = dokument.second + " " + ocr
+                abbruchPruefen()
+                try {
+                    val ocr = ocrTexte[dokument.first] ?: ""
+                    val text = dokument.second + " " + ocr
 
-                val istAnforderung = anforderungsschreiben.getOrPut(dokument.first) {
-                    UnterlagenSuche.istAnforderungsschreiben(dokument.second, ocr)
-                }
-                if (istAnforderung) return@filter false
-                val passt = if (istGehaltsabrechnung) {
-                    UnterlagenSuche.istGehaltsabrechnung(dokument.second, ocr)
-                } else {
-                    anforderung.dokumentenart in erkannteArten.getOrPut(dokument.first) {
-                        SynonymKatalog.erkannteArten(text).toSet()
+                    val istAnforderung = anforderungsschreiben.getOrPut(dokument.first) {
+                        UnterlagenSuche.istAnforderungsschreiben(dokument.second, ocr)
                     }
-                }
-                if (!passt) return@filter false
-
-                val passtZumJahr = if (anforderung.jahr == null) {
-                    true
-                } else if (
-                    !istMonatsdokument &&
-                    anforderung.dokumentenart != "Steuerbescheid" &&
-                   anforderung.dokumentenart != "Steuererklärung"
-                ) {
-                    AssistentDatum.dokumentMonat(dokument.second, ocr)?.div(100) == anforderung.jahr
-                } else if (
-                    (anforderung.dokumentenart == "Steuerbescheid" ||
-                                               anforderung.dokumentenart == "Steuererklärung")
-                ) {
-                    val steuerjahr = Regex(
-                        """(?i)(?:veranlagungszeitraum|steuerjahr|(?:einkommen)?steuererkl(?:ä|ae)rung|einkommensteuerbescheid|steuerbescheid|für\s+(?:das\s+jahr\s+)?|einkommensteuer\s+für)\s*[:-]?\s*(20\d{2})"""
-                    ).find(text)?.groupValues?.get(1)?.toIntOrNull()
-
-                    steuerjahr == anforderung.jahr
-                } else {
-                    val monat = if (
-                        anforderung.dokumentenart == "Gehaltsabrechnungen"
-                    ) {
-                        AssistentDatum.abrechnungsmonat(
-                            dokument.second, ocr
-                        )
+                    if (istAnforderung) return@filter false
+                    val passt = if (istGehaltsabrechnung) {
+                        UnterlagenSuche.istGehaltsabrechnung(dokument.second, ocr)
                     } else {
-                        AssistentDatum.kontoauszugsmonat(
-                            dokument.second, ocr
-                        )
+                        anforderung.dokumentenart in erkannteArten.getOrPut(dokument.first) {
+                            SynonymKatalog.erkannteArten(text).toSet()
+                        }
+                    }
+                    if (!passt) return@filter false
+
+                    val passtZumJahr = if (anforderung.jahr == null) {
+                        true
+                    } else if (
+                        !istMonatsdokument &&
+                        anforderung.dokumentenart != "Steuerbescheid" &&
+                       anforderung.dokumentenart != "Steuererklärung"
+                    ) {
+                        AssistentDatum.dokumentMonat(dokument.second, ocr)?.div(100) == anforderung.jahr
+                    } else if (
+                        (anforderung.dokumentenart == "Steuerbescheid" ||
+                                                   anforderung.dokumentenart == "Steuererklärung")
+                    ) {
+                        val steuerjahr = Regex(
+                            """(?i)(?:veranlagungszeitraum|steuerjahr|(?:einkommen)?steuererkl(?:ä|ae)rung|einkommensteuerbescheid|steuerbescheid|für\s+(?:das\s+jahr\s+)?|einkommensteuer\s+für)\s*[:-]?\s*(20\d{2})"""
+                        ).find(text)?.groupValues?.get(1)?.toIntOrNull()
+
+                        steuerjahr == anforderung.jahr
+                    } else {
+                        val monat = if (
+                            anforderung.dokumentenart == "Gehaltsabrechnungen"
+                        ) {
+                            AssistentDatum.abrechnungsmonat(
+                                dokument.second, ocr
+                            )
+                        } else {
+                            AssistentDatum.kontoauszugsmonat(
+                                dokument.second, ocr
+                            )
+                        }
+
+                        monat != null &&
+                            monat / 100 == anforderung.jahr
                     }
 
-                    monat != null &&
-                        monat / 100 == anforderung.jahr
-                }
-
-                val passtZumZeitraum = if (anforderung.monatVon == null || anforderung.monatBis == null) {
-                    true
-                } else {
-                    val monat = when (anforderung.dokumentenart) {
-                        "Gehaltsabrechnungen" -> AssistentDatum.abrechnungsmonat(dokument.second, ocr)
-                        "Kontoauszüge" -> AssistentDatum.kontoauszugsmonat(dokument.second, ocr)
-                        else -> AssistentDatum.dokumentMonat(dokument.second, ocr)
+                    val passtZumZeitraum = if (anforderung.monatVon == null || anforderung.monatBis == null) {
+                        true
+                    } else {
+                        val monat = when (anforderung.dokumentenart) {
+                            "Gehaltsabrechnungen" -> AssistentDatum.abrechnungsmonat(dokument.second, ocr)
+                            "Kontoauszüge" -> AssistentDatum.kontoauszugsmonat(dokument.second, ocr)
+                            else -> AssistentDatum.dokumentMonat(dokument.second, ocr)
+                        }
+                        monat != null && monat in anforderung.monatVon..anforderung.monatBis
                     }
-                    monat != null && monat in anforderung.monatVon..anforderung.monatBis
-                }
-                val passtZumNamen = anforderung.namensFilter?.let { name ->
-                    val normal = SynonymKatalog.normalisieren(name)
-                    normal.isNotBlank() && Regex(
-                        """(?<![\p{L}\p{N}])""" + Regex.escape(normal) + """(?![\p{L}\p{N}])"""
-                    ).containsMatchIn(SynonymKatalog.normalisieren(text))
-                } ?: true
-                passtZumJahr && passtZumZeitraum && passtZumNamen
+                    val passtZumNamen = anforderung.namensFilter?.let { name ->
+                        val normal = SynonymKatalog.normalisieren(name)
+                        normal.isNotBlank() && Regex(
+                            """(?<![\p{L}\p{N}])""" + Regex.escape(normal) + """(?![\p{L}\p{N}])"""
+                        ).containsMatchIn(SynonymKatalog.normalisieren(text))
+                    } ?: true
+                    passtZumJahr && passtZumZeitraum && passtZumNamen
+                } finally { geprueft(dokument) }
             }
 
             fun monatVon(dokument: Pair<String, String>): Int? {
@@ -145,6 +152,8 @@ object AssistentSuche {
             }
 
             for (dokument in begrenzt) {
+                abbruchPruefen()
+                kandidat(dokument)
                 if (verwendeteIds.add(dokument.first)) {
                     ergebnis.add(dokument)
                 }
@@ -161,9 +170,11 @@ object AssistentSuche {
         ocrTexte: Map<String, String>,
         anforderung: UnterlagenAnforderung,
         anforderungsschreiben: MutableMap<String, Boolean> = mutableMapOf(),
-        erkannteArten: MutableMap<String, Set<String>> = mutableMapOf()
+        erkannteArten: MutableMap<String, Set<String>> = mutableMapOf(),
+        geprueft: (Pair<String, String>) -> Unit = {},
+        kandidat: (Pair<String, String>) -> Unit = {}
     ): List<Pair<String, String>> {
-        val vorhanden = unterlagenZusammenstellen(inhalt, ocrTexte, listOf(anforderung), anforderungsschreiben, erkannteArten)
+        val vorhanden = unterlagenZusammenstellen(inhalt, ocrTexte, listOf(anforderung), anforderungsschreiben, erkannteArten, geprueft)
         val anzahl = anforderung.anzahl?.minus(vorhanden.size)
         if (anzahl != null && anzahl <= 0) return emptyList()
 
@@ -186,7 +197,7 @@ object AssistentSuche {
                 ) !in vorhandeneSchluessel)
             },
             ocrTexte,
-            listOf(anforderung.copy(anzahl = anzahl)), anforderungsschreiben, erkannteArten
+            listOf(anforderung.copy(anzahl = anzahl)), anforderungsschreiben, erkannteArten, geprueft, kandidat
         )
     }
 
@@ -265,7 +276,9 @@ object AssistentSuche {
     fun assistentTreffer(
         dokumente: List<Pair<String, String>>,
         ocrTexte: Map<String, String>,
-        anfrage: AssistentAnfrage
+        anfrage: AssistentAnfrage,
+        geprueft: (Pair<String, String>) -> Unit = {},
+        kandidat: (Pair<String, String>) -> Unit = {}
     ): List<Pair<String, String>> {
         val erkannteAnforderungen = UnterlagenErkennung.anforderungenErkennen(anfrage.beschreibung)
         if (erkannteAnforderungen.isNotEmpty()) {
@@ -280,16 +293,18 @@ object AssistentSuche {
                             .containsMatchIn(anfrage.beschreibung.lowercase())
                 ) else anforderung
             }
-            return unterlagenZusammenstellen(dokumente, ocrTexte, angepasst)
+            return unterlagenZusammenstellen(dokumente, ocrTexte, angepasst, geprueft = geprueft, kandidat = kandidat)
         }
-        val treffer = freieSuche(dokumente, ocrTexte, anfrage.beschreibung)
+        val treffer = freieSuche(dokumente, ocrTexte, anfrage.beschreibung, geprueft, kandidat)
         return anfrage.anzahl?.let { treffer.take(it.coerceAtLeast(0)) } ?: treffer
     }
 
     fun freieSuche(
         dokumente: List<Pair<String, String>>,
         ocrTexte: Map<String, String>,
-        suchanfrage: String
+        suchanfrage: String,
+        geprueft: (Pair<String, String>) -> Unit = {},
+        kandidat: (Pair<String, String>) -> Unit = {}
     ): List<Pair<String, String>> {
         val ignorieren = setOf(
             "zeige", "zeig", "mir", "meine", "meinen", "mein",
@@ -319,15 +334,14 @@ object AssistentSuche {
                     ))
             }
             return dokumente.filter { dokument ->
+                abbruchPruefen()
                 val name = dokument.second
                 val ocrText = ocrTexte[dokument.first] ?: ""
                 val inhalt = UnterlagenErkennung.ocrTextNormalisieren("$name $ocrText")
 
-                UnterlagenSuche.istGehaltsabrechnung(
+                (UnterlagenSuche.istGehaltsabrechnung(
                     name, ocrText
-                ) && restlicheWoerter.all { wort ->
-                    inhalt.contains(wort)
-                }
+                ) && restlicheWoerter.all { wort -> inhalt.contains(wort) }).also { geprueft(dokument) }
             }.sortedByDescending { dokument ->
                 AssistentDatum.abrechnungsmonat(
                     dokument.second,
@@ -336,6 +350,7 @@ object AssistentSuche {
             }
         }
 
+        val synonymGruppen = woerter.map(DokumentTypErkennung::suchSynonyme)
         val gesuchteTypen =
             DokumentTypErkennung.passendeTypen(suchanfrage)
 
@@ -346,6 +361,7 @@ object AssistentSuche {
 
         if (allgemeineTypen.isNotEmpty()) {
             val typTreffer = dokumente.filter { dokument ->
+                abbruchPruefen()
                 val inhalt = (
                     dokument.second + " " +
                     (ocrTexte[dokument.first] ?: "")
@@ -354,13 +370,11 @@ object AssistentSuche {
                 val passendeTypen =
                     DokumentTypErkennung.passendeTypen(inhalt)
 
-                val suchbegriffePassen = woerter.all { wort ->
-                    DokumentTypErkennung.suchSynonyme(wort)
-                        .any { synonym -> inhalt.contains(synonym) }
+                val suchbegriffePassen = synonymGruppen.all { gruppe ->
+                    gruppe.any { synonym -> inhalt.contains(synonym) }
                 }
 
-                passendeTypen.any { it in allgemeineTypen } &&
-                    suchbegriffePassen
+                (passendeTypen.any { it in allgemeineTypen } && suchbegriffePassen).also { geprueft(dokument) }
             }
 
             if (typTreffer.isNotEmpty()) {
@@ -369,22 +383,21 @@ object AssistentSuche {
         }
 
         return dokumente.mapNotNull { dokument ->
+            abbruchPruefen()
             val inhalt = (
                 dokument.second + " " +
                 (ocrTexte[dokument.first] ?: "")
             ).lowercase()
 
-            val passendeWoerter = woerter.count { wort ->
-                    DokumentTypErkennung.suchSynonyme(wort)
-                        .any { synonym -> inhalt.contains(synonym) }
-                }
-
-            if (passendeWoerter == woerter.size) {
+            val passt = synonymGruppen.all { gruppe -> gruppe.any { synonym -> inhalt.contains(synonym) } }
+            geprueft(dokument)
+            if (passt) {
                 val dateiname = dokument.second.lowercase()
                 val namensTreffer = woerter.count {
                     dateiname.contains(it)
                 }
-                dokument to (passendeWoerter + namensTreffer * 3)
+                kandidat(dokument)
+                dokument to (woerter.size + namensTreffer * 3)
             } else null
         }.sortedByDescending { it.second }
             .map { it.first }

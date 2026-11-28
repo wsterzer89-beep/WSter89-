@@ -151,6 +151,9 @@ class MainActivity : Activity() {
             arbeiter?.interrupt()
         }
     }
+    private val assistentFenster = AssistentFenster { entsperrt && appImVordergrund && !isDestroyed && !isFinishing }
+    private fun assistentOcrAktion(): ((List<String>) -> Unit)? =
+        if (ocrWarteschlange.modus == OcrWarteschlange.Modus.AUS) null else ::ocrManuellEinreihen
     private var ocrLauf: OcrLauf? = null
     private var ocrFortschritt: Pair<Int, Int>? = null
     @Volatile private var ocrGeneration = 0
@@ -652,6 +655,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        assistentFenster.schliessen()
         ocrLauf?.abbrechen()
         externenImportVerwerfen()
         val anmeldung = biometrieAnmeldung
@@ -717,6 +721,7 @@ class MainActivity : Activity() {
     override fun onStop() {
         super.onStop()
         appImVordergrund = false
+        assistentFenster.schliessen()
         ocrLauf?.abbrechen()
         if (ocrAkkuBeobachtet) {
             unregisterReceiver(ocrAkkuBeobachter)
@@ -822,6 +827,7 @@ class MainActivity : Activity() {
     }
 
     private fun lokalesArchivSperren() {
+        assistentFenster.schliessen()
         ocrLauf?.abbrechen()
         externenImportVerwerfen()
         entsperrt = false
@@ -1425,23 +1431,16 @@ class MainActivity : Activity() {
 
     private fun assistentStarten() {
         if (!entsperrt) return
-        if (ocrIndexLaedt) {
-            meldung(getString(R.string.ui_text_032))
-            return
-        }
         AssistentOberflaeche(
             this, dokumente.filter { kategorieVon(it.first) != mappenImportKategorie }, ocrTexte,
             { dokumentId -> dokumentOeffnen(dokumentId) },
-            { ids -> mehrereDokumenteTeilen(ids) }
+            { ids -> mehrereDokumenteTeilen(ids) },
+            assistentFenster, assistentOcrAktion()
         ).anzeigen()
     }
 
     private fun mappenStarten() {
         if (!entsperrt) return
-        if (ocrIndexLaedt) {
-            meldung(getString(R.string.ui_text_032))
-            return
-        }
         val geteilterUmfang = familienFreigabeUmfang()
         MappenOberflaeche(
             this, dokumente, ocrTexte,
@@ -1456,7 +1455,9 @@ class MainActivity : Activity() {
             familienfreigabeVorhanden = { id ->
                 (FamilienBerechtigungen.Bereich.MAPPE to id) in geteilterUmfang
             },
-            geteiltMit = { id, zurueck -> familienGeteiltMit(FamilienBerechtigungen.Bereich.MAPPE, id, zurueck = zurueck) }
+            geteiltMit = { id, zurueck -> familienGeteiltMit(FamilienBerechtigungen.Bereich.MAPPE, id, zurueck = zurueck) },
+            fenster = assistentFenster,
+            ocrStarten = assistentOcrAktion()
         ).anzeigen()
     }
 
@@ -2188,18 +2189,28 @@ class MainActivity : Activity() {
             }
             val name = familienName(peer)
             val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            var assistentArbeit: Thread? = null
+            val assistentAnzeige = AssistentArbeitsanzeige(this)
             val suche = EditText(this).apply {
                 hint = "Dokumente suchen"
                 if (wiederverbinden) setText(familienSuchtext)
                 setSingleLine(true)
                 filters = arrayOf(android.text.InputFilter.LengthFilter(250))
             }
-            val assistent = Button(this).apply { text = "Assistent fragen" }
+            val assistent = Button(this).apply { setText(R.string.assistant_family_search) }
             val lokale = dokumente.filter { kategorieVon(it.first) != mappenImportKategorie }
             val texte = ocrTexte.toMap()
             val liste = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             layout.addView(suche)
             layout.addView(assistent)
+            assistentAnzeige.layout.visibility = View.GONE
+            layout.addView(assistentAnzeige.layout)
+            fun assistentAbbrechen() {
+                assistentArbeit?.interrupt()
+                assistentArbeit = null
+                assistent.setText(R.string.assistant_family_search)
+                assistentAnzeige.layout.visibility = View.GONE
+            }
             val suchbereich = Button(this)
             val sortieren = Button(this).apply { text = "A–Z" }
             val scroll = ScrollView(this).apply { addView(liste) }
@@ -2219,7 +2230,7 @@ class MainActivity : Activity() {
             if (wiederverbinden) layout.addView(werkzeuge)
             layout.addView(scroll, LinearLayout.LayoutParams(-1, dp(minOf(380, (resources.configuration.screenHeightDp - 245).coerceAtLeast(90)))))
             dialog = AlertDialog.Builder(this).setView(layout)
-                .setOnDismissListener { antwort.complete(null) }.create()
+                .setOnDismissListener { assistentAbbrechen(); antwort.complete(null) }.create()
             if (Build.VERSION.SDK_INT >= 33) {
                 dialog.onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
                     zurueck()
@@ -2450,6 +2461,7 @@ class MainActivity : Activity() {
             }
             fun lokaleSucheErlaubt() = !wiederverbinden || navi.seite.bereich == FamilienArchivNavigation.Bereich.ALLE
             fun aktualisieren(scrollAnwenden: Boolean = false) {
+                assistentAbbrechen()
                 val query = suche.text.toString().trim()
                 if (wiederverbinden) familienSuchtext = suche.text.toString()
                 val seite = navi.seite
@@ -2519,14 +2531,54 @@ class MainActivity : Activity() {
                 })
             }
             assistent.setOnClickListener {
-                val anfrage = AssistentErkennung.erkennen(suche.text.toString()) ?: return@setOnClickListener
+                if (!weiterhinAktiv()) return@setOnClickListener
+                if (assistentArbeit != null) {
+                    assistentAbbrechen()
+                    return@setOnClickListener
+                }
+                val frage = suche.text.toString()
                 val remote = gefiltert().filter { it.assistent && (!wiederverbinden || !lokaleSucheErlaubt() || familienSuchbereich != 1) }
                     .associateBy { "remote:${it.id}" }
                 val eigene = lokale.takeUnless { wiederverbinden && (!lokaleSucheErlaubt() || familienSuchbereich == 0) }.orEmpty()
                 val kandidaten = eigene + remote.map { (id, eintrag) -> id to eintrag.titel }
-                val treffer = AssistentSuche.assistentTreffer(kandidaten, texte, anfrage)
-                liste.removeAllViews()
-                dokumenteAnzeigen(treffer.mapNotNull { remote[it.first] }, treffer.filterNot { it.first in remote })
+                val fehlend = kandidaten.count { it.first !in texte }
+                val arbeit = Thread {
+                    val aktuell = Thread.currentThread()
+                    val fortschritt = AssistentFortschritt(kandidaten.size, { phase, geprueft, gesamt, _ ->
+                        runOnUiThread {
+                            if (assistentArbeit === aktuell && weiterhinAktiv()) {
+                                assistentAnzeige.phase(phase, geprueft.takeIf { it >= 0 }, gesamt.takeIf { it > 0 })
+                            }
+                        }
+                    })
+                    val ergebnis = runCatching {
+                        val anfrage = AssistentErkennung.erkennen(frage) ?: return@runCatching null
+                        fortschritt.phase(R.string.assistant_scan)
+                        AssistentSuche.assistentTreffer(kandidaten, texte, anfrage, fortschritt::dokument)
+                    }
+                    runOnUiThread {
+                        if (assistentArbeit !== aktuell || !weiterhinAktiv()) return@runOnUiThread
+                        assistentArbeit = null
+                        assistent.setText(R.string.assistant_family_search)
+                        val treffer = ergebnis.getOrNull()
+                        when {
+                            ergebnis.isFailure -> assistentAnzeige.fertig(R.string.assistant_work_failed)
+                            treffer == null -> assistentAnzeige.fertig(R.string.ui_text_070)
+                            else -> {
+                                assistentAnzeige.fertig(if (treffer.isNotEmpty()) R.string.assistant_search_done else
+                                    if (fehlend == 0) R.string.assistant_not_found else R.string.assistant_no_verified_hit)
+                                liste.removeAllViews()
+                                dokumenteAnzeigen(treffer.mapNotNull { remote[it.first] }, treffer.filterNot { it.first in remote })
+                            }
+                        }
+                    }
+                }
+                assistentArbeit = arbeit
+                assistent.setText(R.string.assistant_stop_work)
+                assistentAnzeige.layout.visibility = View.VISIBLE
+                assistentAnzeige.fehlendeTexte(fehlend)
+                assistentAnzeige.phase(R.string.assistant_question)
+                arbeit.start()
             }
             suche.addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit

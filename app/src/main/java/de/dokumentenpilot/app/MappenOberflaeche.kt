@@ -5,7 +5,7 @@ import android.app.AlertDialog
 import android.widget.EditText
 import android.widget.Toast
 
-class MappenOberflaeche(
+internal class MappenOberflaeche(
     private val activity: Activity,
     private val dokumente: List<Pair<String, String>>,
     private val ocrTexte: Map<String, String>,
@@ -17,10 +17,16 @@ class MappenOberflaeche(
     private val zugriffErlaubt: () -> Boolean = { false },
     private val familienfreigabe: ((String) -> Unit)? = null,
     private val familienfreigabeVorhanden: (String) -> Boolean = { false },
-    private val geteiltMit: (String, () -> Unit) -> Unit = { _, _ -> }
+    private val geteiltMit: (String, () -> Unit) -> Unit = { _, _ -> },
+    private val fenster: AssistentFenster,
+    private val ocrStarten: ((List<String>) -> Unit)?
 ) {
     private val verwaltung = UnterlagenMappen(activity)
     private fun archivDokumente() = MappenImportRegeln.nachweise(dokumente, kategorieVon)
+
+    private fun AlertDialog.Builder.sicherZeigen() = fenster.zeigen(create())
+    private fun AlertDialog.sicherZeigen() = fenster.zeigen(this)
+    private fun Toast.sicherZeigen() = show()
 
     fun anzeigen() {
         val mappen = verwaltung.laden()
@@ -47,10 +53,10 @@ class MappenOberflaeche(
                         }
                     }
                     .setNegativeButton(activity.getString(R.string.ui_text_000), null)
-                    .show()
+                    .sicherZeigen()
             }
             .setNegativeButton(activity.getString(R.string.ui_text_001), null)
-            .show()
+            .sicherZeigen()
     }
 
     private fun mappeOeffnen(mappe: UnterlagenMappe) {
@@ -104,12 +110,12 @@ class MappenOberflaeche(
                             else familienfreigabe?.invoke(mappe.id)
                         }
                     }
-                    .show()
+                    .sicherZeigen()
             }
             .setNegativeButton(activity.getString(R.string.ui_text_002)) { _, _ ->
                 anzeigen()
             }
-            .show()
+            .sicherZeigen()
         if (anforderungen.isEmpty()) return
         val arbeit = Thread {
             val vorlagenIds = mutableSetOf<String>()
@@ -162,12 +168,15 @@ class MappenOberflaeche(
         }
         val nachweise = archivDokumente().filter { it.first in mappe.dokumentIds }
         val texte = ocrTexte.toMap()
+        val anzeige = AssistentArbeitsanzeige(activity)
+        anzeige.phase(R.string.assistant_existing)
+        anzeige.fehlendeTexte(nachweise.count { it.first !in texte })
         val dialog = AlertDialog.Builder(activity)
             .setTitle(unterlage)
-            .setView(android.widget.ProgressBar(activity))
+            .setView(anzeige.layout)
             .setNegativeButton(activity.getString(R.string.ui_text_000), null)
             .create()
-        dialog.show()
+        dialog.sicherZeigen()
         val arbeit = Thread {
             val ergebnis = runCatching {
                 (manuelleTreffer(mappe, anforderung, nachweise, texte, mutableMapOf()) + AssistentSuche.unterlagenZusammenstellen(nachweise.filter { mappe.nachweisErlaubt(unterlage, it.first) }, texte, listOf(anforderung))).distinctBy { it.first }
@@ -177,7 +186,7 @@ class MappenOberflaeche(
                 dialog.dismiss()
                 if (!zugriffErlaubt()) return@runOnUiThread
                 ergebnis.onSuccess { nachweisErgebnisAnzeigen(mappe, anforderung, it) }
-                    .onFailure { Toast.makeText(activity, activity.getString(R.string.ui_text_045), Toast.LENGTH_LONG).show() }
+                    .onFailure { Toast.makeText(activity, activity.getString(R.string.ui_text_045), Toast.LENGTH_LONG).sicherZeigen() }
             }
         }
         dialog.setOnDismissListener { arbeit.interrupt() }
@@ -202,7 +211,10 @@ class MappenOberflaeche(
             .setTitle(anforderung.dokumentenart)
             .setNeutralButton("Nachweis zuordnen") { _, _ -> nachweisManuellZuordnen(mappe, anforderung) }
             .setNegativeButton(activity.getString(R.string.ui_text_002)) { _, _ -> mappeOeffnen(mappe) }
-        if (treffer.isEmpty()) dialog.setMessage(activity.getString(R.string.ui_text_051))
+        if (treffer.isEmpty()) {
+            val fehltText = archivDokumente().any { it.first in mappe.dokumentIds && it.first !in ocrTexte }
+            dialog.setMessage(activity.getString(if (fehltText) R.string.assistant_no_verified_hit else R.string.ui_text_051))
+        }
         else dialog.setItems(treffer.map { it.second }.toTypedArray()) { _, position ->
             if (!zugriffErlaubt()) return@setItems
             val dokument = treffer[position]
@@ -222,12 +234,12 @@ class MappenOberflaeche(
                             }
                         }
                         .setNegativeButton(activity.getString(R.string.ui_text_000)) { _, _ -> nachweisAnzeigen(mappe, anforderung) }
-                        .show()
+                        .sicherZeigen()
                 }
                 .setNegativeButton(activity.getString(R.string.ui_text_002)) { _, _ -> nachweisAnzeigen(mappe, anforderung) }
-                .show()
+                .sicherZeigen()
         }
-        dialog.show()
+        dialog.sicherZeigen()
     }
 
     private fun nachweisManuellZuordnen(mappe: UnterlagenMappe, anforderung: UnterlagenAnforderung) {
@@ -249,7 +261,7 @@ class MappenOberflaeche(
                 }
             }
             .setNegativeButton(activity.getString(R.string.ui_text_000)) { _, _ -> mappeOeffnen(mappe) }
-            .show()
+            .sicherZeigen()
     }
 
     private fun dokumentAktionen(
@@ -277,13 +289,13 @@ class MappenOberflaeche(
                             mappeOeffnen(mappe)
                         }
                         .setNegativeButton(activity.getString(R.string.ui_text_000), null)
-                        .show()
+                        .sicherZeigen()
                 }
             }
             .setNegativeButton(activity.getString(R.string.ui_text_002)) { _, _ ->
                 mappeOeffnen(mappe)
             }
-            .show()
+            .sicherZeigen()
     }
 
 
@@ -302,46 +314,97 @@ class MappenOberflaeche(
             }
 
     private fun passendeDokumenteSuchen(mappe: UnterlagenMappe) {
-        val ids = mappe.dokumentIds.toSet()
-        val (inhalt, archiv) = archivDokumente().partition { it.first in ids }
-        val anforderungen = anforderungenFuer(mappe)
-        val texte = ocrTexte.toMap()
-        val fortschritt = android.widget.ProgressBar(activity)
+        if (!zugriffErlaubt()) return
+        val kandidaten = archivDokumente().distinctBy { it.first }
+        val dateienInMappe = mappe.dokumentIds.toSet()
+        val gesichert = ocrTexte.toMap()
+        val fehlend = kandidaten.map { it.first }.filterNot { gesichert.containsKey(it) }
+        val anzeige = AssistentArbeitsanzeige(activity)
+        anzeige.fehlendeTexte(fehlend.size)
+        anzeige.phase(R.string.assistant_request)
         val dialog = AlertDialog.Builder(activity)
-            .setTitle(activity.getString(R.string.ui_text_053))
-            .setView(fortschritt)
-            .setNegativeButton(activity.getString(R.string.ui_text_000), null)
+            .setTitle(R.string.ui_text_053)
+            .setView(anzeige.layout)
+            .setNegativeButton(R.string.assistant_stop_work, null)
+            .setPositiveButton(R.string.assistant_open_results, null)
+            .setNeutralButton(R.string.assistant_index_now, null)
             .create()
-        dialog.show()
+        dialog.sicherZeigen()
+        val weiter = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        val ocr = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+        weiter.visibility = android.view.View.GONE
+        ocr.visibility = android.view.View.GONE
         val arbeit = Thread {
+            val fortschritt = AssistentFortschritt(kandidaten.size, { phase, geprueft, gesamt, namen ->
+                activity.runOnUiThread {
+                    if (dialog.isShowing && zugriffErlaubt()) {
+                        anzeige.phase(phase, geprueft.takeIf { it >= 0 }, gesamt.takeIf { it > 0 })
+                        anzeige.zwischenstand(namen)
+                    }
+                }
+            })
             val ergebnis = runCatching {
+                fortschritt.phase(R.string.assistant_required)
+                val anforderungen = anforderungenFuer(mappe)
+                fortschritt.phase(R.string.assistant_existing)
+                val (inhalt, archiv) = kandidaten.partition { it.first in dateienInMappe }
                 val cache = mutableMapOf<String, Boolean>()
                 val artenCache = mutableMapOf<String, Set<String>>()
-                anforderungen.flatMap { anforderung ->
-                    if (Thread.currentThread().isInterrupted) throw InterruptedException()
-                    AssistentSuche.fehlendeUnterlagen(inhalt.filter { mappe.nachweisErlaubt(anforderung.dokumentenart, it.first) }, archiv.filter { mappe.nachweisErlaubt(anforderung.dokumentenart, it.first) }, texte, anforderung, cache, artenCache)
-                }.distinctBy { it.first }
+                // Classify each available document once. Reuse those results for all requirements.
+                for (dokument in kandidaten) {
+                    val text = gesichert[dokument.first].orEmpty()
+                    cache[dokument.first] = UnterlagenSuche.istAnforderungsschreiben(dokument.second, text)
+                    if (cache[dokument.first] == false) {
+                        artenCache[dokument.first] = SynonymKatalog.erkannteArten(dokument.second + " " + text).toSet()
+                    }
+                    fortschritt.dokument(dokument)
+                }
+                fortschritt.phase(R.string.assistant_assign)
+                val zugeordnet = anforderungen.flatMap { anforderung ->
+                    AssistentSuche.fehlendeUnterlagen(
+                        inhalt.filter { mappe.nachweisErlaubt(anforderung.dokumentenart, it.first) },
+                        archiv.filter { mappe.nachweisErlaubt(anforderung.dokumentenart, it.first) },
+                        gesichert, anforderung, cache, artenCache, kandidat = fortschritt::kandidat
+                    )
+                }
+                fortschritt.phase(R.string.assistant_list)
+                zugeordnet.distinctBy { it.first }
             }
             activity.runOnUiThread {
-                if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@runOnUiThread
-                dialog.dismiss()
-                if (!zugriffErlaubt()) return@runOnUiThread
-                ergebnis.onSuccess { suchErgebnisAnzeigen(mappe, it) }
-                    .onFailure { Toast.makeText(activity, activity.getString(R.string.ui_text_045), Toast.LENGTH_LONG).show() }
+                if (!dialog.isShowing || !zugriffErlaubt()) return@runOnUiThread
+                dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText(android.R.string.cancel)
+                weiter.visibility = android.view.View.VISIBLE
+                ergebnis.fold(onSuccess = { treffer ->
+                    anzeige.fertig(if (treffer.isEmpty()) {
+                        if (fehlend.isEmpty()) R.string.assistant_not_found else R.string.assistant_no_verified_hit
+                    } else R.string.assistant_analysis_done)
+                    weiter.setOnClickListener { dialog.dismiss(); suchErgebnisAnzeigen(mappe, treffer, fehlend.size) }
+                    if (fehlend.isNotEmpty() && ocrStarten != null) {
+                        ocr.visibility = android.view.View.VISIBLE
+                        ocr.setOnClickListener {
+                            if (zugriffErlaubt()) { ocrStarten.invoke(fehlend); ocr.visibility = android.view.View.GONE }
+                        }
+                    }
+                }, onFailure = {
+                    anzeige.fertig(R.string.assistant_work_failed)
+                    weiter.setText(R.string.assistant_retry)
+                    weiter.setOnClickListener { dialog.dismiss(); passendeDokumenteSuchen(mappe) }
+                })
             }
         }
         dialog.setOnDismissListener { arbeit.interrupt() }
         arbeit.start()
     }
 
-    private fun suchErgebnisAnzeigen(mappe: UnterlagenMappe, treffer: List<Pair<String, String>>) {
+    private fun suchErgebnisAnzeigen(mappe: UnterlagenMappe, treffer: List<Pair<String, String>>, fehlend: Int) {
+        if (!zugriffErlaubt()) return
 
         if (treffer.isEmpty()) {
             Toast.makeText(
                 activity,
-                "Keine passenden Dokumente gefunden",
+                activity.getString(if (fehlend == 0) R.string.assistant_not_found else R.string.assistant_no_verified_hit),
                 Toast.LENGTH_LONG
-            ).show()
+            ).sicherZeigen()
             mappeOeffnen(mappe)
             return
         }
@@ -370,7 +433,7 @@ class MappenOberflaeche(
             .setNegativeButton(activity.getString(R.string.ui_text_000)) { _, _ ->
                 mappeOeffnen(mappe)
             }
-            .show()
+            .sicherZeigen()
     }
 
     private fun dokumenteHinzufuegen(mappe: UnterlagenMappe) {
@@ -401,7 +464,7 @@ class MappenOberflaeche(
                 .setNegativeButton(activity.getString(R.string.ui_text_002)) { _, _ ->
                     mappeOeffnen(mappe)
                 }
-                .show()
+                .sicherZeigen()
             return
         }
 
@@ -410,7 +473,7 @@ class MappenOberflaeche(
                 activity,
                 "Keine weiteren Dokumente vorhanden",
                 Toast.LENGTH_SHORT
-            ).show()
+            ).sicherZeigen()
             mappeOeffnen(mappe)
             return
         }
@@ -437,7 +500,7 @@ class MappenOberflaeche(
             .setNegativeButton(activity.getString(R.string.ui_text_000)) { _, _ ->
                 mappeOeffnen(mappe)
             }
-            .show()
+            .sicherZeigen()
     }
 
 
@@ -450,7 +513,7 @@ class MappenOberflaeche(
                 activity,
                 "Keine weiteren Dokumente vorhanden",
                 Toast.LENGTH_SHORT
-            ).show()
+            ).sicherZeigen()
             mappeOeffnen(mappe)
             return
         }
@@ -476,7 +539,7 @@ class MappenOberflaeche(
             .setNegativeButton(activity.getString(R.string.ui_text_002)) { _, _ ->
                 dokumenteHinzufuegen(mappe)
             }
-            .show()
+            .sicherZeigen()
     }
 
     private fun dokumenteAusKategorieHinzufuegen(
@@ -493,7 +556,7 @@ class MappenOberflaeche(
                 activity,
                 "Keine weiteren Dokumente in dieser Kategorie",
                 Toast.LENGTH_SHORT
-            ).show()
+            ).sicherZeigen()
             dokumenteHinzufuegen(mappe)
             return
         }
@@ -526,14 +589,14 @@ class MappenOberflaeche(
                     activity,
                     "$anzahl Dokumente hinzugefügt",
                     Toast.LENGTH_SHORT
-                ).show()
+                ).sicherZeigen()
 
                 mappeOeffnen(mappe)
             }
             .setNegativeButton(activity.getString(R.string.ui_text_002)) { _, _ ->
                 dokumenteHinzufuegen(mappe)
             }
-            .show()
+            .sicherZeigen()
     }
 
 
@@ -547,7 +610,7 @@ class MappenOberflaeche(
                 activity,
                 "Diese Mappe enthält noch keine Dokumente",
                 Toast.LENGTH_LONG
-            ).show()
+            ).sicherZeigen()
             mappeOeffnen(mappe)
             return
         }
@@ -569,7 +632,7 @@ class MappenOberflaeche(
             .setNegativeButton(activity.getString(R.string.ui_text_002)) { _, _ ->
                 mappeOeffnen(mappe)
             }
-            .show()
+            .sicherZeigen()
     }
 
     private fun einzelneDokumenteTeilen(
@@ -596,7 +659,7 @@ class MappenOberflaeche(
                         activity,
                         "Bitte mindestens ein Dokument auswählen",
                         Toast.LENGTH_SHORT
-                    ).show()
+                    ).sicherZeigen()
                     mappeOeffnen(mappe)
                 } else {
                     dokumenteTeilen(auswahl)
@@ -605,7 +668,7 @@ class MappenOberflaeche(
             .setNegativeButton(activity.getString(R.string.ui_text_002)) { _, _ ->
                 mappeTeilen(mappe)
             }
-            .show()
+            .sicherZeigen()
     }
 
     private fun mappenAktionen(mappe: UnterlagenMappe) {
@@ -636,7 +699,7 @@ class MappenOberflaeche(
                             }
                         }
                         .setNegativeButton(activity.getString(R.string.ui_text_000), null)
-                        .show()
+                        .sicherZeigen()
                 } else {
                     AlertDialog.Builder(activity)
                         .setTitle(activity.getString(R.string.ui_text_060))
@@ -654,13 +717,13 @@ class MappenOberflaeche(
                             anzeigen()
                         }
                         .setNegativeButton(activity.getString(R.string.ui_text_000), null)
-                        .show()
+                        .sicherZeigen()
                 }
             }
             .setNegativeButton(activity.getString(R.string.ui_text_002)) { _, _ ->
                 mappeOeffnen(mappe)
             }
-            .show()
+            .sicherZeigen()
     }
 
     private fun speichern(mappe: UnterlagenMappe) {
