@@ -10,8 +10,12 @@ internal class FamilienArchivFreigaben(context: Context) {
     private val trust = FamilienGeraeteVertrauen(context)
     data class Regeln(
         val freigaben: List<FamilienBerechtigungen.Freigabe>, val privat: Set<String>,
-        val privateMappen: Set<String> = emptySet(), val privateKategorien: Set<String> = emptySet()
+        val privateMappen: Set<String>, val privateKategorien: Set<String>
     ) {
+        // Keep the two-argument constructor for the upgrade fixture running on the older APK.
+        constructor(freigaben: List<FamilienBerechtigungen.Freigabe>, privat: Set<String>) :
+            this(freigaben, privat, emptySet(), emptySet())
+
         fun ausgeschlossen(doc: FamilienBerechtigungen.Dokument): Boolean =
             doc.id in privat || doc.kategorie in privateKategorien || doc.mappenIds.any { it in privateMappen }
 
