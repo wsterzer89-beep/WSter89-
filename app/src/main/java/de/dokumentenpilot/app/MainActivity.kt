@@ -458,7 +458,10 @@ class MainActivity : Activity() {
     private fun sperrbildschirmAnzeigen() {
         val layout = grundLayout()
         layout.gravity = Gravity.CENTER
-        layout.addView(titelText("DokumentenPilot 🔐"))
+        layout.addView(markensymbol(), LinearLayout.LayoutParams(dp(76), dp(76)).apply {
+            bottomMargin = dp(12)
+        })
+        layout.addView(titelText("DokumentenPilot"))
         layout.addView(TextView(this).apply {
             text = getString(R.string.lock_message)
             textSize = 16f
@@ -3018,6 +3021,11 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun markensymbol() = android.widget.ImageView(this).apply {
+        setImageResource(R.drawable.dokumentenpilot_logo)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
     private fun startseiteAnzeigen() {
         if (!entsperrt) return
         if (familienSeite && familienPilot == null) {
@@ -3033,8 +3041,15 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
 
+        kopfzeile.addView(markensymbol(), LinearLayout.LayoutParams(dp(38), dp(38)).apply {
+            marginEnd = dp(8)
+        })
+
         kopfzeile.addView(
-            titelText("DokumentenPilot"),
+            titelText("DokumentenPilot").apply {
+                maxLines = 1
+                setAutoSizeTextTypeUniformWithConfiguration(16, 27, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            },
             LinearLayout.LayoutParams(0, -2, 1f)
         )
 

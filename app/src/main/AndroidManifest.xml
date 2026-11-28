@@ -16,7 +16,8 @@
         android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application android:enableOnBackInvokedCallback="true" android:supportsRtl="true" android:localeConfig="@xml/locales_config"
-        android:icon="@drawable/dokumentenpilot_logo"
+        android:icon="@mipmap/dokumentenpilot"
+        android:roundIcon="@mipmap/dokumentenpilot_rund"
         android:allowBackup="false"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"

@@ -1,0 +1,5 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/dokumentenpilot_hintergrund" />
+    <foreground android:drawable="@drawable/dokumentenpilot_vordergrund" />
+    <monochrome android:drawable="@drawable/dokumentenpilot_monochrom" />
+</adaptive-icon>
