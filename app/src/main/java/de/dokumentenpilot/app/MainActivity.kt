@@ -14,6 +14,7 @@ import android.content.Intent
 import android.content.IntentSender
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Bitmap
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -44,6 +45,12 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
 class MainActivity : Activity() {
+
+    private companion object {
+        val externerImportArbeiter = java.util.concurrent.ThreadPoolExecutor(
+            1, 1, 0L, java.util.concurrent.TimeUnit.MILLISECONDS, java.util.concurrent.ArrayBlockingQueue(1)
+        )
+    }
 
     private val PDF_AUSWAHL = 100
     private val SCAN_AUSWAHL = 101
@@ -347,6 +354,232 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private class ExterneImportSerie(val quellen: List<ExternerImport.Quelle>) {
+        var position = 0
+        var gespeichert = 0
+        var doppelt = 0
+        var uebersprungen = 0
+        var fehler = 0
+        var aktiv = false
+        val signal = android.os.CancellationSignal()
+    }
+
+    private var externerImport: ExterneImportSerie? = null
+    private var externerImportDialog: AlertDialog? = null
+    private var externerImportUngueltig = false
+
+    private fun externerIntentMerken(intent: Intent?): Boolean {
+        if (intent == null || !ExternerImport.istDateiIntent(intent)) return false
+        externenImportVerwerfen()
+        val quellen = runCatching {
+            ExternerImport.quellen(intent, setOf("$packageName.fileprovider", "$packageName.familienkopie"))
+        }.getOrNull()
+        if (quellen == null) externerImportUngueltig = true
+        else externerImport = ExterneImportSerie(quellen)
+        return true
+    }
+
+    private fun externenImportVerwerfen() {
+        val serie = externerImport
+        externerImport = null
+        externerImportUngueltig = false
+        // Cancelling a remote provider call may wait on Binder.
+        if (serie?.aktiv == true) Thread { serie.signal.cancel() }.start()
+        externerImportDialog?.dismiss()
+        externerImportDialog = null
+    }
+
+    private fun externenImportFortsetzen() {
+        if (!entsperrt || !appImVordergrund || isFinishing || isDestroyed) return
+        if (externerImportUngueltig) {
+            externerImportUngueltig = false
+            meldung(getString(R.string.external_import_invalid))
+        }
+        val serie = externerImport ?: return
+        if (serie.aktiv) return
+        if (serie.position == serie.quellen.size) {
+            externenImportAbschliessen(serie)
+            return
+        }
+        serie.aktiv = true
+        val quelle = serie.quellen[serie.position++]
+        val context = applicationContext
+        val standard = getString(R.string.external_import_default_name)
+        val auftrag = Runnable {
+            if (serie.signal.isCanceled) return@Runnable
+            val datei = runCatching {
+                ExternerImport.laden(context.contentResolver, quelle, serie.signal, standard, ::bildZuPdf) { pdf ->
+                    familienPdfRenderer(pdf).use { renderer ->
+                        require(renderer.pageCount in 1..500)
+                        renderer.openPage(0).use { seite ->
+                            val faktor = minOf(1f, 630f / maxOf(seite.width, seite.height).coerceAtLeast(1))
+                            val bitmap = Bitmap.createBitmap((seite.width * faktor).toInt().coerceAtLeast(1),
+                                (seite.height * faktor).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+                            try {
+                                bitmap.eraseColor(Color.WHITE)
+                                val matrix = android.graphics.Matrix().apply { setScale(faktor, faktor) }
+                                seite.render(bitmap, null, matrix, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                bitmap
+                            } catch (e: Exception) {
+                                bitmap.recycle()
+                                throw e
+                            }
+                        }
+                    }
+                }
+            }.getOrNull()
+            val doppelt = datei != null && runCatching {
+                FamilienArchivDaten.indexLesen(context).any { it.first == datei.id } ||
+                    familienKopieBereitsVorhanden(datei.pdf)
+            }.getOrDefault(false)
+            runOnUiThread {
+                if (externerImport !== serie || !entsperrt || !appImVordergrund || isFinishing || isDestroyed) {
+                    datei?.freigeben()
+                    return@runOnUiThread
+                }
+                when {
+                    datei == null || doppelt -> {
+                        if (doppelt) serie.doppelt++ else serie.fehler++
+                        datei?.freigeben()
+                        serie.aktiv = false
+                        externenImportFortsetzen()
+                    }
+                    else -> externenImportAnzeigen(serie, datei, standard)
+                }
+            }
+        }
+        try {
+            externerImportArbeiter.execute(auftrag)
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            serie.fehler += serie.quellen.size - serie.position + 1
+            externenImportAbschliessen(serie)
+        }
+    }
+
+    private fun externenImportAbschliessen(serie: ExterneImportSerie) {
+        if (externerImport !== serie) return
+        externerImport = null
+        if (serie.gespeichert > 0) {
+            if (startseiteAktiv) startseiteAnzeigen() else listeAktualisieren()
+        }
+        AlertDialog.Builder(this).setTitle(R.string.external_import_title)
+            .setMessage(getString(R.string.external_import_summary, serie.gespeichert,
+                serie.doppelt, serie.fehler, serie.uebersprungen))
+            .setPositiveButton(android.R.string.ok, null).create().apply {
+                externerImportDialog = this
+                setOnDismissListener { if (externerImportDialog === this) externerImportDialog = null }
+                window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                show()
+            }
+    }
+
+    private fun externenImportAnzeigen(serie: ExterneImportSerie, datei: ExternerImport.Datei, standard: String) {
+        val ordner = UnterlagenMappen(this)
+        val mappen = ordner.laden()
+        val ziele = kategorien.filter { it != mappenImportKategorie }.ifEmpty { listOf("Allgemein") }
+        val vorschlag = DokumentTypErkennung.erkennen(datei.name)
+        val vorgeschlagen = ziele.indexOfFirst { vorschlag != null && DokumentTypErkennung.erkennen(it) == vorschlag }
+        val inhalt = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(12))
+        }
+        val vorschau = android.widget.ImageView(this).apply {
+            setImageBitmap(datei.vorschau)
+            contentDescription = getString(R.string.external_import_preview)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        }
+        inhalt.addView(vorschau, LinearLayout.LayoutParams(-1, dp(192)))
+        val name = EditText(this).apply {
+            hint = getString(R.string.external_import_name)
+            setSingleLine(true)
+            filters = arrayOf(android.text.InputFilter.LengthFilter(200))
+            setText(datei.name)
+        }
+        inhalt.addView(name)
+        fun picker(label: Int, werte: List<String>): android.widget.Spinner {
+            val titel = TextView(this).apply { setText(label) }
+            titel.id = View.generateViewId()
+            inhalt.addView(titel)
+            return android.widget.Spinner(this).apply {
+                id = View.generateViewId()
+                titel.labelFor = id
+                minimumHeight = dp(48)
+                adapter = android.widget.ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, werte)
+                    .apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+                inhalt.addView(this)
+            }
+        }
+        val kategorie = picker(R.string.external_import_category, ziele)
+        kategorie.setSelection(vorgeschlagen.takeIf { it >= 0 } ?: ziele.indexOf("Allgemein").coerceAtLeast(0))
+        val mappe = picker(R.string.external_import_folder, listOf(getString(R.string.external_import_no_folder)) + mappen.map { it.name })
+        var weiter = false
+        var ocrUebernimmt = false
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(getString(R.string.external_import_progress, serie.position, serie.quellen.size))
+            .setView(ScrollView(this).apply { addView(inhalt) })
+            .setNegativeButton(R.string.external_import_cancel, null)
+            .setNeutralButton(R.string.external_import_skip) { _, _ -> serie.uebersprungen++; weiter = true }
+            .setPositiveButton(R.string.external_import_save, null)
+            .create()
+        externerImportDialog = dialog
+        dialog.setOnDismissListener {
+            if (externerImportDialog === dialog) externerImportDialog = null
+            vorschau.setImageDrawable(null)
+            datei.vorschau.recycle()
+            if (!ocrUebernimmt) datei.pdf.fill(0)
+            if (externerImport === serie) {
+                serie.aktiv = false
+                if (weiter) externenImportFortsetzen() else {
+                    serie.uebersprungen += serie.quellen.size - serie.position + 1
+                    externenImportAbschliessen(serie)
+                }
+            }
+        }
+        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (!entsperrt || !appImVordergrund || externerImport !== serie) {
+                dialog.dismiss()
+                return@setOnClickListener
+            }
+            val eingabe = name.text.toString().trim()
+            if (!FamilienArchivAustausch.gueltigerTitel(eingabe) ||
+                eingabe.none { it.isLetterOrDigit() } ||
+                eingabe.any { Character.getType(it) == Character.FORMAT.toInt() }) {
+                name.error = getString(R.string.external_import_invalid_name)
+                return@setOnClickListener
+            }
+            val zielMappe = mappen.getOrNull(mappe.selectedItemPosition - 1)?.id
+            val aktuell = ordner.laden()
+            val zuordnung = aktuell.firstOrNull { it.id == zielMappe }
+            if (zielMappe != null && zuordnung == null) {
+                meldung(getString(R.string.external_import_folder_missing))
+                return@setOnClickListener
+            }
+            val gespeichert = runCatching {
+                archivPdfAtomarSpeichern(datei.id, ExternerImport.dateiname(eingabe, standard),
+                    datei.pdf, ziele[kategorie.selectedItemPosition])
+            }
+            if (gespeichert.isFailure) {
+                serie.fehler++
+            } else {
+                val id = gespeichert.getOrNull()
+                if (id == null) serie.doppelt++ else {
+                    serie.gespeichert++
+                    val mappeGespeichert = if (zuordnung == null) true else runCatching {
+                        zuordnung.dokumentIds.add(id)
+                        ordner.speichern(aktuell)
+                    }.isSuccess
+                    if (!mappeGespeichert) meldung(getString(R.string.external_import_folder_failed))
+                    importOcrStarten(id, datei.pdf, null, pufferFreigeben = true)
+                    ocrUebernimmt = true
+                }
+            }
+            weiter = true
+            dialog.dismiss()
+        }
+    }
+
     private fun familienLinkMerken(eingang: android.content.Intent?) {
         if (eingang?.action != android.content.Intent.ACTION_VIEW) return
         familienLinkAusstehend = eingang.dataString?.let { FamilienTestLink.lesen(it) }
@@ -355,8 +588,12 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
-        familienLinkMerken(intent)
-        familienLinkAnzeigen()
+        if (externerIntentMerken(intent)) {
+            if (entsperrt) externenImportFortsetzen() else sperrbildschirmAnzeigen()
+        } else {
+            familienLinkMerken(intent)
+            familienLinkAnzeigen()
+        }
     }
 
     private fun familienLinkAnzeigen() {
@@ -384,7 +621,7 @@ class MainActivity : Activity() {
             }
         }
         cacheDir.listFiles()?.filter { it.isFile && it.name.startsWith("familien-test-") && it.name.endsWith(".pdf") }?.forEach { it.delete() }
-        familienLinkMerken(intent)
+        if (savedInstanceState == null && !externerIntentMerken(intent)) familienLinkMerken(intent)
         Thread { OcrHilfe.alteTempDateienEntfernen(applicationContext) }.start()
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         kategorienLaden()
@@ -394,6 +631,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        externenImportVerwerfen()
         val anmeldung = biometrieAnmeldung
         biometrieAnmeldung = null
         anmeldung?.cancel()
@@ -434,18 +672,20 @@ class MainActivity : Activity() {
         if (!AppSperre.geraetGeschuetzt(this)) {
             bestaetigteAnmeldung = null
             FamilienHintergrundDienst.beenden(this)
-            lokalesArchivSperren()
+            if (entsperrt) lokalesArchivSperren() else sperrbildschirmAnzeigen()
         } else if (!entsperrt && !pinAnmeldungLaeuft && biometrieAnmeldung == null) {
             sperrbildschirmAnzeigen()
             val aktion = bestaetigteAnmeldung
             bestaetigteAnmeldung = null
             aktion?.invoke()
         }
+        externenImportFortsetzen()
     }
 
     override fun onStop() {
         super.onStop()
         appImVordergrund = false
+        if (externerImport?.aktiv == true || externerImportDialog != null) externenImportVerwerfen()
         familienSuchtext = ""
         familienArchivNavigation = null
         familienGeteiltSeite = false
@@ -539,11 +779,13 @@ class MainActivity : Activity() {
             knopf(R.string.lock_unlock, true) { anmeldungStarten(if (biometrie) methode else AppSperre.Methode.GERAET) }
             if (biometrie) knopf(R.string.lock_use_device, false) { anmeldungStarten(AppSperre.Methode.GERAET) }
         }
+        if (externerImport != null) text(R.string.external_import_unlock, 14f, textFarbe)
         sperrHinweis?.let { text(it, 14f, textFarbe).accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         setContentView(layout)
     }
 
     private fun lokalesArchivSperren() {
+        externenImportVerwerfen()
         entsperrt = false
         startseiteAktiv = true
         familienSeite = false
@@ -584,6 +826,7 @@ class MainActivity : Activity() {
                     beiAbbruch = {
                         if (biometrieAnmeldung === signal) {
                             biometrieAnmeldung = null
+                            externenImportVerwerfen()
                             sperrHinweis = R.string.lock_auth_cancelled
                             if (appImVordergrund && !entsperrt) sperrbildschirmAnzeigen()
                         }
@@ -639,6 +882,7 @@ class MainActivity : Activity() {
             ausstehendesErgebnis = null
             ergebnisVerarbeiten(ergebnis.first, ergebnis.second, ergebnis.third)
         }
+        externenImportFortsetzen()
     }
 
     private fun dp(wert: Int): Int {
@@ -1699,9 +1943,13 @@ class MainActivity : Activity() {
 
     private fun familienPdfSpeichern(peer: String, titel: String, bytes: ByteArray, kategorie: String,
                                     kopie: Boolean = false): String? {
-        dokumenteLaden()
         val id = FamilienArchivAustausch.einreichId(if (kopie) "eigene-archivkopie" else peer,
             if (kopie) "" else kategorie, bytes)
+        return archivPdfAtomarSpeichern(id, titel, bytes, kategorie)
+    }
+
+    private fun archivPdfAtomarSpeichern(id: String, titel: String, bytes: ByteArray, kategorie: String): String? {
+        dokumenteLaden()
         val ordner = File(filesDir, "dokumente")
         if (!ordner.isDirectory) check(ordner.mkdirs())
         val staging = File(ordner, "$id.einreichung")
@@ -4886,7 +5134,9 @@ class MainActivity : Activity() {
             }
 
             pdfVorschauGestartet = true
-            startActivity(intent)
+            startActivity(Intent.createChooser(intent, null).putExtra(
+                Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(componentName)
+            ))
 
         } catch (e: ActivityNotFoundException) {
             Toast.makeText(
@@ -4944,6 +5194,7 @@ class MainActivity : Activity() {
                 if (appImVordergrund) anmeldungErfolgreich(neueMethode)
                 else bestaetigteAnmeldung = { anmeldungErfolgreich(neueMethode) }
             } else if (erwartet) {
+                externenImportVerwerfen()
                 sperrHinweis = R.string.lock_auth_cancelled
                 if (appImVordergrund && !entsperrt) sperrbildschirmAnzeigen()
             }
