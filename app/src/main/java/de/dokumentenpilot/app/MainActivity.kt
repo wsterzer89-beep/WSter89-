@@ -1191,18 +1191,26 @@ class MainActivity : Activity() {
             meldung("Aktiviere zuerst die Benachrichtigungen für das Familienarchiv.")
             return
         }
-        AlertDialog.Builder(this).setTitle("Hintergrundzugriff aktivieren?")
-            .setMessage("${familienName(peer)} · ${dauer.titel}\n\nNur bereits freigegebene PDFs im aktuellen privaten WLAN. Die lokale App-Sperre bleibt aktiv.")
+        val genauerStandortFehlt = Build.VERSION.SDK_INT >= 31 &&
+            checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        val dialog = AlertDialog.Builder(this).setTitle("Hintergrundzugriff aktivieren?")
+            .setMessage("${familienName(peer)} · ${dauer.titel}\n\nNur bereits freigegebene PDFs im aktuellen privaten WLAN. Die lokale App-Sperre bleibt aktiv." +
+                if (genauerStandortFehlt) "\n\nFür die automatische Rückkehr zu diesem WLAN benötigt Android die Standortberechtigung. DokumentenPilot nutzt sie nur zur WLAN-Erkennung." else "")
             .setPositiveButton("Zugriff starten") { _, _ ->
                 if (!entsperrt || !appImVordergrund) return@setPositiveButton
                 val gestartet = runCatching {
                     val netz = FamilienTestWlan.erfassen(getSystemService(android.net.ConnectivityManager::class.java))
-                    check(FamilienHintergrundDienst.netzErlaubt(netz.netz))
+                    check(FamilienHintergrundDienst.netzErlaubt(netz))
                     FamilienHintergrundDienst.starten(this, peer, netz.netz)
                 }.isSuccess
                 if (gestartet) familienHintergrundAnzeigen()
                 else meldung("Prüfe das ursprüngliche private WLAN oder beende zuerst die laufenden Hintergrundfreigaben.")
-            }.setNegativeButton(android.R.string.cancel, null).familienSicherAnzeigen()
+            }.setNegativeButton(android.R.string.cancel, null)
+        if (genauerStandortFehlt) dialog.setNeutralButton("WLAN-Erkennung erlauben") { _, _ ->
+            requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION,
+                android.Manifest.permission.ACCESS_COARSE_LOCATION), 112)
+        }
+        dialog.familienSicherAnzeigen()
     }
 
     private fun familienEmpfangStarten(status: TextView) {

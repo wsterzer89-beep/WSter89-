@@ -48,3 +48,18 @@ vorherige Version, Hintergrundzugriff bei ausgeschaltetem Bildschirm, Umbenennen
 Verschieben, gleichzeitige Änderungen, WLAN-Wiederverbindung, Ablauf und Widerruf
 während einer Übertragung. Auch Zielmappe, Mehrfachübernahme, native Teilen-Ziele und
 Dateianbieter für den Export auf echten Geräten prüfen.
+
+## 1.8.1-test · WLAN-Wiederaufnahme und Versand
+
+Ab Android 12 kann eine laufende Hintergrundfreigabe nach einer WLAN-Unterbrechung
+auch mit einer neuen Android-Netzkennung weiterlaufen. Dafür müssen das gespeicherte
+WLAN-Profil, der konkrete Zugangspunkt und der geschützte WLAN-Sicherheitstyp
+übereinstimmen. Android benötigt dafür die optionale Berechtigung für den genauen
+Standort. Die App verwendet sie zur WLAN-Erkennung und speichert diese Kennungen
+nur im laufenden Dienst. Bei fehlendem Nachweis bleibt der Wechsel auf eine neue
+Netzkennung gesperrt. Das gilt auch für einen anderen Zugangspunkt eines Mesh-WLANs.
+Die Sitzung bleibt an das private WLAN und authentifizierte Familiengeräte gebunden.
+
+Der Versand schreibt in eine nicht blockierende Pipe. Bei ablaufender oder ersetzter
+Freigabe wird die laufende Bereitstellung beendet, auch wenn die Ziel-App die
+Leseseite offen lässt. Dadurch werden die beiden Versandplätze wieder verfügbar.

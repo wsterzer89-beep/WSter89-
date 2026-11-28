@@ -1,5 +1,9 @@
 package de.dokumentenpilot.app
 
+import android.content.Context
+import android.net.wifi.WifiInfo
+import android.net.wifi.WifiManager
+import android.os.Build
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -9,6 +13,30 @@ import java.net.Inet4Address
 internal object FamilienTestWlan {
     internal fun unveraendert(gleichesNetz: Boolean, wlan: Boolean, vpn: Boolean, ursprungsIp: String, aktuelleIp: String?): Boolean =
         gleichesNetz && wlan && !vpn && ursprungsIp == aktuelleIp
+
+    data class Zugangspunkt(val ssid: String, val bssid: String, val sicherheit: Int, val profil: Int)
+
+    internal fun wiederaufnahme(gleichesNetz: Boolean, ursprung: Zugangspunkt?, aktuell: Zugangspunkt?): Boolean =
+        if (ursprung == null || aktuell == null) gleichesNetz else ursprung == aktuell
+
+    @Suppress("DEPRECATION")
+    fun zugangspunkt(context: Context, bindung: Bindung): Zugangspunkt? {
+        if (Build.VERSION.SDK_INT < 31 || !bindung.gueltig()) return null
+        val info = context.applicationContext.getSystemService(WifiManager::class.java)?.connectionInfo ?: return null
+        val ip = info.ipAddress
+        val infoIp = (0..3).joinToString(".") { ((ip ushr (it * 8)) and 0xff).toString() }
+        if (infoIp != bindung.ip) return null
+        val ssid = info.ssid ?: return null
+        val bssid = info.bssid?.lowercase() ?: return null
+        val sicherheit = info.currentSecurityType
+        if (ssid == WifiManager.UNKNOWN_SSID || info.networkId < 0 ||
+            !bssid.matches(Regex("([0-9a-f]{2}:){5}[0-9a-f]{2}")) ||
+            bssid in setOf("02:00:00:00:00:00", "00:00:00:00:00:00") ||
+            sicherheit !in setOf(WifiInfo.SECURITY_TYPE_PSK, WifiInfo.SECURITY_TYPE_SAE,
+                WifiInfo.SECURITY_TYPE_EAP, WifiInfo.SECURITY_TYPE_EAP_WPA3_ENTERPRISE,
+                WifiInfo.SECURITY_TYPE_EAP_WPA3_ENTERPRISE_192_BIT) || !bindung.gueltig()) return null
+        return Zugangspunkt(ssid, bssid, sicherheit, info.networkId)
+    }
 
     fun adresse(cm: ConnectivityManager, netz: Network): String? {
         val caps = cm.getNetworkCapabilities(netz) ?: return null

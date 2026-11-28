@@ -95,9 +95,15 @@ class FamilienHintergrundDienst : Service() {
             }
             return START_NOT_STICKY
         }
-        if (gestartet && ursprungsNetz != netz.netz) return START_NOT_STICKY
+        if (gestartet && !passtZumUrsprung(netz)) return START_NOT_STICKY
+        val zugangspunkt = if (gestartet) ursprungsNetz?.zugangspunkt else
+            runCatching { FamilienTestWlan.zugangspunkt(this, netz) }.getOrNull()
         try {
-            startForeground(87, benachrichtigung(wartet = false))
+            if (Build.VERSION.SDK_INT >= 29) {
+                val typ = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
+                    if (zugangspunkt != null) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
+                startForeground(87, benachrichtigung(wartet = false), typ)
+            } else startForeground(87, benachrichtigung(wartet = false))
         } catch (_: RuntimeException) {
             letzteMeldung = "Android hat den Start des Hintergrunddienstes abgelehnt."
             abbrechen()
@@ -110,10 +116,10 @@ class FamilienHintergrundDienst : Service() {
             return START_NOT_STICKY
         }
         if (!gestartet) {
-            ursprungsNetz = netz.netz
+            ursprungsNetz = Ursprung(netz.netz, zugangspunkt)
             gestartet = true
             instanz = this
-            Thread({ bereitstellen(cm, netz.netz) }, "Familienarchiv-WLAN").start()
+            Thread({ bereitstellen(cm) }, "Familienarchiv-WLAN").start()
         }
         ablaufPlanen()
         return START_NOT_STICKY
@@ -131,9 +137,17 @@ class FamilienHintergrundDienst : Service() {
             .build()
     }
 
-    @Volatile private var ursprungsNetz: android.net.Network? = null
+    private data class Ursprung(val netz: Network, val zugangspunkt: FamilienTestWlan.Zugangspunkt?)
+    @Volatile private var ursprungsNetz: Ursprung? = null
 
-    private fun bereitstellen(cm: ConnectivityManager, ursprung: android.net.Network) {
+    private fun passtZumUrsprung(netz: FamilienTestWlan.Bindung): Boolean {
+        val ursprung = ursprungsNetz ?: return false
+        val aktuell = if (ursprung.zugangspunkt == null) null else
+            runCatching { FamilienTestWlan.zugangspunkt(this, netz) }.getOrNull()
+        return FamilienTestWlan.wiederaufnahme(ursprung.netz == netz.netz, ursprung.zugangspunkt, aktuell)
+    }
+
+    private fun bereitstellen(cm: ConnectivityManager) {
         val vertrauen = FamilienGeraeteVertrauen(this)
         val freigaben = FamilienArchivFreigaben(this)
         val callback = object : ConnectivityManager.NetworkCallback() {
@@ -153,7 +167,7 @@ class FamilienHintergrundDienst : Service() {
             beobachtet = true
             while (aktiv()) {
                 val netz = runCatching { FamilienTestWlan.erfassen(cm) }.getOrNull()
-                if (netz?.netz != ursprung) {
+                if (netz == null || !passtZumUrsprung(netz)) {
                     if (!wartet) {
                         wartet = true
                         manager.notify(87, benachrichtigung(wartet = true))
@@ -171,7 +185,7 @@ class FamilienHintergrundDienst : Service() {
                     if (!aktiv()) break
                     if (runCatching { aktuell.wlanUeberwachen(cm) }.isFailure || !netz.gueltig()) continue
                     fun erlaubt(peer: String) = gestartet && aktuell.aktiv() && netz.gueltig() &&
-                        rechte.erlaubt(peer) && laufzeit.rest(peer) != 0L && manager.areNotificationsEnabled() &&
+                        (netz.netz == ursprungsNetz?.netz || passtZumUrsprung(netz)) && rechte.erlaubt(peer) && laufzeit.rest(peer) != 0L && manager.areNotificationsEnabled() &&
                         manager.getNotificationChannel(KANAL)?.importance != NotificationManager.IMPORTANCE_NONE
                     fun katalog() = FamilienArchivDaten.vomDatentraeger(this, owner)
                     fun zugriff(peer: String) = FamilienArchivZugriff(owner,
@@ -253,7 +267,7 @@ class FamilienHintergrundDienst : Service() {
             private set
         internal fun erreichbar() = instanz?.let { it.erreichbar && it.pilot?.aktiv() == true } == true
 
-        internal fun netzErlaubt(netz: android.net.Network) = instanz?.ursprungsNetz?.let { it == netz } ?: true
+        internal fun netzErlaubt(netz: FamilienTestWlan.Bindung) = instanz?.passtZumUrsprung(netz) ?: true
         internal fun rest(peer: String): Long? {
             val dienst = instanz ?: return 0L
             return if (dienst.rechte.erlaubt(peer)) dienst.laufzeit.rest(peer) else 0L

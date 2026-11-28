@@ -12,6 +12,10 @@ import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.OpenableColumns
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
+import android.system.StructPollfd
 import java.io.FileNotFoundException
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -47,18 +51,47 @@ class FamilienKopieProvider : ContentProvider() {
         val pipe = try { ParcelFileDescriptor.createReliablePipe() }
                    catch (fehler: Exception) { leser.release(); throw fehler }
         executor.execute {
+            val ausgang = pipe[1]
+            var vollstaendig = false
             try {
-                ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { output ->
-                    var offset = 0
-                    while (offset < kopie.bytes.size && finden(uri) === kopie) {
-                        val laenge = minOf(64 * 1024, kopie.bytes.size - offset)
-                        output.write(kopie.bytes, offset, laenge)
-                        offset += laenge
-                    }
+                val fd = ausgang.fileDescriptor
+                val flags = Os.fcntlInt(fd, OsConstants.F_GETFL, 0)
+                Os.fcntlInt(fd, OsConstants.F_SETFL, flags or OsConstants.O_NONBLOCK)
+                val poll = StructPollfd().apply {
+                    this.fd = fd
+                    events = OsConstants.POLLOUT.toShort()
                 }
+                var offset = 0
+                while (offset < kopie.bytes.size && finden(uri) === kopie) {
+                    val rest = kopie.bis - SystemClock.elapsedRealtime()
+                    if (rest <= 0) break
+                    if (Os.poll(arrayOf(poll), minOf(100L, rest).toInt()) == 0) continue
+                    if (poll.revents.toInt() and (OsConstants.POLLERR or OsConstants.POLLHUP or OsConstants.POLLNVAL) != 0) break
+                    val geschrieben = synchronized(lock) {
+                        if (finden(uri) !== kopie) return@synchronized 0
+                        try {
+                            Os.write(fd, kopie.bytes, offset, minOf(64 * 1024, kopie.bytes.size - offset))
+                        } catch (fehler: ErrnoException) {
+                            if (fehler.errno != OsConstants.EAGAIN && fehler.errno != OsConstants.EINTR) throw fehler
+                            0
+                        }
+                    }
+                    offset += geschrieben
+                }
+                vollstaendig = offset == kopie.bytes.size
+            } catch (_: ErrnoException) {
+                // Android may close the pipe when the receiving application stops reading.
             } catch (_: java.io.IOException) {
-                // The receiving application may close its pipe without reading the entire PDF.
-            } finally { leser.release() }
+                // The receiving application closed the pipe during a write.
+            } finally {
+                try {
+                    if (vollstaendig) ausgang.close() else ausgang.closeWithError("PDF-Übertragung beendet")
+                } catch (_: java.io.IOException) {
+                    // The receiving application may already have closed its end.
+                } finally {
+                    leser.release()
+                }
+            }
         }
         return pipe[0]
     }
@@ -75,12 +108,12 @@ class FamilienKopieProvider : ContentProvider() {
             aktuell?.takeIf { it.uri == uri && SystemClock.elapsedRealtime() < it.bis }
         }
 
-        internal fun bereitstellen(context: Context, titel: String, bytes: ByteArray): Uri {
+        internal fun bereitstellen(context: Context, titel: String, bytes: ByteArray, dauerMs: Long = DAUER): Uri {
             require(bytes.size in 5..FamilienArchivAustausch.MAX_PDF)
             val app = context.applicationContext
             val uri = Uri.Builder().scheme("content").authority(app.packageName + ".familienkopie")
                 .appendPath(UUID.randomUUID().toString()).build()
-            val kopie = Kopie(titel, bytes, SystemClock.elapsedRealtime() + DAUER, uri)
+            val kopie = Kopie(titel, bytes, SystemClock.elapsedRealtime() + dauerMs, uri)
             val alt = synchronized(lock) { aktuell.also { aktuell = kopie } }
             if (alt != null) bereinigen(app, alt)
             Handler(Looper.getMainLooper()).postDelayed({
@@ -88,7 +121,7 @@ class FamilienKopieProvider : ContentProvider() {
                     if (aktuell !== kopie) null else aktuell.also { aktuell = null }
                 }
                 if (entfernen != null) bereinigen(app, entfernen)
-            }, DAUER)
+            }, dauerMs)
             return uri
         }
 

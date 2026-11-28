@@ -24,4 +24,24 @@ class FamilienKopieProviderTest {
         val fehler = runCatching { context.contentResolver.openInputStream(uri)?.close() }.exceptionOrNull()
         assertTrue(fehler is FileNotFoundException)
     }
+    @Test
+    fun abgelaufeneKopieGibtBeidePlaetzeFreiObwohlEmpfaengerOffenBleiben() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val resolver = context.contentResolver
+        val alt = FamilienKopieProvider.bereitstellen(context, "Gross.pdf", ByteArray(1024 * 1024), 500L)
+        resolver.openFileDescriptor(alt, "r")!!.use {
+            resolver.openFileDescriptor(alt, "r")!!.use {
+                android.os.SystemClock.sleep(650L)
+                val original = "%PDF-1.4\nSynthetisch\n%%EOF".toByteArray()
+                val neu = FamilienKopieProvider.bereitstellen(context, "Neu.pdf", original.copyOf())
+                val bis = android.os.SystemClock.elapsedRealtime() + 2_000L
+                var stream: java.io.InputStream? = null
+                while (stream == null && android.os.SystemClock.elapsedRealtime() < bis) {
+                    stream = runCatching { resolver.openInputStream(neu) }.getOrNull()
+                    if (stream == null) android.os.SystemClock.sleep(20L)
+                }
+                assertArrayEquals(original, checkNotNull(stream).use { it.readBytes() })
+            }
+        }
+    }
 }
