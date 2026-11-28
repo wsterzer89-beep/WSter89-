@@ -100,9 +100,9 @@ object OcrHilfe {
                                         OcrLesereihenfolge.Block(inhalt.text, grenzen.left.toInt(), grenzen.top.toInt(),
                                             grenzen.right.toInt(), grenzen.bottom.toInt())
                                     }
-                                    if (bloecke.size == inhalte.size && bloecke.size > 1) {
-                                        OcrLesereihenfolge.sortieren(bloecke, seite.width).joinToString("\n") { it.text }
-                                    } else inhalte.joinToString("\n") { it.text }
+                                    val sortiert = if (bloecke.size == inhalte.size && bloecke.size > 1)
+                                        OcrLesereihenfolge.sortieren(bloecke, seite.width) else null
+                                    sortiert?.joinToString("\n") { it.text } ?: inhalte.joinToString("\n") { it.text }
                                 }.getOrDefault("") else eingebettet[seiteNummer].orEmpty()
                                 if (PdfTextebene.nutzbar(seitenText)) {
                                     erkannteTexte.append(seitenText).append("\n")
