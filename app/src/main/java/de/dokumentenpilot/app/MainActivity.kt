@@ -1026,6 +1026,8 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        if (!pinAnmeldungLaeuft && biometrieAnmeldung == null && !archivVorbereitung)
+            automatischeAnmeldungVersucht = false
         appImVordergrund = false
         assistentFenster.schliessen()
         OcrHintergrundDienst.lokal(this, false)

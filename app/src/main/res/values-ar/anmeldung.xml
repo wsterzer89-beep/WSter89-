@@ -7,5 +7,9 @@
     <plurals name="lock_delay_minutes">
         <item quantity="one">بعد %d دقيقة</item>
         <item quantity="other">بعد %d دقيقة</item>
+        <item quantity="zero">بعد %d دقيقة</item>
+        <item quantity="two">بعد دقيقتين</item>
+        <item quantity="few">بعد %d دقائق</item>
+        <item quantity="many">بعد %d دقيقة</item>
     </plurals>
 </resources>

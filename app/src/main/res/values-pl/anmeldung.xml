@@ -7,5 +7,7 @@
     <plurals name="lock_delay_minutes">
         <item quantity="one">Po %d minucie</item>
         <item quantity="other">Po %d minutach</item>
+        <item quantity="few">Po %d minutach</item>
+        <item quantity="many">Po %d minutach</item>
     </plurals>
 </resources>
