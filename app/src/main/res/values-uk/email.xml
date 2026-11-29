@@ -1,0 +1,17 @@
+<resources>
+    <string name="email_import">Архівувати лист</string>
+    <string name="email_subject">Тема: %1$s</string>
+    <string name="email_sender">Відправник: %1$s</string>
+    <string name="email_recipient">Одержувач: %1$s</string>
+    <string name="email_date">Дата: %1$s</string>
+    <string name="email_mode">Що зберегти?</string>
+    <string name="email_pdf">Лист у PDF</string>
+    <string name="email_original">Початковий EML із переглядом PDF</string>
+    <string name="email_both">Лист у PDF і вкладення</string>
+    <string name="email_attachments">Лише вкладення</string>
+    <string name="email_related">Лист і вкладення</string>
+    <string name="email_no_related">Немає пов’язаних вкладень або початкового листа.</string>
+    <string name="email_export">Експортувати початковий EML</string>
+    <string name="email_exported">Початковий EML збережено у вибраному місці.</string>
+    <string name="email_export_failed">Не вдалося зберегти початковий EML.</string>
+</resources>

@@ -1,0 +1,17 @@
+<resources>
+    <string name="email_import">Archiwizuj wiadomość e-mail</string>
+    <string name="email_subject">Temat: %1$s</string>
+    <string name="email_sender">Nadawca: %1$s</string>
+    <string name="email_recipient">Odbiorca: %1$s</string>
+    <string name="email_date">Data: %1$s</string>
+    <string name="email_mode">Co zapisać?</string>
+    <string name="email_pdf">E-mail jako PDF</string>
+    <string name="email_original">Oryginalny EML z widokiem PDF</string>
+    <string name="email_both">E-mail jako PDF i załączniki</string>
+    <string name="email_attachments">Tylko załączniki</string>
+    <string name="email_related">E-mail i załączniki</string>
+    <string name="email_no_related">Brak powiązanych załączników lub oryginalnego e-maila.</string>
+    <string name="email_export">Eksportuj oryginalny EML</string>
+    <string name="email_exported">Zapisano oryginalny EML w wybranym miejscu.</string>
+    <string name="email_export_failed">Nie udało się zapisać oryginalnego pliku EML.</string>
+</resources>

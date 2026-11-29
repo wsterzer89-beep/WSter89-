@@ -1,0 +1,11 @@
+<resources>
+    <string name="lock_session_settings">Logowanie i automatyczna blokada</string>
+    <string name="lock_auto_prompt">Wymagaj uwierzytelnienia po otwarciu</string>
+    <string name="lock_on_screen_off">Blokuj po wygaszeniu ekranu lub zablokowaniu urządzenia</string>
+    <string name="lock_delay">Zablokuj archiwum po opuszczeniu aplikacji</string>
+    <string name="lock_delay_now">Natychmiast</string>
+    <plurals name="lock_delay_minutes">
+        <item quantity="one">Po %d minucie</item>
+        <item quantity="other">Po %d minutach</item>
+    </plurals>
+</resources>

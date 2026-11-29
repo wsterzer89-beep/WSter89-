@@ -15,6 +15,26 @@ internal object AppSperre {
 
     private fun einstellungen(context: Context) = context.getSharedPreferences("app_entsperrung", Context.MODE_PRIVATE)
 
+    val sperrMinuten = listOf(0, 1, 3, 5, 10, 15, 30)
+
+    data class Anmeldung(val automatisch: Boolean = true, val minuten: Int = 5, val beiGeraetesperre: Boolean = true)
+
+    fun anmeldung(context: Context): Anmeldung = einstellungen(context).let {
+        Anmeldung(it.getBoolean("automatisch", true),
+            it.getInt("sperrminuten", 5).takeIf(sperrMinuten::contains) ?: 5,
+            it.getBoolean("bei_geraetesperre", true))
+    }
+
+    fun speichern(context: Context, anmeldung: Anmeldung): Boolean = einstellungen(context).edit()
+        .putBoolean("automatisch", anmeldung.automatisch)
+        .putInt("sperrminuten", anmeldung.minuten)
+        .putBoolean("bei_geraetesperre", anmeldung.beiGeraetesperre).commit()
+
+    fun fristAbgelaufen(jetzt: Long, frist: Long?): Boolean = frist != null && jetzt >= frist
+
+    fun geraetGesperrt(context: Context): Boolean =
+        context.getSystemService(KeyguardManager::class.java)?.isDeviceLocked == true
+
     fun methode(context: Context): Methode {
         val wert = einstellungen(context).getString("methode", null)
         return Methode.entries.firstOrNull { it.name == wert } ?: Methode.STANDARD

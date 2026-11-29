@@ -1,0 +1,17 @@
+<resources>
+    <string name="email_import">Архивировать письмо</string>
+    <string name="email_subject">Тема: %1$s</string>
+    <string name="email_sender">Отправитель: %1$s</string>
+    <string name="email_recipient">Получатель: %1$s</string>
+    <string name="email_date">Дата: %1$s</string>
+    <string name="email_mode">Что сохранить?</string>
+    <string name="email_pdf">Письмо в PDF</string>
+    <string name="email_original">Исходный EML с просмотром PDF</string>
+    <string name="email_both">Письмо в PDF и вложения</string>
+    <string name="email_attachments">Только вложения</string>
+    <string name="email_related">Письмо и вложения</string>
+    <string name="email_no_related">Нет связанных вложений или исходного письма.</string>
+    <string name="email_export">Экспортировать исходный EML</string>
+    <string name="email_exported">Исходный EML сохранён в выбранном месте.</string>
+    <string name="email_export_failed">Не удалось сохранить исходный EML.</string>
+</resources>

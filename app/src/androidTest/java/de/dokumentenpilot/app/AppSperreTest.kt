@@ -32,6 +32,29 @@ class AppSperreTest {
         }
     }
 
+    @Test fun sitzungStandardwerteUndEinstellungen() {
+        val basis = InstrumentationRegistry.getInstrumentation().targetContext
+        val context = object : android.content.ContextWrapper(basis) {
+            override fun getSharedPreferences(name: String, mode: Int) =
+                basis.getSharedPreferences("synthetische_sitzung_$name", mode)
+        }
+        val speicher = context.getSharedPreferences("app_entsperrung", Context.MODE_PRIVATE)
+        try {
+            assertTrue(speicher.edit().clear().commit())
+            assertEquals(AppSperre.Anmeldung(), AppSperre.anmeldung(context))
+            assertEquals(listOf(0, 1, 3, 5, 10, 15, 30), AppSperre.sperrMinuten)
+            for (minuten in AppSperre.sperrMinuten) {
+                val neu = AppSperre.Anmeldung(false, minuten, false)
+                assertTrue(AppSperre.speichern(context, neu))
+                assertEquals(neu, AppSperre.anmeldung(context))
+            }
+            assertFalse(AppSperre.fristAbgelaufen(999, 1000))
+            assertTrue(AppSperre.fristAbgelaufen(1000, 1000))
+            assertTrue(AppSperre.fristAbgelaufen(1001, 1000))
+            assertFalse(AppSperre.fristAbgelaufen(1001, null))
+        } finally { speicher.edit().clear().commit() }
+    }
+
     @Test fun ohneBildschirmsperreGibtEsNurEinrichtungUndDasFensterIstGeschuetzt() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext

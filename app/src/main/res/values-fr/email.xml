@@ -1,0 +1,17 @@
+<resources>
+    <string name="email_import">Archiver un e-mail</string>
+    <string name="email_subject">Objet : %1$s</string>
+    <string name="email_sender">Expéditeur : %1$s</string>
+    <string name="email_recipient">Destinataire : %1$s</string>
+    <string name="email_date">Date : %1$s</string>
+    <string name="email_mode">Que souhaitez-vous enregistrer ?</string>
+    <string name="email_pdf">E-mail au format PDF</string>
+    <string name="email_original">EML original avec aperçu PDF</string>
+    <string name="email_both">E-mail en PDF et pièces jointes</string>
+    <string name="email_attachments">Pièces jointes uniquement</string>
+    <string name="email_related">E-mail et pièces jointes</string>
+    <string name="email_no_related">Aucune pièce jointe liée ni e-mail original.</string>
+    <string name="email_export">Exporter l’EML original</string>
+    <string name="email_exported">EML original enregistré à l’emplacement choisi.</string>
+    <string name="email_export_failed">Impossible d’enregistrer l’EML original.</string>
+</resources>

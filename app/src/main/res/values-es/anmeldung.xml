@@ -1,0 +1,11 @@
+<resources>
+    <string name="lock_session_settings">Inicio de sesión y bloqueo automático</string>
+    <string name="lock_auto_prompt">Solicitar autenticación al abrir</string>
+    <string name="lock_on_screen_off">Bloquear al apagar la pantalla o bloquear el dispositivo</string>
+    <string name="lock_delay">Bloquear el archivo al salir de la aplicación</string>
+    <string name="lock_delay_now">Inmediatamente</string>
+    <plurals name="lock_delay_minutes">
+        <item quantity="one">Después de %d minuto</item>
+        <item quantity="other">Después de %d minutos</item>
+    </plurals>
+</resources>

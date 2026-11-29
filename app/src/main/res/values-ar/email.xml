@@ -1,0 +1,17 @@
+<resources>
+    <string name="email_import">أرشفة البريد الإلكتروني</string>
+    <string name="email_subject">الموضوع: %1$s</string>
+    <string name="email_sender">المرسل: %1$s</string>
+    <string name="email_recipient">المستلم: %1$s</string>
+    <string name="email_date">التاريخ: %1$s</string>
+    <string name="email_mode">ما الذي تريد حفظه؟</string>
+    <string name="email_pdf">رسالة بصيغة PDF</string>
+    <string name="email_original">ملف EML الأصلي مع عرض PDF</string>
+    <string name="email_both">الرسالة بصيغة PDF والمرفقات</string>
+    <string name="email_attachments">المرفقات فقط</string>
+    <string name="email_related">البريد الإلكتروني والمرفقات</string>
+    <string name="email_no_related">لا توجد مرفقات مرتبطة أو رسالة أصلية.</string>
+    <string name="email_export">تصدير ملف EML الأصلي</string>
+    <string name="email_exported">تم حفظ ملف EML الأصلي في الموقع المحدد.</string>
+    <string name="email_export_failed">تعذر حفظ ملف EML الأصلي.</string>
+</resources>

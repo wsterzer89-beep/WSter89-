@@ -68,11 +68,19 @@ class MainActivity : Activity() {
     private var methodeNachBestaetigung: AppSperre.Methode? = null
     private var bestaetigteAnmeldung: (() -> Unit)? = null
     private var sperrHinweis: Int? = null
-    private var appImVordergrund = false
-    private var scannerGestartet = false
-    private var scannerStartZeit = 0L
-    private var pdfVorschauGestartet = false
-    private var pdfVorschauZeit = 0L
+    private var automatischeAnmeldungVersucht = false
+    private var anmeldungAenderung: AppSperre.Anmeldung? = null
+    private var sperrfrist: Long? = null
+    private val sperrHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val sperrAuftrag = Runnable {
+        if (AppSperre.fristAbgelaufen(android.os.SystemClock.elapsedRealtime(), sperrfrist)) lokalesArchivSperren(pinErhalten = pinAnmeldungLaeuft)
+    }
+    private val bildschirmAus = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context, intent: Intent) {
+            if (entsperrt && AppSperre.anmeldung(this@MainActivity).beiGeraetesperre) lokalesArchivSperren()
+        }
+    }
+    @Volatile private var appImVordergrund = false
     private var ausstehendesErgebnis: Triple<Int, Int, Intent?>? = null
 
     // Unverändert: Schlüssel für bestehende Dokumente
@@ -202,10 +210,22 @@ class MainActivity : Activity() {
     private val familienArchivTestVerfuegbar: Boolean
         get() = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
 
+    private val sitzungDialoge = java.util.Collections.newSetFromMap(
+        java.util.WeakHashMap<android.app.Dialog, Boolean>())
+
+    private fun android.app.Dialog.sitzungDialogAnzeigen() {
+        window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        sitzungDialoge.add(this)
+        show()
+    }
+
+    private fun AlertDialog.Builder.sitzungDialogAnzeigen(): AlertDialog =
+        create().also { it.sitzungDialogAnzeigen() }
+
     private fun AlertDialog.Builder.familienSicherAnzeigen(): AlertDialog = create().also {
         familienDialog = it
         it.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        it.show()
+        it.sitzungDialogAnzeigen()
     }
 
     private var familienLinkAusstehend: String? = null
@@ -269,7 +289,7 @@ class MainActivity : Activity() {
             .setPositiveButton("Aktivieren") { _, _ -> antwort.complete(entsperrt && appImVordergrund && pilot.aktiv()) }
             .setNegativeButton(android.R.string.cancel) { _, _ -> antwort.complete(false) }
             .setOnDismissListener { antwort.complete(false) }
-            .show()
+            .sitzungDialogAnzeigen()
     }
 
     private fun familienBestaetigen(pilot: FamilienTestPilot, lokal: String, partner: String): Boolean {
@@ -284,7 +304,7 @@ class MainActivity : Activity() {
                     .setPositiveButton("Bestätigen") { _, _ -> antwort.complete(entsperrt && appImVordergrund && pilot.aktiv()) }
                     .setNegativeButton(android.R.string.cancel) { _, _ -> antwort.complete(false) }
                     .setOnDismissListener { antwort.complete(false) }
-                    .show()
+                    .sitzungDialogAnzeigen()
             }
         }
         return try { antwort.get(60, java.util.concurrent.TimeUnit.SECONDS) }
@@ -330,7 +350,7 @@ class MainActivity : Activity() {
                             .create()
                         vorschauDialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                         familienDialog = vorschauDialog
-                        vorschauDialog.show()
+                        vorschauDialog.sitzungDialogAnzeigen()
     }
 
     private fun familienBeitreten(code: String, weitereAufnahme: Boolean = false, mitArchiv: Boolean = false) {
@@ -370,7 +390,7 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private class ExterneImportSerie(val quellen: List<ExternerImport.Quelle>) {
+    private class ExterneImportSerie(val quellen: List<ExternerImport.Quelle>, var geteilterText: EmailImport.Nachricht?) {
         var position = 0
         var gespeichert = 0
         var doppelt = 0
@@ -378,20 +398,32 @@ class MainActivity : Activity() {
         var fehler = 0
         var aktiv = false
         val signal = android.os.CancellationSignal()
+        var mailId: String? = null
+        var anhangKategorie: String? = null
+        var anhangMappe: String? = null
     }
 
     private var externerImport: ExterneImportSerie? = null
     private var externerImportDialog: AlertDialog? = null
     private var externerImportUngueltig = false
+    private var emailExportId: String? = null
+    private val emailExportAnfrage = 9013
+    private val archivExternVeraendert = java.util.concurrent.atomic.AtomicBoolean()
 
     private fun externerIntentMerken(intent: Intent?): Boolean {
         if (intent == null || !ExternerImport.istDateiIntent(intent)) return false
         externenImportVerwerfen()
-        val quellen = runCatching {
-            ExternerImport.quellen(intent, setOf("$packageName.fileprovider", "$packageName.familienkopie"))
+        val serie = runCatching {
+            val text = if (intent.type == "text/plain" && intent.action != Intent.ACTION_VIEW)
+                intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.let { EmailImport.bereinigen(it.take(EmailImport.MAX_TEXT).toString()) }
+                    ?.takeIf { it.isNotBlank() } else null
+            val betreff = if (text != null) intent.getStringExtra(Intent.EXTRA_SUBJECT)
+                ?.take(1000)?.filterNot(Char::isISOControl)?.takeIf { it.isNotBlank() } else null
+            val mail = text?.let { EmailImport.Nachricht(betreff, null, null, null, it) }
+            val quellen = ExternerImport.quellen(intent, setOf("$packageName.fileprovider", "$packageName.familienkopie"), mail != null)
+            ExterneImportSerie(quellen, mail)
         }.getOrNull()
-        if (quellen == null) externerImportUngueltig = true
-        else externerImport = ExterneImportSerie(quellen)
+        if (serie == null) externerImportUngueltig = true else externerImport = serie
         return true
     }
 
@@ -413,36 +445,38 @@ class MainActivity : Activity() {
         }
         val serie = externerImport ?: return
         if (serie.aktiv) return
-        if (serie.position == serie.quellen.size) {
+        val geteilt = serie.geteilterText
+        if (geteilt == null && serie.position == serie.quellen.size) {
             externenImportAbschliessen(serie)
             return
         }
         serie.aktiv = true
-        val quelle = serie.quellen[serie.position++]
+        serie.geteilterText = null
+        val quelle = if (geteilt == null) serie.quellen[serie.position++] else null
         val context = applicationContext
         val standard = getString(R.string.external_import_default_name)
         val auftrag = Runnable {
             if (serie.signal.isCanceled) return@Runnable
             val datei = runCatching {
-                ExternerImport.laden(context.contentResolver, quelle, serie.signal, standard, ::bildZuPdf) { pdf ->
-                    familienPdfRenderer(pdf).use { renderer ->
-                        require(renderer.pageCount in 1..500)
-                        renderer.openPage(0).use { seite ->
-                            val faktor = minOf(1f, 630f / maxOf(seite.width, seite.height).coerceAtLeast(1))
-                            val bitmap = Bitmap.createBitmap((seite.width * faktor).toInt().coerceAtLeast(1),
-                                (seite.height * faktor).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-                            try {
-                                bitmap.eraseColor(Color.WHITE)
-                                val matrix = android.graphics.Matrix().apply { setScale(faktor, faktor) }
-                                seite.render(bitmap, null, matrix, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                bitmap
-                            } catch (e: Exception) {
-                                bitmap.recycle()
-                                throw e
-                            }
+                val roh = quelle?.let { ExternerImport.rohdaten(context.contentResolver, it, serie.signal) }
+                val istEml = roh != null && (roh.mime.equals("message/rfc822", true) ||
+                    quelle.mime.equals("message/rfc822", true) || roh.name.orEmpty().endsWith(".eml", true))
+                if (geteilt != null || istEml) {
+                    val original = roh?.daten
+                    val mail = try { geteilt ?: EmailImport.eml(checkNotNull(original), EmailPdf::htmlText) }
+                        catch (e: Exception) { original?.fill(0); throw e }
+                    runOnUiThread {
+                        if (externerImport === serie && entsperrt && appImVordergrund && !isFinishing && !isDestroyed) {
+                            emailImportAnzeigen(serie, mail, original)
+                        } else {
+                            original?.fill(0)
+                            mail.anhaenge.forEach { it.daten.fill(0) }
                         }
                     }
+                    return@Runnable
                 }
+                ExternerImport.pdfAufbereiten(checkNotNull(roh), quelle?.mime, serie.signal,
+                    standard, ::bildZuPdf, ::importVorschau)
             }.getOrNull()
             val doppelt = datei != null && runCatching {
                 FamilienArchivDaten.indexLesen(context).any { it.first == datei.id } ||
@@ -469,6 +503,264 @@ class MainActivity : Activity() {
         } catch (_: java.util.concurrent.RejectedExecutionException) {
             serie.fehler += serie.quellen.size - serie.position + 1
             externenImportAbschliessen(serie)
+        }
+    }
+
+    private fun importVorschau(pdf: ByteArray): Bitmap = familienPdfRenderer(pdf).use { renderer ->
+        require(renderer.pageCount in 1..500)
+        renderer.openPage(0).use { seite ->
+            val faktor = minOf(1f, 630f / maxOf(seite.width, seite.height).coerceAtLeast(1))
+            Bitmap.createBitmap((seite.width * faktor).toInt().coerceAtLeast(1),
+                (seite.height * faktor).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888).also { bitmap ->
+                try {
+                    bitmap.eraseColor(Color.WHITE)
+                    val matrix = android.graphics.Matrix().apply { setScale(faktor, faktor) }
+                    seite.render(bitmap, null, matrix, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                } catch (e: Exception) {
+                    bitmap.recycle()
+                    throw e
+                }
+            }
+        }
+    }
+
+    private fun emailImportAnzeigen(serie: ExterneImportSerie, mail: EmailImport.Nachricht, original: ByteArray?) {
+        val standard = getString(R.string.email_import)
+        val inhalt = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(12))
+        }
+        val mailText = EmailPdf.text(this, mail)
+        inhalt.addView(TextView(this).apply { text = mailText.take(1600) })
+        val titel = EditText(this).apply {
+            hint = getString(R.string.external_import_name)
+            setSingleLine()
+            filters = arrayOf(android.text.InputFilter.LengthFilter(196))
+            setText(mail.betreff?.take(196) ?: standard)
+            inhalt.addView(this)
+        }
+        fun auswahl(label: Int, elemente: List<String>) = android.widget.Spinner(this).apply {
+            inhalt.addView(TextView(this@MainActivity).apply { setText(label) })
+            adapter = android.widget.ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, elemente)
+            inhalt.addView(this)
+        }
+        val kannAnhaenge = mail.anhaenge.isNotEmpty() || serie.position < serie.quellen.size
+        val modi = buildList {
+            add(R.string.email_pdf)
+            if (original != null) add(R.string.email_original)
+            if (kannAnhaenge) {
+                add(R.string.email_both)
+                add(R.string.email_attachments)
+            }
+        }
+        val modus = auswahl(R.string.email_mode, modi.map { getString(it) })
+        val kategorien = kategorien.filter { it != mappenImportKategorie }.ifEmpty { listOf("Allgemein") }
+        val kategorie = auswahl(R.string.external_import_category, kategorien.map(::kategorieAnzeigename))
+        val typ = DokumentTypErkennung.erkennen(mail.betreff.orEmpty())
+        kategorie.setSelection(kategorien.indexOfFirst { typ != null && DokumentTypErkennung.erkennen(it) == typ }.coerceAtLeast(0))
+        val mappen = UnterlagenMappen(this).laden()
+        val mappe = auswahl(R.string.external_import_folder,
+            listOf(getString(R.string.external_import_no_folder)) + mappen.map { it.name })
+        var uebertragen = false
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.email_import)
+            .setView(ScrollView(this).apply { addView(inhalt) })
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.external_import_save, null).create()
+        externerImportDialog = dialog
+        dialog.setOnDismissListener {
+            if (externerImportDialog === dialog) externerImportDialog = null
+            if (!uebertragen) {
+                original?.fill(0)
+                mail.anhaenge.forEach { it.daten.fill(0) }
+                if (externerImport === serie) externenImportVerwerfen()
+            }
+        }
+        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        dialog.sitzungDialogAnzeigen()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (!entsperrt || !appImVordergrund || externerImport !== serie) return@setOnClickListener
+            val name = ExternerImport.dateiname(titel.text.toString(), standard)
+            val ziel = kategorien[kategorie.selectedItemPosition]
+            val mappeId = mappen.getOrNull(mappe.selectedItemPosition - 1)?.id
+            val wahl = modi[modus.selectedItemPosition]
+            if (wahl == R.string.email_both || wahl == R.string.email_attachments) {
+                serie.anhangKategorie = ziel
+                serie.anhangMappe = mappeId
+            }
+            uebertragen = true
+            dialog.dismiss()
+            emailImportSpeichern(serie, mail, original, mailText, name, ziel, mappeId, wahl)
+        }
+    }
+
+    private fun emailImportSpeichern(
+        serie: ExterneImportSerie, mail: EmailImport.Nachricht, original: ByteArray?,
+        text: String, name: String, kategorie: String, mappeId: String?, modus: Int
+    ) {
+        val generation = ocrGeneration
+        val mailMitAnhaengen = modus == R.string.email_both || modus == R.string.email_attachments
+        fun pruefen() {
+            serie.signal.throwIfCanceled()
+            check(generation == ocrGeneration && appImVordergrund)
+        }
+        archivArbeiter.execute {
+            val gespeichert = mutableListOf<String>()
+            var emailIndexiert: String? = null
+            try {
+                if (modus != R.string.email_attachments) {
+                    pruefen()
+                    val textBytes = text.toByteArray()
+                    val emailId = try { FamilienArchivAustausch.einreichId("email-import", "", original ?: textBytes) }
+                        finally { textBytes.fill(0) }
+                    val pdf = EmailPdf.erstellen(text)
+                    try {
+                        val neu = archivPdfSchreiben(emailId, name, pdf, kategorie, ::pruefen)
+                        if (neu == null) serie.doppelt++ else {
+                            gespeichert += emailId
+                            archivExternVeraendert.set(true)
+                            serie.gespeichert++
+                        }
+                        pruefen()
+                        emailTextSpeichern(emailId, text)
+                        emailIndexiert = emailId
+                        if (!emailVerbindungen.vorhanden(emailId)) check(emailVerbindungen.speichern(emailId, ""))
+                        if (modus == R.string.email_original && original != null) emailOriginalSpeichern(emailId, original)
+                        if (mailMitAnhaengen) serie.mailId = emailId
+                    } finally { pdf.fill(0) }
+                }
+                if (mailMitAnhaengen) for (anhang in mail.anhaenge) {
+                    pruefen()
+                    runCatching {
+                        val datei = ExternerImport.pdfAufbereiten(ExternerImport.Rohdatei(anhang.name, null, anhang.daten),
+                            null, serie.signal, name, ::bildZuPdf, ::importVorschau)
+                        try {
+                            if (archivPdfSchreiben(datei.id, datei.name, datei.pdf, kategorie, ::pruefen) == null) serie.doppelt++
+                            else {
+                                gespeichert += datei.id
+                                archivExternVeraendert.set(true)
+                                serie.gespeichert++
+                            }
+                            serie.mailId?.let { emailAnhangVerknuepfen(it, datei.id) }
+                        } finally { datei.freigeben() }
+                    }.onFailure { serie.fehler++ }
+                }
+                if (mappeId != null && gespeichert.isNotEmpty()) {
+                    val ordner = UnterlagenMappen(this)
+                    val mappen = ordner.laden()
+                    checkNotNull(mappen.firstOrNull { it.id == mappeId }).dokumentIds.addAll(gespeichert)
+                    ordner.speichern(mappen)
+                }
+            } catch (_: Exception) {
+                serie.fehler++
+            } finally {
+                original?.fill(0)
+                mail.anhaenge.forEach { it.daten.fill(0) }
+            }
+            runOnUiThread {
+                if (externerImport !== serie || !entsperrt || !appImVordergrund) return@runOnUiThread
+                val indexiert = emailIndexiert
+                if (indexiert != null) {
+                    ocrBekannteIds.add(indexiert)
+                    ocrTexte[indexiert] = text
+                }
+                gespeichert.filter { it != indexiert }.forEach { importOcrEinreihen(it) }
+                if (archivExternVeraendert.compareAndSet(true, false)) archivAenderungEinlesen()
+                if (!mailMitAnhaengen && original == null) serie.position = serie.quellen.size
+                serie.aktiv = false
+                externenImportFortsetzen()
+            }
+        }
+    }
+
+    private fun emailTextSpeichern(id: String, text: String) {
+        val bytes = text.toByteArray()
+        try { emailDateiSchreiben(ocrDatei(id), bytes) } finally { bytes.fill(0) }
+    }
+
+    private fun emailOriginalDatei(id: String): File {
+        require(FamilienArchivAustausch.gueltig(id))
+        return File(File(filesDir, "email_originale"), "$id.eml.gcm")
+    }
+
+    private fun emailOriginalAad(id: String) = "email-original-v1:$id".toByteArray()
+
+    private fun emailOriginalSpeichern(id: String, original: ByteArray) =
+        emailDateiSchreiben(emailOriginalDatei(id), original, emailOriginalAad(id))
+
+    private fun emailDateiSchreiben(datei: File, bytes: ByteArray, aad: ByteArray? = null) {
+        val verschluesselt = if (aad == null) datenVerschluesseln(bytes)
+            else ArchivKryptografie.verschluesseln(bytes, schluesselHolen(), aad)
+        val atomar = android.util.AtomicFile(datei)
+        val ausgabe = atomar.startWrite()
+        try {
+            ausgabe.write(verschluesselt)
+            atomar.finishWrite(ausgabe)
+        } catch (e: Exception) {
+            atomar.failWrite(ausgabe)
+            throw e
+        }
+    }
+
+    private val emailVerbindungen by lazy { ArchivEinstellungen(this, "email_verbindungen") }
+
+    private fun emailAnhangVerknuepfen(mailId: String, anhangId: String) {
+        if (mailId == anhangId) return
+        val ids = emailVerbindungen.lesen(mailId).orEmpty().split(',').filter(FamilienArchivAustausch::gueltig)
+        if (anhangId !in ids && ids.size < 24) check(emailVerbindungen.speichern(mailId, (ids + anhangId).joinToString(",")))
+    }
+
+    private fun emailDetailsAnzeigen(id: String) {
+        val generation = ocrGeneration
+        archivArbeiter.execute {
+            val verbunden = runCatching { emailVerbindungen.lesen(id).orEmpty().split(',').toSet() }.getOrDefault(emptySet())
+            val eml = emailOriginalDatei(id).isFile
+            runOnUiThread {
+                if (generation != ocrGeneration || !entsperrt || !appImVordergrund || dokumente.none { it.first == id }) return@runOnUiThread
+                val anhaenge = dokumente.filter { it.first in verbunden }
+                if (anhaenge.isEmpty() && !eml) {
+                    meldung(getString(R.string.email_no_related))
+                    return@runOnUiThread
+                }
+                val optionen = anhaenge.map { it.second } + if (eml) listOf(getString(R.string.email_export)) else emptyList()
+                assistentFenster.zeigen(AlertDialog.Builder(this).setTitle(R.string.email_related)
+                    .setItems(optionen.toTypedArray()) { _, index ->
+                        if (!entsperrt || !appImVordergrund) return@setItems
+                        val anhang = anhaenge.getOrNull(index)
+                        if (anhang != null) dokumentOeffnen(anhang.first)
+                        else {
+                            emailExportId = id
+                            runCatching {
+                                startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                                    addCategory(Intent.CATEGORY_OPENABLE)
+                                    type = "message/rfc822"
+                                    putExtra(Intent.EXTRA_TITLE, "Original.eml")
+                                }, emailExportAnfrage)
+                            }.onFailure {
+                                emailExportId = null
+                                meldung(getString(R.string.email_export_failed))
+                            }
+                        }
+                    }.setNegativeButton(android.R.string.cancel, null).create())
+            }
+        }
+    }
+
+    private fun emailOriginalExportieren(id: String, uri: android.net.Uri) {
+        val generation = ocrGeneration
+        archivArbeiter.execute {
+            if (generation != ocrGeneration) return@execute
+            val gespeichert = runCatching {
+                val bytes = ArchivKryptografie.entschluesseln(
+                    android.util.AtomicFile(emailOriginalDatei(id)).readFully(), schluesselHolen(false), emailOriginalAad(id))
+                try {
+                    check(generation == ocrGeneration)
+                    checkNotNull(contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+                } finally { bytes.fill(0) }
+            }.isSuccess
+            runOnUiThread {
+                if (generation == ocrGeneration && entsperrt && appImVordergrund)
+                    meldung(getString(if (gespeichert) R.string.email_exported else R.string.email_export_failed))
+            }
         }
     }
 
@@ -526,9 +818,12 @@ class MainActivity : Activity() {
             }
         }
         val kategorie = picker(R.string.external_import_category, ziele)
-        kategorie.setSelection(vorgeschlagen.takeIf { it >= 0 } ?: ziele.indexOf("Allgemein").coerceAtLeast(0))
+        kategorie.setSelection(ziele.indexOf(serie.anhangKategorie).takeIf { it >= 0 } ?:
+            vorgeschlagen.takeIf { it >= 0 } ?: ziele.indexOf("Allgemein").coerceAtLeast(0))
         val mappe = picker(R.string.external_import_folder, listOf(getString(R.string.external_import_no_folder)) + mappen.map { it.name })
+        mappe.setSelection(mappen.indexOfFirst { it.id == serie.anhangMappe } + 1)
         var weiter = false
+        var speichert = false
         val dialog = AlertDialog.Builder(this)
             .setTitle(getString(R.string.external_import_progress, serie.position, serie.quellen.size))
             .setView(ScrollView(this).apply { addView(inhalt) })
@@ -541,6 +836,7 @@ class MainActivity : Activity() {
             if (externerImportDialog === dialog) externerImportDialog = null
             vorschau.setImageDrawable(null)
             datei.vorschau.recycle()
+            if (speichert) return@setOnDismissListener
             datei.pdf.fill(0)
             if (externerImport === serie) {
                 serie.aktiv = false
@@ -551,7 +847,7 @@ class MainActivity : Activity() {
             }
         }
         dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        dialog.show()
+        dialog.sitzungDialogAnzeigen()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             if (!entsperrt || !appImVordergrund || externerImport !== serie) {
                 dialog.dismiss()
@@ -565,32 +861,49 @@ class MainActivity : Activity() {
                 return@setOnClickListener
             }
             val zielMappe = mappen.getOrNull(mappe.selectedItemPosition - 1)?.id
-            val aktuell = ordner.laden()
-            val zuordnung = aktuell.firstOrNull { it.id == zielMappe }
-            if (zielMappe != null && zuordnung == null) {
-                meldung(getString(R.string.external_import_folder_missing))
-                return@setOnClickListener
-            }
-            val gespeichert = runCatching {
-                archivPdfAtomarSpeichern(datei.id, ExternerImport.dateiname(eingabe, standard),
-                    datei.pdf, ziele[kategorie.selectedItemPosition])
-            }
-            if (gespeichert.isFailure) {
-                serie.fehler++
-            } else {
-                val id = gespeichert.getOrNull()
-                if (id == null) serie.doppelt++ else {
-                    serie.gespeichert++
-                    val mappeGespeichert = if (zuordnung == null) true else runCatching {
+            val zielKategorie = ziele[kategorie.selectedItemPosition]
+            val titel = ExternerImport.dateiname(eingabe, standard)
+            val generation = ocrGeneration
+            val mailId = serie.mailId
+            speichert = true
+            dialog.dismiss()
+            archivArbeiter.execute {
+                fun pruefen() {
+                    serie.signal.throwIfCanceled()
+                    check(generation == ocrGeneration && appImVordergrund)
+                }
+                var mappenFehler = false
+                val gespeichert = runCatching {
+                    pruefen()
+                    val aktuell = if (zielMappe == null) emptyList() else ordner.laden()
+                    val zuordnung = aktuell.firstOrNull { it.id == zielMappe }
+                    check(zielMappe == null || zuordnung != null)
+                    val id = archivPdfSchreiben(datei.id, titel, datei.pdf, zielKategorie, ::pruefen)
+                    if (id != null) archivExternVeraendert.set(true)
+                    if (id != null && zuordnung != null) mappenFehler = runCatching {
                         zuordnung.dokumentIds.add(id)
                         ordner.speichern(aktuell)
-                    }.isSuccess
-                    if (!mappeGespeichert) meldung(getString(R.string.external_import_folder_failed))
-                    importOcrEinreihen(id)
+                    }.isFailure
+                    if (mailId != null) emailAnhangVerknuepfen(mailId, id ?: datei.id)
+                    id
+                }
+                datei.pdf.fill(0)
+                runOnUiThread {
+                    if (externerImport !== serie || !entsperrt || !appImVordergrund) return@runOnUiThread
+                    if (gespeichert.isFailure) serie.fehler++
+                    else {
+                        val id = gespeichert.getOrNull()
+                        if (id == null) serie.doppelt++ else {
+                            serie.gespeichert++
+                            importOcrEinreihen(id)
+                            if (archivExternVeraendert.compareAndSet(true, false)) archivAenderungEinlesen()
+                        }
+                    }
+                    if (mappenFehler) meldung(getString(R.string.external_import_folder_failed))
+                    serie.aktiv = false
+                    externenImportFortsetzen()
                 }
             }
-            weiter = true
-            dialog.dismiss()
         }
     }
 
@@ -639,11 +952,16 @@ class MainActivity : Activity() {
         if (savedInstanceState == null && !externerIntentMerken(intent)) familienLinkMerken(intent)
         Thread { OcrHilfe.alteTempDateienEntfernen(applicationContext) }.start()
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        androidx.core.content.ContextCompat.registerReceiver(this, bildschirmAus,
+            android.content.IntentFilter(Intent.ACTION_SCREEN_OFF),
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         archivAenderungen.registerOnSharedPreferenceChangeListener(archivAenderungsListener)
         sperrbildschirmAnzeigen()
     }
 
     override fun onDestroy() {
+        unregisterReceiver(bildschirmAus)
+        sperrHandler.removeCallbacks(sperrAuftrag)
         assistentFenster.schliessen()
         OcrHintergrundDienst.lokal(this, false)
         if (OcrHintergrundDienst.beobachter === ocrBeobachter) {
@@ -668,29 +986,13 @@ class MainActivity : Activity() {
         OcrHintergrundDienst.beobachter = ocrBeobachter
         OcrHintergrundDienst.hinweis = { if (entsperrt && appImVordergrund) meldung(getString(it)) }
         familienTeilen = false
+        if (entsperrt && (AppSperre.fristAbgelaufen(android.os.SystemClock.elapsedRealtime(), sperrfrist) ||
+                AppSperre.anmeldung(this).beiGeraetesperre && AppSperre.geraetGesperrt(this))) lokalesArchivSperren()
+        sperrfrist = null
+        sperrHandler.removeCallbacks(sperrAuftrag)
         familienAktivierungAnzeigen()
         familienLinkAnzeigen()
-        if (scannerGestartet && scannerStartZeit > 0L) {
-            val dauer = android.os.SystemClock.elapsedRealtime() - scannerStartZeit
-            if (dauer > 120000L) {
-                scannerGestartet = false
-                scannerStartZeit = 0L
-                entsperrt = false
-                ++ocrGeneration
-                ocrTexte.clear()
-                sperrbildschirmAnzeigen()
-            }
-        }
-        if (pdfVorschauGestartet) {
-            val dauer = android.os.SystemClock.elapsedRealtime() - pdfVorschauZeit
-            pdfVorschauGestartet = false
-            if (pdfVorschauZeit > 0L && dauer > 120000L) {
-                entsperrt = false
-                ++ocrGeneration
-                ocrTexte.clear()
-                sperrbildschirmAnzeigen()
-            }
-        }
+        if (entsperrt && archivExternVeraendert.compareAndSet(true, false)) archivAenderungEinlesen()
         if (!AppSperre.geraetGeschuetzt(this)) {
             bestaetigteAnmeldung = null
             FamilienHintergrundDienst.beenden(this)
@@ -698,6 +1000,13 @@ class MainActivity : Activity() {
             if (entsperrt) lokalesArchivSperren() else sperrbildschirmAnzeigen()
         } else if (!entsperrt && !pinAnmeldungLaeuft && biometrieAnmeldung == null) {
             sperrbildschirmAnzeigen()
+            val aktion = bestaetigteAnmeldung
+            bestaetigteAnmeldung = null
+            if (aktion != null) aktion()
+            else if (!automatischeAnmeldungVersucht && AppSperre.anmeldung(this).automatisch &&
+                !AppSperre.geraetGesperrt(this)) anmeldungStarten(AppSperre.methode(this))
+        }
+        if (entsperrt) {
             val aktion = bestaetigteAnmeldung
             bestaetigteAnmeldung = null
             aktion?.invoke()
@@ -736,24 +1045,17 @@ class MainActivity : Activity() {
         familienEmpfangBeenden()
         if (!familienTeilen) familienAbbrechen()
 
-        if (scannerGestartet) scannerStartZeit = android.os.SystemClock.elapsedRealtime()
-        if (pdfVorschauGestartet) pdfVorschauZeit = android.os.SystemClock.elapsedRealtime()
-
-        val anmeldung = biometrieAnmeldung
-        biometrieAnmeldung = null
-        anmeldung?.cancel()
-        entsperrt = false
-        ++ocrGeneration
-        if (::dokumentenListe.isInitialized) dokumentenListe.adapter = null
-        dokumente.clear()
-        kategorien.clear()
-        kategorieCache.clear()
-        ocrBekannteIds.clear()
-        ocrBedarfAktion = null
-        ocrIndexLaedt = false
-        archivVorbereitung = false
-        ocrTexte.clear()
-        sperrbildschirmAnzeigen()
+        if (entsperrt) {
+            val minuten = AppSperre.anmeldung(this).minuten
+            if (minuten == 0) lokalesArchivSperren(pinErhalten = pinAnmeldungLaeuft)
+            else {
+                sperrfrist = android.os.SystemClock.elapsedRealtime() + minuten * 60_000L
+                sperrHandler.postDelayed(sperrAuftrag, minuten * 60_000L)
+            }
+        } else if (archivVorbereitung) {
+            ++ocrGeneration
+            archivVorbereitung = false
+        }
     }
 
     private fun sperrbildschirmAnzeigen() {
@@ -829,7 +1131,22 @@ class MainActivity : Activity() {
         setContentView(layout)
     }
 
-    private fun lokalesArchivSperren() {
+    private fun lokalesArchivSperren(pinErhalten: Boolean = false) {
+        entsperrt = false
+        val dialoge = sitzungDialoge.toList()
+        sitzungDialoge.clear()
+        dialoge.forEach { it.dismiss() }
+        sperrHandler.removeCallbacks(sperrAuftrag)
+        sperrfrist = null
+        if (!pinErhalten) {
+            anmeldungAenderung = null
+            bestaetigteAnmeldung = null
+            pinAnmeldungLaeuft = false
+            methodeNachBestaetigung = null
+        }
+        val signal = biometrieAnmeldung
+        biometrieAnmeldung = null
+        signal?.cancel()
         assistentFenster.schliessen()
         OcrHintergrundDienst.lokal(this, false)
         externenImportVerwerfen()
@@ -845,6 +1162,7 @@ class MainActivity : Activity() {
         familienExport?.fill(0)
         familienExport = null
         ausstehendesErgebnis = null
+        emailExportId = null
         ++ocrGeneration
         if (::dokumentenListe.isInitialized) dokumentenListe.adapter = null
         dokumente.clear()
@@ -858,9 +1176,10 @@ class MainActivity : Activity() {
         sperrbildschirmAnzeigen()
     }
 
-    private fun anmeldungStarten(methode: AppSperre.Methode, neueMethode: AppSperre.Methode? = null) {
+    private fun anmeldungStarten(methode: AppSperre.Methode, neueMethode: AppSperre.Methode? = null, aenderung: AppSperre.Anmeldung? = null) {
         if (!appImVordergrund || archivVorbereitung || pinAnmeldungLaeuft || biometrieAnmeldung != null ||
-            entsperrt != (neueMethode != null)) return
+            entsperrt != (neueMethode != null || aenderung != null)) return
+        automatischeAnmeldungVersucht = true
         sperrHinweis = null
         if (!AppSperre.geraetGeschuetzt(this)) {
             FamilienHintergrundDienst.beenden(this)
@@ -890,6 +1209,7 @@ class MainActivity : Activity() {
             } else {
                 pinAnmeldungLaeuft = true
                 methodeNachBestaetigung = neueMethode
+                anmeldungAenderung = aenderung
                 AppSperre.geraeteDialog(this)
             }
         }.getOrDefault(false)
@@ -897,13 +1217,27 @@ class MainActivity : Activity() {
             biometrieAnmeldung = null
             pinAnmeldungLaeuft = false
             methodeNachBestaetigung = null
+            anmeldungAenderung = null
             sperrHinweis = R.string.lock_auth_unavailable
             if (entsperrt) meldung(getString(R.string.lock_auth_unavailable)) else sperrbildschirmAnzeigen()
         }
     }
 
-    private fun anmeldungErfolgreich(neueMethode: AppSperre.Methode? = null) {
+    private fun anmeldungErfolgreich(neueMethode: AppSperre.Methode? = null, aenderung: AppSperre.Anmeldung? = null) {
         if (!appImVordergrund || !AppSperre.geraetGeschuetzt(this)) return
+        if (neueMethode != null || aenderung != null) {
+            if (aenderung == null) entsperrungAnwenden(neueMethode)
+            else {
+                val gespeichert = AppSperre.speichern(this, aenderung)
+                if (gespeichert) {
+                    FamilienHintergrundDienst.beenden(this)
+                    OcrHintergrundDienst.hintergrundBeenden()
+                }
+                sperrHinweis = if (gespeichert) R.string.lock_method_saved else R.string.lock_save_failed
+                lokalesArchivSperren()
+            }
+            return
+        }
         if (archivVorbereitung) return
         archivVorbereitung = true
         val generation = ocrGeneration
@@ -969,6 +1303,7 @@ class MainActivity : Activity() {
             return
         }
         entsperrt = true
+        automatischeAnmeldungVersucht = false
         familienAktivierungAnzeigen()
         familienLinkAnzeigen()
         ocrNaechstenStarten()
@@ -1130,7 +1465,7 @@ class MainActivity : Activity() {
             }
         }
 
-        dialog.show()
+        dialog.sitzungDialogAnzeigen()
     }
 
     private fun kategorieOptionen(kategorie: String) {
@@ -1150,7 +1485,7 @@ class MainActivity : Activity() {
                 }
             }
             .setNegativeButton(getString(R.string.ui_text_000), null)
-            .show()
+            .sitzungDialogAnzeigen()
     }
 
     private fun kategorieUmbenennen(alt: String) {
@@ -1234,7 +1569,7 @@ class MainActivity : Activity() {
             }
         }
 
-        dialog.show()
+        dialog.sitzungDialogAnzeigen()
     }
 
     private fun kategorieLoeschenDialog(
@@ -1270,7 +1605,7 @@ class MainActivity : Activity() {
                 startseiteAnzeigen()
             }
             .setNegativeButton(getString(R.string.ui_text_000), null)
-            .show()
+            .sitzungDialogAnzeigen()
     }
 
     private fun anzahlFuer(kategorie: String): Int {
@@ -1346,7 +1681,7 @@ class MainActivity : Activity() {
                 ).show()
             }
             .setNegativeButton(getString(R.string.settings_cancel), null)
-            .show()
+            .sitzungDialogAnzeigen()
     }
 
     private fun einstellungenAnzeigen() {
@@ -1405,7 +1740,7 @@ class MainActivity : Activity() {
                             if (!entsperrt || !appImVordergrund) return@setSingleChoiceItems
                             ocrWarteschlange.modus = OcrWarteschlange.Modus.entries[index]
                             ocrNaechstenStarten()
-                        }.setNegativeButton(android.R.string.cancel, null).show()
+                        }.setNegativeButton(android.R.string.cancel, null).sitzungDialogAnzeigen()
                     1 -> {
                         ocrWarteschlange.nurLaden = !ocrWarteschlange.nurLaden
                                     ocrNaechstenStarten()
@@ -1427,7 +1762,7 @@ class MainActivity : Activity() {
                          else ocrHintergrundAutorisieren()
                 }
             }
-            .setNegativeButton(android.R.string.cancel, null).show()
+            .setNegativeButton(android.R.string.cancel, null).sitzungDialogAnzeigen()
     }
 
     private fun ocrHintergrundAutorisieren() {
@@ -1477,7 +1812,7 @@ class MainActivity : Activity() {
                             meldung(getString(R.string.ocr_background_start_failed))
                         }
                     }.setNegativeButton(android.R.string.cancel, null).create())
-            }.setNegativeButton(android.R.string.cancel, null).show()
+            }.setNegativeButton(android.R.string.cancel, null).sitzungDialogAnzeigen()
     }
 
     private fun sicherheitAnzeigen() {
@@ -1495,24 +1830,57 @@ class MainActivity : Activity() {
         }
         AlertDialog.Builder(this)
             .setTitle(R.string.lock_security_settings)
-            .setItems((listOf(getString(R.string.lock_now)) + eintraege.map { (methode, label) ->
+            .setItems((listOf(getString(R.string.lock_now), getString(R.string.lock_session_settings)) + eintraege.map { (methode, label) ->
                 if (methode == aktuell) getString(R.string.lock_current_method, getString(label)) else getString(label)
             }).toTypedArray()) { _, position ->
                 if (position == 0) {
                     sperrHinweis = null
+                    automatischeAnmeldungVersucht = true
                     lokalesArchivSperren()
+                } else if (position == 1) {
+                    anmeldungEinstellungenAnzeigen()
                 } else {
-                    val (methode, label) = eintraege[position - 1]
+                    val (methode, label) = eintraege[position - 2]
                     if (methode != aktuell) AlertDialog.Builder(this)
                         .setTitle(R.string.lock_change_method)
                         .setMessage(getString(R.string.lock_confirm_change, getString(aktuellText), getString(label)))
                         .setPositiveButton(R.string.lock_confirm_device) { _, _ ->
                             anmeldungStarten(AppSperre.Methode.GERAET, methode)
                         }
-                        .setNegativeButton(android.R.string.cancel, null).show()
+                        .setNegativeButton(android.R.string.cancel, null).sitzungDialogAnzeigen()
                 }
             }
-            .setNegativeButton(android.R.string.cancel, null).show()
+            .setNegativeButton(android.R.string.cancel, null).sitzungDialogAnzeigen()
+    }
+
+    private fun anmeldungEinstellungenAnzeigen() {
+        if (!entsperrt || !appImVordergrund) return
+        val aktuell = AppSperre.anmeldung(this)
+        val inhalt = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(10), dp(20), dp(10))
+        }
+        fun option(text: Int, aktiv: Boolean) = android.widget.CheckBox(this).apply {
+            setText(text)
+            isChecked = aktiv
+            inhalt.addView(this)
+        }
+        val auto = option(R.string.lock_auto_prompt, aktuell.automatisch)
+        val sofort = option(R.string.lock_on_screen_off, aktuell.beiGeraetesperre)
+        inhalt.addView(TextView(this).apply { setText(R.string.lock_delay) })
+        val minuten = android.widget.Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                AppSperre.sperrMinuten.map { if (it == 0) getString(R.string.lock_delay_now)
+                    else resources.getQuantityString(R.plurals.lock_delay_minutes, it, it) })
+            setSelection(AppSperre.sperrMinuten.indexOf(aktuell.minuten))
+            inhalt.addView(this)
+        }
+        assistentFenster.zeigen(AlertDialog.Builder(this).setTitle(R.string.lock_session_settings).setView(inhalt)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.lock_confirm_device) { _, _ ->
+                val neu = AppSperre.Anmeldung(auto.isChecked, AppSperre.sperrMinuten[minuten.selectedItemPosition], sofort.isChecked)
+                if (neu != aktuell) anmeldungStarten(AppSperre.Methode.GERAET, aenderung = neu)
+            }.create())
     }
 
     private fun assistentStarten() {
@@ -1573,7 +1941,7 @@ class MainActivity : Activity() {
             familienTestAnzeigen()
         })
         content.addView(action(R.string.settings_title, "⚙") { einstellungenAnzeigen() })
-        dialog.show()
+        dialog.sitzungDialogAnzeigen()
     }
 
     private fun familienTestAnzeigen() {
@@ -1637,7 +2005,7 @@ class MainActivity : Activity() {
                 .setItems(arrayOf("Einladung erstellen", "Einladungslink einfügen")) { _, i ->
                     if (i == 0) familienEinladen(weitereAufnahme = weitere, mitArchiv = true)
                     else familienLinkEingeben()
-                }.setNegativeButton(android.R.string.cancel, null).show()
+                }.setNegativeButton(android.R.string.cancel, null).sitzungDialogAnzeigen()
         }
         karte("⚙", "Einstellungen und Sicherheit", "WLAN-Verfügbarkeit und Gerätesperre") {
             AlertDialog.Builder(this).setTitle("Einstellungen und Sicherheit")
@@ -2137,13 +2505,22 @@ class MainActivity : Activity() {
     }
 
     private fun archivPdfAtomarSpeichern(id: String, titel: String, bytes: ByteArray, kategorie: String): String? {
+        val ergebnis = archivPdfSchreiben(id, titel, bytes, kategorie) {}
         dokumenteLaden()
+        if (ergebnis != null) kategorieCache[id] = kategorie
+        return ergebnis
+    }
+
+    @Synchronized
+    private fun archivPdfSchreiben(id: String, titel: String, bytes: ByteArray, kategorie: String, pruefen: () -> Unit): String? {
+        require(FamilienArchivAustausch.gueltig(id))
+        val index = FamilienArchivDaten.indexLesen(this)
         val ordner = File(filesDir, "dokumente")
         if (!ordner.isDirectory) check(ordner.mkdirs())
         val staging = File(ordner, "$id.einreichung")
         val datei = File(ordner, id)
-        if (dokumente.any { it.first == id }) {
-            dokumenteLaden()
+        archivDateitransaktionenWiederherstellen(index)
+        if (index.any { it.first == id }) {
             check(datei.isFile)
             return null
         }
@@ -2154,17 +2531,16 @@ class MainActivity : Activity() {
                 it.write(verschluesselt)
                 it.fd.sync()
             }
+            pruefen()
             check(dokumentKategorien.speichern(id, kategorie))
-            kategorieCache[id] = kategorie
-            dokumentIndexSpeichern(dokumente + (id to titel))
+            dokumentIndexSpeichern(index + (id to titel))
         } catch (e: Exception) {
             staging.delete()
             einstellungen.edit().remove(id).commit()
             throw e
         }
         // If the process stops before the rename, index loading completes the move.
-        dokumenteLaden()
-        check(datei.isFile)
+        check(staging.renameTo(datei))
         return id
     }
 
@@ -2363,7 +2739,7 @@ class MainActivity : Activity() {
                     }
                     familienDialog = editor
                     editor.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                    editor.show()
+                    editor.sitzungDialogAnzeigen()
                 }
                 einreichen.setOnClickListener {
                     auswahl("Freigegebene Zielkategorie", importZiele) { ziel ->
@@ -2686,7 +3062,7 @@ class MainActivity : Activity() {
             anzeigen()
             familienDialog = dialog
             dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            dialog.show()
+            dialog.sitzungDialogAnzeigen()
             ocrBeiBedarf(lokale.map { it.first }) {
                 if (dialog.isShowing && weiterhinAktiv()) texte = ocrTexte.toMap()
             }
@@ -2787,7 +3163,7 @@ class MainActivity : Activity() {
         weiter.setOnClickListener { index++; anzeigen() }
         familienDialog = dialog
         dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        dialog.show()
+        dialog.sitzungDialogAnzeigen()
         anzeigen()
     }
 
@@ -3282,7 +3658,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle("Familiengerät für Freigaben auswählen")
             .setItems(peers.map(::familienName).toTypedArray()) { _, index ->
                 if (entsperrt && appImVordergrund && store.status(peers[index]) == FamilienGeraeteVertrauen.Status.BESTAETIGT) aktion(peers[index])
-            }.setNegativeButton(android.R.string.cancel, null).show()
+            }.setNegativeButton(android.R.string.cancel, null).sitzungDialogAnzeigen()
     }
 
     private fun familienGeraetBenennen(peer: String) {
@@ -3296,7 +3672,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle("Familiengerät benennen").setView(eingabe)
             .setPositiveButton("Speichern") { _, _ ->
                 if (entsperrt && appImVordergrund) meldung(if (store.geraeteNameSpeichern(peer, eingabe.text.toString())) "Name gespeichert." else "Name konnte nicht gespeichert werden.")
-            }.setNegativeButton(android.R.string.cancel, null).show()
+            }.setNegativeButton(android.R.string.cancel, null).sitzungDialogAnzeigen()
     }
 
     private fun familienMehrgeraeteAnzeigen() {
@@ -3365,7 +3741,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Wirksame Testfreigaben: ${sichtbar.size} von 2")
             .setMessage(zeilen.joinToString("\n\n") + "\n\nLokale Vorschau. Keine Übertragung privater Dokumente.")
-            .setPositiveButton("Schließen", null).show()
+            .setPositiveButton("Schließen", null).sitzungDialogAnzeigen()
     }
 
     private fun familienAusnahmenAnzeigen(ausgewaehlt: String? = null) {
@@ -3385,7 +3761,7 @@ class MainActivity : Activity() {
                     val ok = store.ausnahmenSpeichern(peer, ids.filterIndexed { i, _ -> auswahl[i] }.toSet())
                     meldung(if (ok) "Private Testausnahmen gespeichert." else "Ausnahmen konnten nicht gespeichert werden.")
                 }
-            }.setNegativeButton("Abbrechen", null).show()
+            }.setNegativeButton("Abbrechen", null).sitzungDialogAnzeigen()
     }
 
     private fun familienUmfangAnzeigen(ausgewaehlt: String? = null) {
@@ -3422,8 +3798,8 @@ class MainActivity : Activity() {
                             meldung(if (ok) "Lokale Testfreigabe aktualisiert. Andere Freigaben bleiben bestehen." else "Freigabe konnte nicht gespeichert werden.")
                         }
                     }
-                    .setNegativeButton("Abbrechen", null).show()
-            }.setNegativeButton("Schließen", null).show()
+                    .setNegativeButton("Abbrechen", null).sitzungDialogAnzeigen()
+            }.setNegativeButton("Schließen", null).sitzungDialogAnzeigen()
     }
 
     private fun familienGeraeteFreigabenAnzeigen(ausgewaehlt: String? = null) {
@@ -3449,7 +3825,7 @@ class MainActivity : Activity() {
                     meldung(if (ok) "Lokale Testfreigaben gespeichert. Noch keine Dokumentenübertragung." else "Nicht alle Freigaben konnten gespeichert werden. Bitte erneut prüfen.")
                 }
             }
-            .setNegativeButton(android.R.string.cancel, null).show()
+            .setNegativeButton(android.R.string.cancel, null).sitzungDialogAnzeigen()
     }
 
     private fun familienGeraetWiderrufen() {
@@ -3465,7 +3841,7 @@ class MainActivity : Activity() {
                     meldung(if (ok) "Geräteverbindungen dauerhaft gesperrt." else "Sperre konnte nicht gespeichert werden.")
                 }
             }
-            .setNegativeButton(android.R.string.cancel, null).show()
+            .setNegativeButton(android.R.string.cancel, null).sitzungDialogAnzeigen()
     }
 
     private fun familienEinladen(weitereAufnahme: Boolean = false, mitArchiv: Boolean = false) {
@@ -3551,7 +3927,7 @@ class MainActivity : Activity() {
                     else familienLinkAnzeigen()
                 }
             }
-            .setNegativeButton(android.R.string.cancel, null).show()
+            .setNegativeButton(android.R.string.cancel, null).sitzungDialogAnzeigen()
     }
 
     private fun familienSimulationAnzeigen() {
@@ -3609,7 +3985,7 @@ class MainActivity : Activity() {
                                 }
                             }
                             .setNegativeButton(android.R.string.cancel) { _, _ -> anzeigen() }
-                            .show()
+                            .sitzungDialogAnzeigen()
                     })
                     if (regel != null) optionen.add("${dokument.kategorie}: Freigabe widerrufen" to {
                         if (!profile.rechteSpeichern(dokument.id, emptySet()))
@@ -3634,7 +4010,7 @@ class MainActivity : Activity() {
                         if (!optionen[index].first.endsWith(": Berechtigungen festlegen")) anzeigen()
                     }
                 }
-                .setNegativeButton(android.R.string.cancel, null).show()
+                .setNegativeButton(android.R.string.cancel, null).sitzungDialogAnzeigen()
         }
         anzeigen()
     }
@@ -3673,11 +4049,11 @@ class MainActivity : Activity() {
                         }
                         .setNegativeButton(getString(R.string.home_cancel)) { _, _ -> aktiveAnfrageMappeId = null }
                         .setOnCancelListener { aktiveAnfrageMappeId = null }
-                        .show()
+                        .sitzungDialogAnzeigen()
                 }
             }
             .setNegativeButton(getString(R.string.home_cancel), null)
-            .show()
+            .sitzungDialogAnzeigen()
     }
 
     private fun markensymbol() = android.widget.ImageView(this).apply {
@@ -3937,7 +4313,7 @@ class MainActivity : Activity() {
                     .setItems(arrayOf(getString(R.string.home_assistant), getString(R.string.home_collect))) { _, index ->
                         if (index == 0) assistentStarten() else unterlagenZusammenstellenStarten()
                     }
-                    .setNegativeButton(R.string.home_cancel, null).show()
+                    .setNegativeButton(R.string.home_cancel, null).sitzungDialogAnzeigen()
             })
         })
         setContentView(layout)
@@ -3965,8 +4341,6 @@ class MainActivity : Activity() {
         scanner.getStartScanIntent(this)
             .addOnSuccessListener { intentSender ->
                 try {
-                    scannerGestartet = true
-                    scannerStartZeit = android.os.SystemClock.elapsedRealtime()
                     startIntentSenderForResult(
                         intentSender,
                         SCAN_AUSWAHL,
@@ -3978,9 +4352,7 @@ class MainActivity : Activity() {
                 } catch (
                     e: IntentSender.SendIntentException
                 ) {
-                    scannerGestartet = false
-                    scannerStartZeit = 0L
-                    meldung(
+                        meldung(
                         "Scanner konnte nicht gestartet werden"
                     )
                 }
@@ -4108,11 +4480,11 @@ class MainActivity : Activity() {
                 else AlertDialog.Builder(this)
                     .setTitle(getString(R.string.ui_text_025))
                     .setItems(kategorien.toTypedArray()) { _, position -> speichern(kategorien[position]) }
-                    .setNegativeButton(getString(R.string.ui_text_000), null).show()
+                    .setNegativeButton(getString(R.string.ui_text_000), null).sitzungDialogAnzeigen()
             }
         }
 
-        dialog.show()
+        dialog.sitzungDialogAnzeigen()
     }
 
     // DOKUMENTENANSICHT
@@ -4274,7 +4646,7 @@ class MainActivity : Activity() {
                 importStarten(kategorien[position])
             }
             .setNegativeButton(getString(R.string.ui_text_000), null)
-            .show()
+            .sitzungDialogAnzeigen()
     }
 
     private fun importStarten(kategorie: String) {
@@ -4337,7 +4709,7 @@ class MainActivity : Activity() {
                 listeAktualisieren()
             }
             .setNegativeButton(getString(R.string.ui_text_000), null)
-            .show()
+            .sitzungDialogAnzeigen()
     }
 
     // VERSCHLÜSSELUNG
@@ -4430,6 +4802,7 @@ class MainActivity : Activity() {
         }
     }
 
+    @Synchronized
     private fun archivDateitransaktionenWiederherstellen(eintraege: List<Pair<String, String>>) {
         val ordner = File(filesDir, "dokumente")
         val indexIds = eintraege.map { it.first }.toSet()
@@ -4454,6 +4827,8 @@ class MainActivity : Activity() {
                 if (!original.exists()) datei.renameTo(original)
             } else {
                 ocrDatei(id).delete()
+                android.util.AtomicFile(emailOriginalDatei(id)).delete()
+                emailVerbindungen.speichern(id, null)
                 OcrZwischenstand.ordner(this, id).deleteRecursively()
                 einstellungen.edit().remove(id).apply()
                 datei.delete()
@@ -4644,12 +5019,13 @@ class MainActivity : Activity() {
             }
         }
 
-        dialog.show()
+        dialog.sitzungDialogAnzeigen()
     }
 
     private fun pdfDateiname(name: String): String =
         if (name.endsWith(".pdf", ignoreCase = true)) name else "$name.pdf"
 
+    @Synchronized
     private fun dokumentNamenSpeichern(id: String, neuerName: String) {
         dokumenteLaden()
         check(dokumente.count { it.first == id } == 1)
@@ -4659,6 +5035,7 @@ class MainActivity : Activity() {
         dokumenteLaden()
     }
 
+    @Synchronized
     private fun dokumentIndexSpeichern(eintraege: List<Pair<String, String>>) =
         FamilienArchivDaten.indexSpeichern(this, eintraege)
 
@@ -4755,7 +5132,7 @@ class MainActivity : Activity() {
                 }
             }
             .setNegativeButton(getString(R.string.ui_text_000), null)
-            .show()
+            .sitzungDialogAnzeigen()
     }
 
     private fun dokumentTeilen(
@@ -4831,7 +5208,7 @@ class MainActivity : Activity() {
                 }
             }
             .setNegativeButton(getString(R.string.ui_text_000), null)
-            .show()
+            .sitzungDialogAnzeigen()
     }
 
     // DOKUMENTENLISTE MIT OCR-SUCHE
@@ -4940,6 +5317,8 @@ class MainActivity : Activity() {
                         add(getString(R.string.ui_text_013) to { dokumentUmbenennen(id) })
                         add(getString(R.string.ui_text_014) to { dokumentTeilen(id) })
                         add(getString(R.string.ui_text_015) to { kategorieAendern(id) })
+                        if (emailVerbindungen.vorhanden(id))
+                            add(getString(R.string.email_related) to { emailDetailsAnzeigen(id) })
                         if ((id !in ocrBekannteIds || ocrWarteschlange.unvollstaendig(id)) && !ocrIndexLaedt &&
                             ocrAnstehend[id]?.manuell != true &&
                             OcrHintergrundDienst.status.id != id && ocrModus != OcrWarteschlange.Modus.AUS) {
@@ -5016,7 +5395,6 @@ class MainActivity : Activity() {
                         setDataAndType(uri, "application/pdf")
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                    pdfVorschauGestartet = true
                     startActivity(Intent.createChooser(intent, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(componentName)))
                 } catch (_: Exception) {
                     meldung(getString(R.string.ui_text_045))
@@ -5039,36 +5417,32 @@ class MainActivity : Activity() {
             data
         )
 
-        if (requestCode == SCAN_AUSWAHL) {
-            val dauer = if (scannerStartZeit > 0L) {
-                android.os.SystemClock.elapsedRealtime() - scannerStartZeit
-            } else {
-                0L
-            }
-            scannerGestartet = false
-            scannerStartZeit = 0L
-
-            if (dauer > 120000L) {
-                entsperrt = false
-                ++ocrGeneration
-                ocrTexte.clear()
-                sperrbildschirmAnzeigen()
-            }
-        }
+        if (entsperrt && AppSperre.fristAbgelaufen(android.os.SystemClock.elapsedRealtime(), sperrfrist)) lokalesArchivSperren(pinErhalten = requestCode == AppSperre.PIN_ANFRAGE && pinAnmeldungLaeuft)
 
         if (requestCode == AppSperre.PIN_ANFRAGE) {
             val erwartet = pinAnmeldungLaeuft
+            val aenderung = anmeldungAenderung
+            anmeldungAenderung = null
             val neueMethode = methodeNachBestaetigung
             methodeNachBestaetigung = null
             pinAnmeldungLaeuft = false
             if (erwartet && resultCode == RESULT_OK) {
-                if (appImVordergrund) anmeldungErfolgreich(neueMethode)
-                else bestaetigteAnmeldung = { anmeldungErfolgreich(neueMethode) }
+                if (appImVordergrund) anmeldungErfolgreich(neueMethode, aenderung)
+                else bestaetigteAnmeldung = { anmeldungErfolgreich(neueMethode, aenderung) }
             } else if (erwartet) {
                 externenImportVerwerfen()
                 sperrHinweis = R.string.lock_auth_cancelled
                 if (appImVordergrund && !entsperrt) sperrbildschirmAnzeigen()
             }
+            return
+        }
+
+        if (requestCode == emailExportAnfrage) {
+            val id = emailExportId
+            emailExportId = null
+            val uri = data?.data
+            if (entsperrt && id != null && resultCode == RESULT_OK && uri?.scheme == "content")
+                emailOriginalExportieren(id, uri)
             return
         }
 
@@ -5316,6 +5690,8 @@ class MainActivity : Activity() {
             val editor = einstellungen.edit()
             entfernt.forEach { id ->
                 ocrDatei(id).delete()
+                android.util.AtomicFile(emailOriginalDatei(id)).delete()
+                emailVerbindungen.speichern(id, null)
                 OcrZwischenstand.ordner(this, id).deleteRecursively()
                 ocrBekannteIds.remove(id)
                 ocrTexte.remove(id)
@@ -5339,6 +5715,7 @@ class MainActivity : Activity() {
         meldung(getString(if (geloescht) R.string.ui_text_046 else R.string.ui_text_047))
     }
 
+    @Synchronized
     private fun dokumentEntfernen(id: String): Boolean {
         if (!FamilienArchivAustausch.gueltig(id)) return false
         dokumenteLaden()
@@ -5354,6 +5731,8 @@ class MainActivity : Activity() {
         }
         // With the index committed, startup can finish cleanup if the process stops here.
         ocrDatei(id).delete()
+        android.util.AtomicFile(emailOriginalDatei(id)).delete()
+        emailVerbindungen.speichern(id, null)
         OcrZwischenstand.ordner(this, id).deleteRecursively()
         ocrBekannteIds.remove(id)
         ocrTexte.remove(id)

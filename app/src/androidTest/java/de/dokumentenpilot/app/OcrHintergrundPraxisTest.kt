@@ -42,6 +42,8 @@ class OcrHintergrundPraxisTest {
         val power = context.getSystemService(PowerManager::class.java)
 
         shell("cmd battery unplug")
+        val anmeldung = AppSperre.anmeldung(context)
+        check(AppSperre.speichern(context, anmeldung.copy(automatisch = false)))
         val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         try {
@@ -109,6 +111,7 @@ class OcrHintergrundPraxisTest {
             assertTrue(manager.activeNotifications.any { it.id == 91 })
             android.util.Log.i("DokumentenPilotOCR", "Hintergrundnachweis: screen_off=true device_locked=true pages=${seitenFortschritt.get()} completed=2 excluded=1")
         } finally {
+            AppSperre.speichern(context, anmeldung)
             instrumentation.runOnMainSync {
                 OcrHintergrundDienst.beobachter = null
                 OcrHintergrundDienst.lokal(activity, false)

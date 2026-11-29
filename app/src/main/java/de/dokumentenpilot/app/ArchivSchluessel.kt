@@ -10,7 +10,7 @@ import javax.crypto.SecretKey
 
 internal object ArchivSchluessel {
     fun datenVorhanden(context: Context): Boolean =
-        listOf("dokumente", "ocr_index", "ocr_zwischenstand").any { name ->
+        listOf("dokumente", "ocr_index", "ocr_zwischenstand", "email_originale").any { name ->
             val ordner = File(context.filesDir, name)
             ordner.exists() && ordner.listFiles()?.any { it.isFile } != false
         } || listOf("dokumentnamen.gcm", "unterlagen_mappen.gcm").any { name ->

@@ -7,6 +7,8 @@ import android.util.Base64
 internal class ArchivEinstellungen(private val context: Context, private val name: String) {
     private val prefs = context.applicationContext.getSharedPreferences(name, Context.MODE_PRIVATE)
 
+    fun vorhanden(eintrag: String): Boolean = prefs.contains(eintrag)
+
     fun lesen(eintrag: String): String? = synchronized(lock) {
         val wert = prefs.getString(eintrag, null) ?: return@synchronized null
         if (wert.startsWith(PREFIX)) {

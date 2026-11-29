@@ -37,7 +37,7 @@ internal object ExternerImport {
     }
 
     @Suppress("DEPRECATION")
-    fun quellen(intent: Intent, eigeneAuthorities: Set<String>): List<Quelle> {
+    fun quellen(intent: Intent, eigeneAuthorities: Set<String>, ohneDatei: Boolean = false): List<Quelle> {
         require(istDateiIntent(intent))
         val extras: List<Uri> = when (intent.action) {
             Intent.ACTION_VIEW -> listOfNotNull(intent.data)
@@ -53,35 +53,34 @@ internal object ExternerImport {
         require(extras.size <= MAX_DATEIEN && (clip?.itemCount ?: 0) <= MAX_DATEIEN)
         val uris = (extras + (0 until (clip?.itemCount ?: 0)).mapNotNull { clip?.getItemAt(it)?.uri })
             .distinct()
-        require(uris.size in 1..MAX_DATEIEN && (intent.action == Intent.ACTION_SEND_MULTIPLE || uris.size == 1))
+        require(uris.size in (if (ohneDatei) 0 else 1)..MAX_DATEIEN && (intent.action == Intent.ACTION_SEND_MULTIPLE || uris.size <= 1))
         require(uris.all { it.scheme == ContentResolver.SCHEME_CONTENT &&
             !it.authority.isNullOrBlank() && it.authority !in eigeneAuthorities })
-        return uris.map { Quelle(it, intent.type) }
+        return uris.map { Quelle(it, intent.type?.takeUnless { typ -> ohneDatei && typ == "text/plain" }) }
     }
 
-    fun laden(
-        resolver: ContentResolver, quelle: Quelle, abbruch: CancellationSignal, standardName: String,
-        bildZuPdf: (ByteArray) -> ByteArray, pdfVorschau: (ByteArray) -> Bitmap
-    ): Datei {
+    data class Rohdatei(val name: String?, val mime: String?, val daten: ByteArray)
+
+    fun rohdaten(resolver: ContentResolver, quelle: Quelle, abbruch: CancellationSignal, grenze: Int = MAX_BYTES): Rohdatei {
         abbruch.throwIfCanceled()
         val angezeigt = resolver.query(quelle.uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
             null, null, null, abbruch)?.use { cursor ->
             if (!cursor.moveToFirst()) return@use null
             val groesse = cursor.getColumnIndex(OpenableColumns.SIZE)
-            if (groesse >= 0 && !cursor.isNull(groesse)) require(cursor.getLong(groesse) <= MAX_BYTES)
+            if (groesse >= 0 && !cursor.isNull(groesse)) require(cursor.getLong(groesse) <= grenze)
             val name = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
             if (name < 0 || cursor.isNull(name)) null else cursor.getString(name)
         }
         val mime = resolver.getType(quelle.uri)
         val daten = checkNotNull(resolver.openAssetFileDescriptor(quelle.uri, "r", abbruch)).use { fd ->
-            require(fd.length <= MAX_BYTES)
+            require(fd.length <= grenze)
             val poll = StructPollfd().apply {
                 this.fd = fd.fileDescriptor
                 events = OsConstants.POLLIN.toShort()
             }
             val bis = SystemClock.elapsedRealtime() + 30_000L
             fd.createInputStream().use { stream ->
-                lesen(stream, abbruch, vorLesen = {
+                lesen(stream, abbruch, grenze, vorLesen = {
                     while (true) {
                         abbruch.throwIfCanceled()
                         val rest = bis - SystemClock.elapsedRealtime()
@@ -91,11 +90,27 @@ internal object ExternerImport {
                 })
             }
         }
+        return Rohdatei(angezeigt, mime, daten)
+    }
+
+    fun laden(
+        resolver: ContentResolver, quelle: Quelle, abbruch: CancellationSignal, standardName: String,
+        bildZuPdf: (ByteArray) -> ByteArray, pdfVorschau: (ByteArray) -> Bitmap
+    ): Datei {
+        val roh = rohdaten(resolver, quelle, abbruch)
+        return pdfAufbereiten(roh, quelle.mime, abbruch, standardName, bildZuPdf, pdfVorschau)
+    }
+
+    fun pdfAufbereiten(
+        roh: Rohdatei, intentMime: String?, abbruch: CancellationSignal, standardName: String,
+        bildZuPdf: (ByteArray) -> ByteArray, pdfVorschau: (ByteArray) -> Bitmap
+    ): Datei {
+        val (angezeigt, mime, daten) = roh
         var pdf: ByteArray? = null
         var datenUebergeben = false
         try {
             val format = format(daten)
-            require(mimePasst(mime, format) && mimePasst(quelle.mime, format))
+            require(mimePasst(mime, format) && mimePasst(intentMime, format))
             val id = FamilienArchivAustausch.einreichId("externer-import", "", daten)
             if (format != Format.PDF) {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
