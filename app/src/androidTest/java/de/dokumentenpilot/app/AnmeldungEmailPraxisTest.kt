@@ -47,18 +47,21 @@ class AnmeldungEmailPraxisTest {
         val text = "Nur ein synthetischer Nachrichtentext fuer den lokalen Suchindex."
         val vorher = FamilienArchivDaten.indexLesen(context).map { it.first }.toSet()
         val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
-            .setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, betreff)
-            .putExtra(Intent.EXTRA_TEXT, text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         try {
-            warte("credential dialog appears for shared email") { credentialSichtbar() }
+            warte("credential dialog appears before email test") { credentialSichtbar() }
             shell("input text 482619")
             shell("input keyevent KEYCODE_ENTER")
+            warte("archive is unlocked before email share") { hatText(activity, R.string.home_archive_total, true) }
+            context.startActivity(Intent(context, MainActivity::class.java)
+                .setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, betreff)
+                .putExtra(Intent.EXTRA_TEXT, text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             warte("share confirmation dialog visible") {
                 var bestaetigt = false
                 instrumentation.runOnMainSync {
                     val knopf = android.view.inspector.WindowInspector.getGlobalWindowViews()
                         .mapNotNull { it.findViewById<android.widget.Button>(android.R.id.button1) }
-                        .firstOrNull { it.isShown && it.text.toString() == activity.getString(R.string.external_import_save) }
+                        .firstOrNull { it.isShown && it.text.toString().equals(activity.getString(R.string.external_import_save), true) }
                     bestaetigt = knopf?.performClick() == true
                 }
                 bestaetigt
