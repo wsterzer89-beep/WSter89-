@@ -2407,21 +2407,20 @@ class MainActivity : Activity() {
                         gravity = Gravity.CENTER_VERTICAL
                         isFocusable = true
                         setOnClickListener { dokumentAktion(eintrag, "Öffnen") }
-                        addView(TextView(this@MainActivity).apply {
-                            text = eintrag.titel
-                            textSize = 16f
-                            setTextColor(dunkelblau)
+                        addView(dokumentListenTitel(eintrag.titel))
+                        val ausgewaehlt = navi.seite.name.takeIf {
+                            navi.seite.bereich == FamilienArchivNavigation.Bereich.KATEGORIE
+                        }
+                        val details = listOfNotNull(name, eintrag.quellKategorie.takeIf {
+                            DokumentListenStatus.kategorieZeigen(it, ausgewaehlt)
                         })
-                        addView(TextView(this@MainActivity).apply {
-                            text = name
-                            setTextColor(sekundaerTextfarbe)
-                        })
+                        addView(dokumentListenDetail(details.joinToString(" · ")))
                     }
                     zeile.addView(beschriftung, LinearLayout.LayoutParams(0, -2, 1f))
                     val menu = Button(this).apply {
                         text = "⋮"
                         textSize = 23f
-                        contentDescription = "Aktionen für ${eintrag.titel}"
+                        contentDescription = getString(R.string.document_actions_for, eintrag.titel)
                         minimumWidth = dp(48)
                         minimumHeight = dp(48)
                         setOnClickListener {
@@ -4503,7 +4502,8 @@ class MainActivity : Activity() {
         val passende = dokumente.mapTo(mutableSetOf()) { it.first }
         val auftrag = generateSequence { ocrWarteschlange.naechster(ladegeraet) }.firstOrNull {
             val gueltig = it.id in passende && it.id !in ocrTexte
-            if (!gueltig) ocrWarteschlange.abschliessen(it.id)
+            if (!gueltig) ocrWarteschlange.abschliessen(it.id, unvollstaendig =
+                it.id in passende && ocrWarteschlange.unvollstaendig(it.id))
             gueltig
         } ?: run { ocrStatusAktualisieren(); return }
         val lauf = OcrLauf(auftrag)
@@ -4511,13 +4511,13 @@ class MainActivity : Activity() {
         ocrStatusAktualisieren()
         listeAktualisieren()
         ocrArbeiter.execute {
-            var text: String? = null
+            var ergebnis: OcrHilfe.Ergebnis? = null
             var anforderungen = emptyList<UnterlagenAnforderung>()
             try {
                 if (lauf.starten()) {
                     val pdf = dokumentEntschluesseln(auftrag.id)
                     try {
-                        if (!lauf.abgebrochen) text = OcrHilfe.textAusPdfMitFortschritt(applicationContext, pdf) { seite, gesamt ->
+                        if (!lauf.abgebrochen) ergebnis = OcrHilfe.textAusPdfMitFortschritt(applicationContext, pdf) { seite, gesamt ->
                             runOnUiThread {
                                 if (ocrLauf === lauf && !lauf.abgebrochen) {
                                     ocrFortschritt = seite to gesamt
@@ -4527,11 +4527,11 @@ class MainActivity : Activity() {
                         }
                     } finally { pdf.fill(0) }
                     if (!lauf.abgebrochen && auftrag.mappe != null) {
-                        anforderungen = text?.let(UnterlagenErkennung::anforderungenErkennen).orEmpty()
+                        anforderungen = ergebnis?.text?.let(UnterlagenErkennung::anforderungenErkennen).orEmpty()
                     }
                 }
             } catch (_: Exception) {
-                text = null
+                ergebnis = null
             } finally {
                 lauf.beenden()
                 Thread.interrupted()
@@ -4542,9 +4542,10 @@ class MainActivity : Activity() {
                 ocrFortschritt = null
                 if (!lauf.abgebrochen && entsperrt && appImVordergrund && !isDestroyed && !isFinishing &&
                     dokumente.any { it.first == auftrag.id } && File(filesDir, "dokumente/${auftrag.id}").isFile) {
-                    val erkannt = text
+                    val erkannt = ergebnis?.text
                     val gespeichert = erkannt != null && runCatching { ocrTextSpeichern(auftrag.id, erkannt) }.isSuccess
-                    ocrWarteschlange.abschliessen(auftrag.id, fehler = !gespeichert)
+                    ocrWarteschlange.abschliessen(auftrag.id, fehler = !gespeichert,
+                        unvollstaendig = gespeichert && ergebnis?.unvollstaendig == true)
                     if (gespeichert) {
                         ocrTexte[auftrag.id] = erkannt
                         auftrag.mappe?.let { mappe ->
@@ -5005,193 +5006,94 @@ class MainActivity : Activity() {
         val familienUmfang = familienFreigabeUmfang()
         val ocrAnstehend = ocrWarteschlange.auftraege().associateBy { it.id }
         val ocrModus = ocrWarteschlange.modus
-        sichtbareDokumente.forEach { dokument ->
+        val ausgewaehlt = aktiveKategorie.takeUnless { it == "Alle Kategorien" }
+        sichtbareDokumente.forEach { (id, titel) ->
+            val kategorie = kategorieVon(id)
+            val geteilt = (FamilienBerechtigungen.Bereich.DOKUMENT to id) in familienUmfang
             val karte = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                background = hintergrund(kartenFarbe, 12f)
+                setPadding(dp(12), dp(5), dp(4), dp(5))
+            }
+            val beschriftung = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(
-                    dp(12),
-                    dp(12),
-                    dp(12),
-                    dp(12)
-                )
-                background = hintergrund(
-                    kartenFarbe,
-                    16f
-                )
-                elevation = dp(3).toFloat()
-            }
-
-            karte.addView(
-                TextView(this).apply {
-                    text = "📄 ${dokument.second}"
-                    textSize = 17f
-                    setTextColor(dunkelblau)
-                    setTypeface(null, Typeface.BOLD)
-                    setPadding(0, 0, 0, dp(8))
-
-                    setOnClickListener {
-                        dokumentOeffnen(
-                            dokument.first
-                        )
-                    }
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(48)
+                isFocusable = true
+                setOnClickListener { dokumentOeffnen(id) }
+                addView(dokumentListenTitel(titel))
+                val details = buildList {
+                    if (DokumentListenStatus.kategorieZeigen(kategorie, ausgewaehlt)) add(kategorieAnzeigename(kategorie))
+                    if (geteilt) add(getString(R.string.document_shared_indicator))
                 }
-            )
-
-            karte.addView(
-                TextView(this).apply {
-                    text =
-                        "📁 ${kategorieVon(dokument.first)}"
-                    textSize = 14f
-                    setTextColor(sekundaerTextfarbe)
-                    setPadding(0, 0, 0, dp(8))
-                }
-            )
-
-            val id = dokument.first
-            val textVerfuegbar = ocrTexte.containsKey(id)
-            val status = when {
-                textVerfuegbar -> R.string.ocr_available
-                ocrIndexLaedt -> R.string.ocr_loading
-                ocrLauf?.let { it.auftrag.id == id && !it.abgebrochen } == true -> R.string.ocr_running
-                ocrWarteschlange.fehlgeschlagen(id) -> R.string.ocr_failed
-                id in ocrAnstehend -> R.string.ocr_pending
-                else -> R.string.ocr_unindexed
+                if (details.isNotEmpty()) addView(dokumentListenDetail(details.joinToString(" · ")))
+                addView(dokumentOcrStatus(id))
             }
-            karte.addView(TextView(this).apply {
-                setText(status)
-                textSize = 12f
-                setTextColor(sekundaerTextfarbe)
-                setPadding(0, 0, 0, dp(5))
-            })
-            if (!textVerfuegbar && !ocrIndexLaedt && ocrAnstehend[id]?.manuell != true &&
-                ocrLauf?.auftrag?.id != id && ocrModus != OcrWarteschlange.Modus.AUS) {
-                karte.addView(Button(this).apply {
-                    setText(R.string.ocr_analyze_one)
-                    setOnClickListener { ocrManuellEinreihen(listOf(id)) }
-                })
-            }
-
-            if (familienArchivTestVerfuegbar) karte.addView(Button(this).apply {
-                val freigabe = FamilienBerechtigungen.Bereich.DOKUMENT to dokument.first
-                val geteilt = freigabe in familienUmfang
-                text = if (geteilt) "♧ Geteilt mit" else "Mit Familie freigeben"
+            karte.addView(beschriftung, LinearLayout.LayoutParams(0, -2, 1f))
+            val menu = Button(this).apply {
+                text = "⋮"
+                textSize = 23f
+                contentDescription = getString(R.string.document_actions_for, titel)
+                minimumWidth = dp(48)
+                minimumHeight = dp(48)
                 setOnClickListener {
-                    if (geteilt) familienGeteiltMit(freigabe.first, freigabe.second)
-                    else familienDirektFreigeben(freigabe.first, listOf(freigabe.second))
+                    if (!entsperrt || !appImVordergrund) return@setOnClickListener
+                    val optionen = buildList<Pair<String, () -> Unit>> {
+                        add(getString(R.string.ui_text_012) to { dokumentOeffnen(id) })
+                        add(getString(R.string.ui_text_013) to { dokumentUmbenennen(id) })
+                        add(getString(R.string.ui_text_014) to { dokumentTeilen(id) })
+                        add(getString(R.string.ui_text_015) to { kategorieAendern(id) })
+                        if (id !in ocrTexte && !ocrIndexLaedt && ocrAnstehend[id]?.manuell != true &&
+                            ocrLauf?.auftrag?.id != id && ocrModus != OcrWarteschlange.Modus.AUS) {
+                            add(getString(R.string.ocr_analyze_one) to { ocrManuellEinreihen(listOf(id)) })
+                        }
+                        if (familienArchivTestVerfuegbar) {
+                            val label = if (geteilt) R.string.document_shared_with else R.string.document_share_family
+                            add(getString(label) to {
+                                if (geteilt) familienGeteiltMit(FamilienBerechtigungen.Bereich.DOKUMENT, id)
+                                else familienDirektFreigeben(FamilienBerechtigungen.Bereich.DOKUMENT, listOf(id))
+                            })
+                        }
+                        add(getString(R.string.ui_text_006) to {
+                            assistentFenster.zeigen(AlertDialog.Builder(this@MainActivity)
+                                .setTitle(R.string.document_delete_title).setMessage(R.string.document_delete_confirm)
+                                .setPositiveButton(R.string.ui_text_006) { _, _ ->
+                                    if (entsperrt && appImVordergrund) dokumentLoeschen(id)
+                                }.setNegativeButton(android.R.string.cancel, null).create())
+                        })
+                    }
+                    assistentFenster.zeigen(AlertDialog.Builder(this@MainActivity).setTitle(titel)
+                        .setItems(optionen.map { it.first }.toTypedArray()) { _, position ->
+                            if (entsperrt && appImVordergrund) optionen[position].second()
+                        }.create())
                 }
-            })
-
-            val ersteZeile = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
             }
+            karte.addView(menu, LinearLayout.LayoutParams(dp(52), -2))
+            dokumentenListe.addView(karte, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        }
+    }
 
-            val zweiteZeile = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-            }
+    private fun dokumentListenTitel(titel: String) = TextView(this).apply {
+        text = titel
+        textSize = 16f
+        setTypeface(null, Typeface.BOLD)
+        setTextColor(dunkelblau)
+    }
 
-            fun knopfParameter() =
-                LinearLayout.LayoutParams(
-                    0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    1f
-                )
+    private fun dokumentListenDetail(detail: String) = TextView(this).apply {
+        text = detail
+        textSize = 13f
+        setTextColor(sekundaerTextfarbe)
+    }
 
-            ersteZeile.addView(
-                dunkelblauerButton(getString(R.string.ui_text_012)) {
-                    dokumentOeffnen(dokument.first)
-                },
-                knopfParameter()
-            )
-
-            ersteZeile.addView(
-                Button(this).apply {
-                    text = getString(R.string.ui_text_013)
-                    textSize = 11f
-                    setOnClickListener {
-                        dokumentUmbenennen(
-                            dokument.first
-                        )
-                    }
-                },
-                knopfParameter()
-            )
-
-            ersteZeile.addView(
-                Button(this).apply {
-                    text = getString(R.string.ui_text_014)
-                    textSize = 12f
-                    setOnClickListener {
-                        dokumentTeilen(
-                            dokument.first
-                        )
-                    }
-                },
-                knopfParameter()
-            )
-
-            zweiteZeile.addView(
-                Button(this).apply {
-                    text = getString(R.string.ui_text_015)
-                    textSize = 12f
-                    setOnClickListener {
-                        kategorieAendern(
-                            dokument.first
-                        )
-                    }
-                },
-                knopfParameter()
-            )
-
-            zweiteZeile.addView(
-                Button(this).apply {
-                    text = getString(R.string.ui_text_006)
-                    textSize = 12f
-
-                    setOnClickListener {
-                        AlertDialog.Builder(
-                            this@MainActivity
-                        )
-                            .setTitle(
-                                "Dokument löschen?"
-                            )
-                            .setMessage(
-                                "Möchtest du dieses " +
-                                "Dokument wirklich löschen?"
-                            )
-                            .setPositiveButton(
-                                getString(R.string.ui_text_006)
-                            ) { _, _ ->
-                                dokumentLoeschen(
-                                    dokument.first
-                                )
-                            }
-                            .setNegativeButton(
-                                getString(R.string.ui_text_000),
-                                null
-                            )
-                            .show()
-                    }
-                },
-                knopfParameter()
-            )
-
-            karte.addView(ersteZeile)
-            karte.addView(zweiteZeile)
-
-            dokumentenListe.addView(
-                karte,
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    setMargins(
-                        0,
-                        dp(4),
-                        0,
-                        dp(14)
-                    )
-                }
-            )
+    private fun dokumentOcrStatus(id: String): TextView {
+        val status = DokumentListenStatus.ocr(id in ocrTexte, ocrWarteschlange.unvollstaendig(id),
+            ocrIndexLaedt, ocrLauf?.let { it.auftrag.id == id && !it.abgebrochen } == true,
+            ocrWarteschlange.fehlgeschlagen(id), ocrWarteschlange.modus == OcrWarteschlange.Modus.AUS)
+        return TextView(this).apply {
+            setText(status.label)
+            textSize = 12f
+            setTextColor(status.farbe(dunklerModus))
         }
     }
 

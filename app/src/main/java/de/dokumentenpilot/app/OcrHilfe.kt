@@ -21,6 +21,7 @@ import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 
 object OcrHilfe {
+    internal data class Ergebnis(val text: String, val unvollstaendig: Boolean)
     // A timed-out ML Kit task may still be borrowing its bitmap while local OCR runs.
     private var ausstehendeErkennung: Task<Text>? = null
 
@@ -33,25 +34,25 @@ object OcrHilfe {
 
     @Synchronized
     fun textAusPdf(context: Context, pdfDaten: ByteArray): String =
-        textAusPdf(context, pdfDaten, mlKitAktiv = true)
+        textAusPdf(context, pdfDaten, mlKitAktiv = true).text
 
     @androidx.annotation.VisibleForTesting
     @Synchronized
     internal fun textAusPdfNurLokal(context: Context, pdfDaten: ByteArray): String =
-        textAusPdf(context, pdfDaten, mlKitAktiv = false, textebene = false)
+        textAusPdf(context, pdfDaten, mlKitAktiv = false, textebene = false).text
 
     @Synchronized
     internal fun textAusPdfMitFortschritt(context: Context, pdfDaten: ByteArray,
-                                        fortschritt: (Int, Int) -> Unit): String =
+                                        fortschritt: (Int, Int) -> Unit): Ergebnis =
         textAusPdf(context, pdfDaten, mlKitAktiv = true, fortschritt = fortschritt)
 
     @androidx.annotation.VisibleForTesting
     @Synchronized
     internal fun textAusPdfNurRaster(context: Context, pdfDaten: ByteArray): String =
-        textAusPdf(context, pdfDaten, mlKitAktiv = true, textebene = false)
+        textAusPdf(context, pdfDaten, mlKitAktiv = true, textebene = false).text
 
     private fun textAusPdf(context: Context, pdfDaten: ByteArray, mlKitAktiv: Boolean,
-                           textebene: Boolean = true, fortschritt: (Int, Int) -> Unit = { _, _ -> }): String {
+                           textebene: Boolean = true, fortschritt: (Int, Int) -> Unit = { _, _ -> }): Ergebnis {
         val temporaereDatei = File.createTempFile(
             "ocr_",
             ".pdf",
@@ -59,6 +60,7 @@ object OcrHilfe {
         )
 
         val erkannteTexte = StringBuilder()
+        var unvollstaendig = false
         var ersterFehler: Exception? = null
         var mlKitVerwenden = mlKitAktiv && ausstehendeErkennung?.isComplete != false
         if (ausstehendeErkennung?.isComplete == true) ausstehendeErkennung = null
@@ -235,6 +237,7 @@ object OcrHilfe {
                                             besteArten = erkannteArten
                                         }
                                     }
+                                    val beginn = erkannteTexte.length
                                     erkannteTexte.append(besterText.ifBlank { seitenText })
                                     if (besterText.isNotBlank() &&
                                         !SynonymKatalog.erkannteArten(besterText).containsAll(SynonymKatalog.erkannteArten(seitenText))) {
@@ -254,6 +257,9 @@ object OcrHilfe {
                                         }
                                     }
 
+                                    if ((beginn until erkannteTexte.length).none { erkannteTexte[it].isLetterOrDigit() }) {
+                                        unvollstaendig = true
+                                    }
                                     erkannteTexte.append("\n")
 
                                 } finally {
@@ -281,12 +287,13 @@ object OcrHilfe {
             temporaereDatei.delete()
         }
 
-        return erkannteTexte.toString().trim().also {
-            if (it.isBlank()) {
+        val text = erkannteTexte.toString().trim().also {
+            if (it.none(Char::isLetterOrDigit)) {
                 ersterFehler?.let { fehler -> throw fehler }
                 throw IllegalStateException("Kein Text im PDF erkannt")
             }
         }
+        return Ergebnis(text, unvollstaendig)
     }
     private fun lokalerLateinText(engine: LokaleSchriftOcr, bitmap: Bitmap): String {
         var bester = ""

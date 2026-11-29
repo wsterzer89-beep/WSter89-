@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: 561d63ac10a9f82583d49fd2963eca0af70c68b5
+          ref: faae8b24dbb890573feae6838def88a438cb09ea
           path: baseline
       - uses: actions/setup-java@v4
         with:

@@ -37,9 +37,10 @@ internal class OcrWarteschlange(context: Context) {
         editor.apply()
     }
 
-    fun abschliessen(id: String, fehler: Boolean = false) {
+    fun abschliessen(id: String, fehler: Boolean = false, unvollstaendig: Boolean = false) {
         prefs.edit().remove("auftrag:$id").apply {
             if (fehler) putBoolean("fehler:$id", true) else remove("fehler:$id")
+            if (unvollstaendig) putBoolean("teilweise:$id", true) else remove("teilweise:$id")
         }.apply()
     }
 
@@ -48,6 +49,8 @@ internal class OcrWarteschlange(context: Context) {
         auftraege().forEach { editor.remove("auftrag:${it.id}") }
         editor.apply()
     }
+
+    fun unvollstaendig(id: String): Boolean = prefs.getBoolean("teilweise:$id", false)
 
     fun fehlgeschlagen(id: String): Boolean = prefs.getBoolean("fehler:$id", false)
 

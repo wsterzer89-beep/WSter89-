@@ -32,7 +32,9 @@ class OcrOptimierungTest {
         val altMs = SystemClock.elapsedRealtime() - altStart
         val neuStart = SystemClock.elapsedRealtime()
         val fortschritt = mutableListOf<Pair<Int, Int>>()
-        val neu = OcrHilfe.textAusPdfMitFortschritt(context, pdf) { seite, gesamt -> fortschritt.add(seite to gesamt) }
+        val erkannt = OcrHilfe.textAusPdfMitFortschritt(context, pdf) { seite, gesamt -> fortschritt.add(seite to gesamt) }
+        val neu = erkannt.text
+        assertFalse(erkannt.unvollstaendig)
         val neuMs = SystemClock.elapsedRealtime() - neuStart
         assertTrue(alt.contains("Kontoauszug", ignoreCase = true))
         assertTrue(neu.contains("Kontoauszug", ignoreCase = true))
