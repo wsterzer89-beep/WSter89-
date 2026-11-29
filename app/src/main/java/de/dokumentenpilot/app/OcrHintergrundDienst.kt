@@ -296,7 +296,7 @@ class OcrHintergrundDienst : Service() {
         UnterlagenMappen(this).aendern(id) { mappe ->
             for (anforderung in anforderungen) {
                 val art = anforderung.dokumentenart
-                mappe.anforderungen.removeAll { it.dokumentenart == art }
+                if (art in mappe.entferntePunkte || mappe.anforderungen.any { it.schluessel == art }) continue
                 mappe.anforderungen.add(anforderung)
                 if (art !in mappe.angeforderteUnterlagen) mappe.angeforderteUnterlagen.add(art)
             }

@@ -4,4 +4,16 @@
   <string name="checklist_suggestion">Пропозиція</string>
   <string name="checklist_in_folder">У цій папці</string>
   <string name="checklist_reject">Вилучити пропозицію або призначення</string>
+  <string name="checklist_required">Обов’язково</string>
+  <string name="checklist_optional">Необов’язково</string>
+  <string name="checklist_add_item">Додати пункт</string>
+  <string name="checklist_edit_item">Змінити пункт</string>
+  <string name="checklist_remove_item">Вилучити пункт</string>
+  <string name="checklist_keep_original">Оригінальні документи залишаться в архіві та папці.</string>
+  <string name="checklist_replace">Замінити документ</string>
+  <string name="checklist_remove">Вилучити призначення</string>
+  <string name="checklist_name">Назва</string>
+  <string name="checklist_description">Опис (необов’язково)</string>
+  <string name="checklist_count">Потрібна кількість</string>
+  <string name="checklist_position">Позиція у списку</string>
 </resources>

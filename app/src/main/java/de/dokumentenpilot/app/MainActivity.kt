@@ -53,7 +53,7 @@ class MainActivity : Activity() {
     private val SCAN_AUSWAHL = 101
     private val IMPORT_DATEIEN = 102
     private val IMPORT_SCAN = 103
-    private data class ImportZiel(val kategorie: String?, val mappe: String?)
+    private data class ImportZiel(val kategorie: String?, val mappe: String?, val punkt: String? = null)
     private var importZiel: ImportZiel? = null
     private val FAMILIEN_EXPORT = 111
     private var familienExport: ByteArray? = null
@@ -406,6 +406,7 @@ class MainActivity : Activity() {
         var mailId: String? = null
         var anhangKategorie: String? = null
         var anhangMappe: String? = null
+        var checklistenZiel: ImportZiel? = null
     }
 
     private var externerImport: ExterneImportSerie? = null
@@ -690,10 +691,9 @@ class MainActivity : Activity() {
                     }.onFailure { serie.fehler++ }
                 }
                 if (mappeId != null && gespeichert.isNotEmpty()) {
-                    val ordner = UnterlagenMappen(this)
-                    val mappen = ordner.laden()
-                    checkNotNull(mappen.firstOrNull { it.id == mappeId }).dokumentIds.addAll(gespeichert)
-                    ordner.speichern(mappen)
+                    checkNotNull(UnterlagenMappen(this).aendern(mappeId) { mappe ->
+                        gespeicherteImporteZuordnen(mappe, gespeichert, serie.checklistenZiel)
+                    })
                 }
             } catch (_: Exception) {
                 serie.fehler++
@@ -809,6 +809,15 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun gespeicherteImporteZuordnen(mappe: UnterlagenMappe, ids: List<String>, ziel: ImportZiel?) {
+        val punkt = ziel?.punkt?.takeIf { ziel.mappe == mappe.id }
+        if (punkt != null) check(mappe.checklistenpunkte().any { it.schluessel == punkt })
+        for (id in ids) {
+            if (punkt != null) mappe.nachweisHinzufuegen(punkt, id)
+            else if (id !in mappe.dokumentIds) mappe.dokumentIds.add(id)
+        }
+    }
+
     private fun externenImportAbschliessen(serie: ExterneImportSerie) {
         if (externerImport !== serie) return
         importArbeitBeenden()
@@ -817,7 +826,11 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle(R.string.external_import_title)
             .setMessage(getString(R.string.external_import_summary, serie.gespeichert,
                 serie.doppelt, serie.fehler, serie.uebersprungen))
-            .setPositiveButton(android.R.string.ok, null).create().apply {
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                serie.checklistenZiel?.mappe?.let { id ->
+                    if (entsperrt && appImVordergrund) mappenStartenAnzeigen(id)
+                }
+            }.create().apply {
                 externerImportDialog = this
                 setOnDismissListener { if (externerImportDialog === this) externerImportDialog = null }
                 window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -932,8 +945,9 @@ class MainActivity : Activity() {
                         if (notizText.isNotEmpty()) check(importNotizen.speichern(id, notizText))
                     }
                     if (id != null && zuordnung != null) mappenFehler = runCatching {
-                        zuordnung.dokumentIds.add(id)
-                        ordner.speichern(aktuell)
+                        checkNotNull(ordner.aendern(zuordnung.id) { mappe ->
+                            gespeicherteImporteZuordnen(mappe, listOf(id), serie.checklistenZiel)
+                        })
                     }.isFailure
                     if (mailId != null) emailAnhangVerknuepfen(mailId, id ?: datei.id)
                     id
@@ -1953,10 +1967,10 @@ class MainActivity : Activity() {
 
     private fun mappenStarten() {
         if (!entsperrt) return
-        ocrBeiBedarf(dokumente.map { it.first }, ::mappenStartenAnzeigen)
+        ocrBeiBedarf(dokumente.map { it.first }) { mappenStartenAnzeigen() }
     }
 
-    private fun mappenStartenAnzeigen() {
+    private fun mappenStartenAnzeigen(mappeId: String? = null) {
         if (!entsperrt || !appImVordergrund) return
         val geteilterUmfang = familienFreigabeUmfang()
         MappenOberflaeche(
@@ -1975,8 +1989,8 @@ class MainActivity : Activity() {
             geteiltMit = { id, zurueck -> familienGeteiltMit(FamilienBerechtigungen.Bereich.MAPPE, id, zurueck = zurueck) },
             fenster = assistentFenster,
             ocrStarten = assistentOcrAktion(),
-            importieren = { importMenue(mappe = it) }
-        ).anzeigen()
+            importieren = { mappe, punkt -> importMenue(mappe = mappe, punkt = punkt) }
+        ).anzeigen(mappeId)
     }
 
     private fun funktionsMenueAnzeigen() {
@@ -4737,8 +4751,8 @@ class MainActivity : Activity() {
         dialog.sitzungDialogAnzeigen()
     }
 
-    private fun importMenue(kategorie: String? = null, mappe: String? = null) {
-        val ziel = ImportZiel(kategorie, mappe)
+    private fun importMenue(kategorie: String? = null, mappe: String? = null, punkt: String? = null) {
+        val ziel = ImportZiel(kategorie, mappe, punkt)
         importAuswahl(R.string.import_add, listOf(
             ImportOption("▤", R.string.import_scan, R.string.import_scan_description) { scannerStarten(ziel) },
             ImportOption("▧", R.string.import_file, R.string.import_file_description) {
@@ -4807,6 +4821,7 @@ class MainActivity : Activity() {
         else externerImport = ExterneImportSerie(quellen, null).apply {
             anhangKategorie = ziel.kategorie
             anhangMappe = ziel.mappe
+            checklistenZiel = ziel.takeIf { it.punkt != null }
         }
         // Android may deliver the picker result before the activity has resumed.
         window.decorView.post { externenImportFortsetzen() }
@@ -4852,6 +4867,7 @@ class MainActivity : Activity() {
                 textImport = !email
                 anhangKategorie = ziel.kategorie
                 anhangMappe = ziel.mappe
+            checklistenZiel = ziel.takeIf { it.punkt != null }
             }
             dialog.dismiss()
             externenImportFortsetzen()

@@ -4,4 +4,16 @@
   <string name="checklist_suggestion">Vorschlag</string>
   <string name="checklist_in_folder">In dieser Mappe</string>
   <string name="checklist_reject">Vorschlag oder Zuordnung entfernen</string>
+  <string name="checklist_required">Pflichtunterlage</string>
+  <string name="checklist_optional">Optional</string>
+  <string name="checklist_add_item">Checklistenpunkt hinzufügen</string>
+  <string name="checklist_edit_item">Checklistenpunkt bearbeiten</string>
+  <string name="checklist_remove_item">Checklistenpunkt entfernen</string>
+  <string name="checklist_keep_original">Die Originaldokumente bleiben im Archiv und in der Mappe.</string>
+  <string name="checklist_replace">Dokument austauschen</string>
+  <string name="checklist_remove">Zuordnung entfernen</string>
+  <string name="checklist_name">Bezeichnung</string>
+  <string name="checklist_description">Beschreibung (optional)</string>
+  <string name="checklist_count">Benötigte Anzahl</string>
+  <string name="checklist_position">Position in der Checkliste</string>
 </resources>

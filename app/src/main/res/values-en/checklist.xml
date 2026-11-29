@@ -4,4 +4,16 @@
   <string name="checklist_suggestion">Suggestion</string>
   <string name="checklist_in_folder">In this folder</string>
   <string name="checklist_reject">Remove suggestion or assignment</string>
+  <string name="checklist_required">Required</string>
+  <string name="checklist_optional">Optional</string>
+  <string name="checklist_add_item">Add checklist item</string>
+  <string name="checklist_edit_item">Edit checklist item</string>
+  <string name="checklist_remove_item">Remove checklist item</string>
+  <string name="checklist_keep_original">The original documents stay in the archive and folder.</string>
+  <string name="checklist_replace">Replace document</string>
+  <string name="checklist_remove">Remove assignment</string>
+  <string name="checklist_name">Name</string>
+  <string name="checklist_description">Description (optional)</string>
+  <string name="checklist_count">Required quantity</string>
+  <string name="checklist_position">Position in checklist</string>
 </resources>

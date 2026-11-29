@@ -11,7 +11,7 @@ internal object AutomatischeUnterlagen {
         val inMappe = mappe.dokumentIds.toSet()
         val treffer = linkedMapOf<String, Vorschlag>()
         for (anforderung in anforderungen) {
-            val art = anforderung.dokumentenart
+            val art = anforderung.schluessel
             val bestaetigt = mappe.manuelleNachweise[art].orEmpty().toSet()
             val ausgeschlossen = mappe.ausgeschlosseneNachweise[art].orEmpty().toSet()
             ChecklistenZuordnung.kandidaten(dokumente, texte, anforderung, inMappe, ausgeschlossen, bestaetigt)
@@ -29,7 +29,7 @@ internal object AutomatischeUnterlagen {
     }
 
     fun uebernehmen(mappe: UnterlagenMappe, auswahl: List<Vorschlag>, vorhandeneIds: Set<String>) {
-        val aktuelleArten = (mappe.angeforderteUnterlagen + mappe.anforderungen.map { it.dokumentenart }).toSet()
+        val aktuelleArten = mappe.checklistenpunkte().map { it.schluessel }.toSet()
         for (vorschlag in auswahl.distinctBy { it.id }) {
             if (vorschlag.id !in vorhandeneIds) continue
             val arten = vorschlag.arten.filter { it in aktuelleArten && mappe.nachweisErlaubt(it, vorschlag.id) }

@@ -4,4 +4,16 @@
   <string name="checklist_suggestion">اقتراح</string>
   <string name="checklist_in_folder">في هذا المجلد</string>
   <string name="checklist_reject">إزالة الاقتراح أو التعيين</string>
+  <string name="checklist_required">مطلوب</string>
+  <string name="checklist_optional">اختياري</string>
+  <string name="checklist_add_item">إضافة بند</string>
+  <string name="checklist_edit_item">تعديل البند</string>
+  <string name="checklist_remove_item">إزالة البند</string>
+  <string name="checklist_keep_original">تبقى المستندات الأصلية في الأرشيف والمجلد.</string>
+  <string name="checklist_replace">استبدال المستند</string>
+  <string name="checklist_remove">إزالة التعيين</string>
+  <string name="checklist_name">الاسم</string>
+  <string name="checklist_description">الوصف (اختياري)</string>
+  <string name="checklist_count">العدد المطلوب</string>
+  <string name="checklist_position">الموضع في القائمة</string>
 </resources>

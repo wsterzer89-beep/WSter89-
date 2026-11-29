@@ -8,8 +8,15 @@ data class UnterlagenAnforderung(
     val jahr: Int? = null,
     val monatVon: Int? = null,
     val monatBis: Int? = null,
-    val namensFilter: String? = null
-)
+    val namensFilter: String? = null,
+    val id: String? = null,
+    val titel: String? = null,
+    val beschreibung: String? = null,
+    val pflicht: Boolean = true
+) {
+    val schluessel: String get() = id ?: dokumentenart
+    val anzeigeTitel: String get() = titel ?: dokumentenart
+}
 
 object UnterlagenErkennung {
 

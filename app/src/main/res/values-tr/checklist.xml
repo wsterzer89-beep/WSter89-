@@ -4,4 +4,16 @@
   <string name="checklist_suggestion">Öneri</string>
   <string name="checklist_in_folder">Bu klasörde</string>
   <string name="checklist_reject">Öneriyi veya atamayı kaldır</string>
+  <string name="checklist_required">Zorunlu</string>
+  <string name="checklist_optional">İsteğe bağlı</string>
+  <string name="checklist_add_item">Liste öğesi ekle</string>
+  <string name="checklist_edit_item">Liste öğesini düzenle</string>
+  <string name="checklist_remove_item">Liste öğesini kaldır</string>
+  <string name="checklist_keep_original">Asıl belgeler arşivde ve klasörde kalır.</string>
+  <string name="checklist_replace">Belgeyi değiştir</string>
+  <string name="checklist_remove">Atamayı kaldır</string>
+  <string name="checklist_name">Ad</string>
+  <string name="checklist_description">Açıklama (isteğe bağlı)</string>
+  <string name="checklist_count">Gerekli adet</string>
+  <string name="checklist_position">Listedeki sıra</string>
 </resources>
