@@ -69,7 +69,7 @@ internal object TemporaerePdfFreigabe {
 class TemporaerePdfProvider : FileProvider() {
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         if (mode != "r" || !TemporaerePdfFreigabe.verfuegbar(uri)) throw FileNotFoundException()
-        return super.openFile(uri, mode)
+        return super.openFile(uri, mode) ?: throw FileNotFoundException()
     }
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
