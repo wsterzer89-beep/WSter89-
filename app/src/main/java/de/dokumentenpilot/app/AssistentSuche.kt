@@ -5,7 +5,7 @@ object AssistentSuche {
     private fun abbruchPruefen() = AssistentFortschritt.abbruchPruefen()
 
     private val steuerKontext = Regex(
-        """(?i)(?:veranlagungszeitraum|steuerjahr|einkommensteuer\s+f(?:ü|ue)r|f(?:ü|ue)r\s+das\s+jahr)\s*[:=-]?\s*(20\d{2})"""
+        """(?i)(?:veranlagungszeitraum|steuerjahr|einkommensteuerbescheid|steuerbescheid|einkommensteuer\s+f(?:ü|ue)r|f(?:ü|ue)r\s+das\s+jahr)\s*[:=-]?\s*(20\d{2})"""
     )
     private val jahrImTitel = Regex("""(?<!\d)(20\d{2})(?!\d)""")
 
@@ -60,7 +60,6 @@ object AssistentSuche {
                 abbruchPruefen()
                 try {
                     val ocr = ocrTexte[dokument.first] ?: ""
-                    val text = dokument.second + " " + ocr
 
                     val istAnforderung = anforderungsschreiben.getOrPut(dokument.first) {
                         UnterlagenSuche.istAnforderungsschreiben(dokument.second, ocr)
@@ -70,7 +69,7 @@ object AssistentSuche {
                         UnterlagenSuche.istGehaltsabrechnung(dokument.second, ocr)
                     } else {
                         anforderung.dokumentenart in erkannteArten.getOrPut(dokument.first) {
-                            SynonymKatalog.erkannteArten(text).toSet()
+                            (SynonymKatalog.erkannteArten(dokument.second) + SynonymKatalog.erkannteArten(ocr)).toSet()
                         }
                     }
                     if (!passt) return@filter false
@@ -119,7 +118,7 @@ object AssistentSuche {
                         val normal = SynonymKatalog.normalisieren(name)
                         normal.isNotBlank() && Regex(
                             """(?<![\p{L}\p{N}])""" + Regex.escape(normal) + """(?![\p{L}\p{N}])"""
-                        ).containsMatchIn(SynonymKatalog.normalisieren(text))
+                        ).containsMatchIn(SynonymKatalog.normalisieren(dokument.second) + " " + SynonymKatalog.normalisieren(ocr))
                     } ?: true
                     passtZumJahr && passtZumZeitraum && passtZumNamen
                 } finally { geprueft(dokument) }
@@ -259,7 +258,7 @@ object AssistentSuche {
             UnterlagenSuche.istGehaltsabrechnung(name, ocr)
         } else {
             !UnterlagenSuche.istAnforderungsschreiben(name, ocr) &&
-                SynonymKatalog.passt(art, "$name $ocr")
+                (SynonymKatalog.passt(art, name) || SynonymKatalog.passt(art, ocr))
         }
 
     fun ocrSuchePasst(name: String, ocr: String, suche: String): Boolean {

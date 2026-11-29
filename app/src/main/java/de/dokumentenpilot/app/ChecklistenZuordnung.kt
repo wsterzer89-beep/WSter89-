@@ -28,8 +28,12 @@ internal object ChecklistenZuordnung {
             val titelSuchtext = Suchtexte.normal(titel)
             val inhaltsSuchtext = Suchtexte.normal(text)
             val passt = if (kanonisch != null) {
-                AssistentSuche.passtZurAnforderung(kanonisch, titel, text)
-            } else artWoerter.isNotEmpty() && artWoerter.all { it in titelSuchtext || it in inhaltsSuchtext }
+                AssistentSuche.passtZurAnforderung(kanonisch, titel, text) ||
+                    (artWoerter == listOf("versicherungsunterlagen") &&
+                        AssistentSuche.passtZurAnforderung("Versicherungsvertrag", titel, text))
+            } else artWoerter.isNotEmpty() &&
+                !UnterlagenSuche.istAnforderungsschreiben(titel, text) &&
+                artWoerter.all { it in titelSuchtext || it in inhaltsSuchtext }
             val suchtext = "$titelSuchtext $inhaltsSuchtext"
             val zeitraum = if (anforderung.monatVon != null && anforderung.monatBis != null) {
                 val monat = when (kanonisch) {

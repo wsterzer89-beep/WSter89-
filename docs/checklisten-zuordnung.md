@@ -4,7 +4,10 @@ Die frühere manuelle Auswahl filterte auf Dokumente, die bereits in der Mappe
 lagen. Ein automatisch erkannter Treffer konnte einen Punkt abhaken, obwohl
 die Person oder das Jahr noch nicht geprüft war. Bei Steuerdokumenten verlangte
 die Jahresprüfung außerdem eine Jahreszahl direkt hinter wenigen fest
-vorgegebenen Formulierungen. Gespeicherte Anforderungen behielten das Jahr,
+vorgegebenen Formulierungen. Außerdem konnte die gemeinsame Normalisierung
+die Dateiendung mit dem ersten Wort des PDF-Texts verbinden. Aus
+`…pdf Bescheid` wurde so `…pdfbescheid`. Titel und Text werden deshalb vor
+der Typbewertung getrennt ausgewertet. Gespeicherte Anforderungen behielten das Jahr,
 aber keine Personen- oder Monatsfilter.
 
 Die Auswahl eines Checklistenpunkts listet das ganze eigene Archiv. Interne
