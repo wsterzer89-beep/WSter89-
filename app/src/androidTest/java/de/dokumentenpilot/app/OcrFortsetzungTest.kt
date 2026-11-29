@@ -27,7 +27,8 @@ class OcrFortsetzungTest {
         }
         val id = "${UUID.randomUUID()}.dp"
         val pdf = ByteArrayOutputStream().use { out ->
-            PdfDocument().use { dokument ->
+            val dokument = PdfDocument()
+            try {
                 val paint = Paint().apply { textSize = 24f }
                 for (index in 1..4) {
                     val seite = dokument.startPage(PdfDocument.PageInfo.Builder(800, 500, index).create())
@@ -44,6 +45,8 @@ class OcrFortsetzungTest {
                     dokument.finishPage(seite)
                 }
                 dokument.writeTo(out)
+            } finally {
+                dokument.close()
             }
             out.toByteArray()
         }
