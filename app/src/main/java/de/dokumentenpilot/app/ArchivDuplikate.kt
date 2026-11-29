@@ -1,0 +1,81 @@
+package de.dokumentenpilot.app
+
+import android.content.Context
+import java.io.File
+
+internal class ArchivDuplikate(private val context: Context) {
+    data class Treffer(val id: String, val titel: String, val art: DokumentDuplikate.Art)
+    private val dateiMerkmale = ArchivEinstellungen(context, "archiv_duplikate_dateien_v1")
+    private val textMerkmale = ArchivEinstellungen(context, "archiv_duplikate_texte_v1")
+
+    fun speichern(id: String, hash: String, quelle: String?) {
+        check(dateiMerkmale.speichern(id, hash + ":" + quelle.orEmpty()))
+    }
+
+    fun entfernen(id: String) {
+        if (dateiMerkmale.vorhanden(id)) dateiMerkmale.speichern(id, null)
+        if (textMerkmale.vorhanden(id)) textMerkmale.speichern(id, null)
+    }
+
+    fun finden(titel: String, pdf: ByteArray, hash: String, quelle: String?, text: String?, pruefen: () -> Unit): Treffer? {
+        val name = DokumentDuplikate.titel(titel)
+        val ordner = File(context.filesDir, "dokumente")
+        val eintraege = FamilienArchivDaten.indexLesen(context)
+        val merkmale = dateiMerkmale.alleLesen()
+        var titelTreffer: Treffer? = null
+        var aehnlicherTreffer: Treffer? = null
+        for ((id, vorhanden) in eintraege) {
+            pruefen()
+            if (!FamilienArchivAustausch.gueltig(id)) continue
+            val datei = File(ordner, id)
+            if (!datei.isFile) continue
+            val info = merkmale[id]
+            val quellId = info?.substringAfter(':')?.takeIf { it.isNotBlank() } ?: id
+            val vorhandenerHash = info?.substringBefore(':') ?: if (
+                datei.length() == pdf.size.toLong() + ArchivKryptografie.DATEI_OVERHEAD
+            ) {
+                val klar = ArchivKryptografie.entschluesseln(datei.readBytes(), ArchivSchluessel.holen(context))
+                val berechnet = try { DokumentDuplikate.sha256(klar) } finally { klar.fill(0) }
+                speichern(id, berechnet, null)
+                berechnet
+            } else ""
+            when (DokumentDuplikate.art(DokumentDuplikate.Vergleich(hash, quelle),
+                DokumentDuplikate.Vergleich(vorhandenerHash, quellId), name.isNotEmpty() && name == DokumentDuplikate.titel(vorhanden))) {
+                DokumentDuplikate.Art.IDENTISCH -> return Treffer(id, vorhanden, DokumentDuplikate.Art.IDENTISCH)
+                DokumentDuplikate.Art.TITEL -> if (titelTreffer == null)
+                    titelTreffer = Treffer(id, vorhanden, DokumentDuplikate.Art.TITEL)
+                else -> Unit
+            }
+        }
+        if (titelTreffer != null) return titelTreffer
+        pruefen()
+        val eingang = DokumentDuplikate.text(text ?: textebene(pdf)) ?: return null
+        val cache = textMerkmale.alleLesen()
+        for ((id, vorhanden) in eintraege) {
+            pruefen()
+            if (!FamilienArchivAustausch.gueltig(id) || !File(ordner, id).isFile) continue
+            val index = File(context.filesDir, "ocr_index/$id.ocr")
+            if (!index.isFile) continue
+            val version = "${index.lastModified()}:${index.length()}:"
+            val alt = cache[id]?.takeIf { it.startsWith(version) }
+            val merkmal = if (alt != null) {
+                val werte = alt.removePrefix(version).split(':')
+                if (werte.size == 3) werte[1].toLongOrNull()?.let {
+                    DokumentDuplikate.TextMerkmal(werte[0], it, werte[2])
+                } else null
+            } else {
+                val gefunden = runCatching { DokumentDuplikate.text(OcrHintergrundDienst.ocrLesen(context, id)) }.getOrNull()
+                textMerkmale.speichern(id, version + (gefunden?.let { "${it.hash}:${it.aehnlichkeit}:${it.zahlen}" } ?: "-"))
+                gefunden
+            }
+            if (DokumentDuplikate.art(DokumentDuplikate.Vergleich(hash, text = eingang),
+                    DokumentDuplikate.Vergleich("", text = merkmal), false) == DokumentDuplikate.Art.MOEGLICH) {
+                aehnlicherTreffer = Treffer(id, vorhanden, DokumentDuplikate.Art.MOEGLICH)
+                break
+            }
+        }
+        return aehnlicherTreffer
+    }
+
+    private fun textebene(bytes: ByteArray): String = PdfTextebene.fuerDuplikatpruefung(context, bytes)
+}

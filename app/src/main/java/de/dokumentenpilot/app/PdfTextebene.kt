@@ -47,6 +47,18 @@ internal object PdfTextebene {
         }
     }
 
+    internal fun fuerDuplikatpruefung(context: Context, bytes: ByteArray): String {
+        if (bytes.size > 20 * 1024 * 1024) return ""
+        return runCatching {
+            PDFBoxResourceLoader.init(context.applicationContext)
+            PDDocument.load(bytes.inputStream(), MemoryUsageSetting.setupMainMemoryOnly(48L * 1024 * 1024)).use { doc ->
+                val ausgabe = begrenzterText()
+                PDFTextStripper().apply { endPage = minOf(doc.numberOfPages, 10) }.writeText(doc, ausgabe)
+                ausgabe.toString()
+            }
+        }.getOrDefault("")
+    }
+
     private fun begrenzterText(): Writer = object : Writer() {
         private val text = StringBuilder()
         override fun write(cbuf: CharArray, off: Int, len: Int) {

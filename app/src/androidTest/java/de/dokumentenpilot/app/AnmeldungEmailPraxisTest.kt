@@ -51,19 +51,13 @@ class AnmeldungEmailPraxisTest {
             warte("credential dialog appears before email test") { credentialSichtbar() }
             pinEingeben()
             warte("archive is unlocked before email share") { hatText(activity, R.string.home_archive_total, true) }
-            context.startActivity(Intent(context, MainActivity::class.java)
-                .setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, betreff)
-                .putExtra(Intent.EXTRA_TEXT, text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-            warte("share confirmation dialog visible") {
-                var bestaetigt = false
-                instrumentation.runOnMainSync {
-                    val knopf = android.view.inspector.WindowInspector.getGlobalWindowViews()
-                        .mapNotNull { it.findViewById<android.widget.Button>(android.R.id.button1) }
-                        .firstOrNull { it.isShown && it.text.toString().equals(activity.getString(R.string.external_import_save), true) }
-                    bestaetigt = knopf?.performClick() == true
-                }
-                bestaetigt
+            fun teilenUndAblageAnfragen() {
+                context.startActivity(Intent(context, MainActivity::class.java)
+                    .setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, betreff)
+                    .putExtra(Intent.EXTRA_TEXT, text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                warte("share confirmation dialog visible") { dialogKnopf(activity, R.string.external_import_save) }
             }
+            teilenUndAblageAnfragen()
             warte("direct encrypted index committed") {
                 val neu = FamilienArchivDaten.indexLesen(context).firstOrNull { it.first !in vorher && betreff in it.second }
                 neu != null && runCatching {
@@ -71,6 +65,21 @@ class AnmeldungEmailPraxisTest {
                     text in OcrHintergrundDienst.ocrLesen(context, neu.first) &&
                         text !in textdatei.readBytes().toString(Charsets.UTF_8)
                 }.getOrDefault(false)
+            }
+            val ersteIds = FamilienArchivDaten.indexLesen(context).filter { betreff in it.second }.map { it.first }.toSet()
+            assertTrue(ersteIds.size == 1)
+            teilenUndAblageAnfragen()
+            warte("reject exact duplicate") { dialogKnopf(activity, android.R.string.no) }
+            warte("duplicate rejection completed") { dialogKnopf(activity, android.R.string.ok) }
+            assertTrue(FamilienArchivDaten.indexLesen(context).filter { betreff in it.second }.map { it.first }.toSet() == ersteIds)
+            teilenUndAblageAnfragen()
+            warte("allow exact duplicate") { dialogKnopf(activity, android.R.string.yes) }
+            warte("duplicate saved separately") {
+                val ids = FamilienArchivDaten.indexLesen(context).filter { betreff in it.second }.map { it.first }.toSet()
+                val neu = (ids - ersteIds).singleOrNull()
+                neu != null && ids.containsAll(ersteIds) &&
+                    context.getSharedPreferences("archiv_duplikate_dateien_v1", 0)
+                        .getString(neu, null)?.startsWith("gcm:v1:") == true
             }
         } finally {
             instrumentation.runOnMainSync { activity.finish() }

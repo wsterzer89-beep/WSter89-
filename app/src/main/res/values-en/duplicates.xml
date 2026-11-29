@@ -1,0 +1,13 @@
+<resources>
+    <string name="duplicate_exact_title">Document already exists</string>
+    <string name="duplicate_exact_message">This document is already in your archive. Would you like to save it anyway?</string>
+    <string name="duplicate_name_title">A document has the same title</string>
+    <string name="duplicate_name_message">A document with this title is already in your archive. The files contain different data. Would you like to save the new document anyway?</string>
+    <string name="duplicate_possible_title">Possible duplicate</string>
+    <string name="duplicate_possible_message">The text is similar to an existing document. Would you like to save the new document anyway?</string>
+    <string name="duplicate_category">Category: %1$s</string>
+    <string name="duplicate_folders">Folders: %1$s</string>
+    <string name="duplicate_open">Open existing document</string>
+    <string name="duplicate_previous">Previous page</string>
+    <string name="duplicate_next">Next page</string>
+</resources>

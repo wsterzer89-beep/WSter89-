@@ -1,0 +1,13 @@
+<resources>
+    <string name="duplicate_exact_title">Dokument bereits vorhanden</string>
+    <string name="duplicate_exact_message">Dieses Dokument ist bereits in deinem Archiv vorhanden. Möchtest du es trotzdem ablegen?</string>
+    <string name="duplicate_name_title">Dokument mit gleichem Titel vorhanden</string>
+    <string name="duplicate_name_message">Ein Dokument mit diesem Titel befindet sich bereits in deinem Archiv. Die Dateiinhalte unterscheiden sich. Möchtest du das neue Dokument trotzdem ablegen?</string>
+    <string name="duplicate_possible_title">Mögliches Duplikat</string>
+    <string name="duplicate_possible_message">Der Text ähnelt einem vorhandenen Dokument. Möchtest du das neue Dokument trotzdem ablegen?</string>
+    <string name="duplicate_category">Kategorie: %1$s</string>
+    <string name="duplicate_folders">Mappen: %1$s</string>
+    <string name="duplicate_open">Vorhandenes Dokument öffnen</string>
+    <string name="duplicate_previous">Vorherige Seite</string>
+    <string name="duplicate_next">Nächste Seite</string>
+</resources>

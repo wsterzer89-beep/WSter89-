@@ -1,0 +1,13 @@
+<resources>
+    <string name="duplicate_exact_title">المستند موجود بالفعل</string>
+    <string name="duplicate_exact_message">هذا المستند موجود بالفعل في الأرشيف. هل تريد حفظه مرة أخرى؟</string>
+    <string name="duplicate_name_title">يوجد مستند بالعنوان نفسه</string>
+    <string name="duplicate_name_message">يوجد مستند بهذا العنوان في الأرشيف لكن محتوى الملفين مختلف. هل تريد حفظ المستند الجديد؟</string>
+    <string name="duplicate_possible_title">تكرار محتمل</string>
+    <string name="duplicate_possible_message">النص مشابه لمستند موجود. هل تريد حفظ المستند الجديد؟</string>
+    <string name="duplicate_category">الفئة: %1$s</string>
+    <string name="duplicate_folders">المجلدات: %1$s</string>
+    <string name="duplicate_open">فتح المستند الموجود</string>
+    <string name="duplicate_previous">الصفحة السابقة</string>
+    <string name="duplicate_next">الصفحة التالية</string>
+</resources>
