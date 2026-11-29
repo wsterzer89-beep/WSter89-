@@ -36,9 +36,11 @@ class AnmeldungEmailPraxisTest {
             instrumentation.runOnMainSync {
                 assertTrue(archiv.getChildAt(0) === inhalt)
             }
+
         } finally { instrumentation.runOnMainSync { activity.finish() } }
     }
 
+    @androidx.annotation.RequiresApi(29)
     @Test fun geteilterTextWirdNachAnmeldungDirektVerschluesseltIndexiert() {
         pruefgeraet()
         val betreff = "Synthetischer Archivtest 116"
@@ -51,19 +53,25 @@ class AnmeldungEmailPraxisTest {
             warte("credential dialog appears for shared email") { credentialSichtbar() }
             shell("input text 482619")
             shell("input keyevent KEYCODE_ENTER")
-            warte("share confirmation dialog visible") { shell("uiautomator dump /sdcard/dp-test-ui.xml && cat /sdcard/dp-test-ui.xml").contains(betreff) }
-            // The dialog's positive button has the standard platform identifier.
-            val xml = shell("cat /sdcard/dp-test-ui.xml")
-            val knopf = Regex("""resource-id="android:id/button1"[^>]+bounds="\[(\d+),(\d+)]\[(\d+),(\d+)]"""")
-                .find(xml) ?: error("Import confirmation button absent")
-            val (x1, y1, x2, y2) = knopf.destructured
-            shell("input tap ${(x1.toInt() + x2.toInt()) / 2} ${(y1.toInt() + y2.toInt()) / 2}")
+            warte("share confirmation dialog visible") {
+                var bestaetigt = false
+                instrumentation.runOnMainSync {
+                    val knopf = android.view.inspector.WindowInspector.getGlobalWindowViews()
+                        .mapNotNull { it.findViewById<android.widget.Button>(android.R.id.button1) }
+                        .firstOrNull { it.isShown && it.text.toString() == activity.getString(R.string.external_import_save) }
+                    bestaetigt = knopf?.performClick() == true
+                }
+                bestaetigt
+            }
             warte("direct encrypted index committed") {
                 val neu = FamilienArchivDaten.indexLesen(context).firstOrNull { it.first !in vorher && betreff in it.second }
-                neu != null && runCatching { text in OcrHintergrundDienst.ocrLesen(context, neu.first) }.getOrDefault(false)
+                neu != null && runCatching {
+                    val textdatei = OcrHintergrundDienst.ocrDatei(context, neu.first)
+                    text in OcrHintergrundDienst.ocrLesen(context, neu.first) &&
+                        text !in textdatei.readBytes().toString(Charsets.UTF_8)
+                }.getOrDefault(false)
             }
         } finally {
-            shell("rm -f /sdcard/dp-test-ui.xml")
             instrumentation.runOnMainSync { activity.finish() }
         }
     }
