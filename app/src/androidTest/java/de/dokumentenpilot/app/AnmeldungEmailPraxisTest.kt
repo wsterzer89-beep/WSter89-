@@ -162,13 +162,9 @@ class AnmeldungEmailPraxisTest {
     }
 
     private fun pinEingeben() {
-        warte("credential window has input focus") {
-            shell("dumpsys window windows").lineSequence().any {
-                "mCurrentFocus=" in it && ("ConfirmLock" in it || "ConfirmDeviceCredential" in it)
-            }
-        }
-        SystemClock.sleep(500)
-        shell("input keyevent KEYCODE_4 KEYCODE_8 KEYCODE_2 KEYCODE_6 KEYCODE_1 KEYCODE_9")
+        // The resumed Settings activity can precede the PIN widget becoming ready.
+        SystemClock.sleep(900)
+        shell("input text 482619")
         shell("input keyevent KEYCODE_ENTER")
     }
 
