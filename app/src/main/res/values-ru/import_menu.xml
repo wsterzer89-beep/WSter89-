@@ -1,0 +1,28 @@
+<resources>
+  <string name="import_add">Добавить документ</string>
+  <string name="import_scan">Сканировать документ</string>
+  <string name="import_scan_description">Оцифруйте страницы в PDF</string>
+  <string name="import_file">Импортировать файл</string>
+  <string name="import_file_description">Выберите PDF и изображения</string>
+  <string name="import_photo">Сфотографировать</string>
+  <string name="import_photo_description">Сфотографируйте документ</string>
+  <string name="import_gallery">Выбрать из галереи</string>
+  <string name="import_gallery_description">Выберите одно или несколько изображений</string>
+  <string name="import_email">Импортировать письмо</string>
+  <string name="import_email_description">Архивируйте письма и вложения</string>
+  <string name="import_text">Импортировать текст</string>
+  <string name="import_text_description">Сохраните введённый или скопированный текст как PDF</string>
+  <string name="import_eml">Импортировать EML</string>
+  <string name="import_eml_description">Выберите сохранённый оригинал письма</string>
+  <string name="import_email_pdf">Импортировать письмо в PDF</string>
+  <string name="import_email_pdf_description">Выберите сохранённый PDF</string>
+  <string name="import_email_text">Импортировать текст письма</string>
+  <string name="import_email_text_description">Вставьте или введите сообщение</string>
+  <string name="import_email_files">Импортировать вложения</string>
+  <string name="import_text_hint">Введите текст</string>
+  <string name="import_paste">Вставить из буфера обмена</string>
+  <string name="import_no_clip">В буфере обмена нет текста.</string>
+  <string name="import_working">Идёт импорт…</string>
+  <string name="import_notes">Заметки (необязательно)</string>
+  <string name="import_from_archive">Существующий документ из архива</string>
+</resources>

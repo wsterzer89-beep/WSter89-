@@ -10,6 +10,11 @@ internal object EmailImport {
     const val MAX_TEXT = 120_000
     private const val MAX_TEILE = 40
 
+    fun istEmlMime(mime: String?): Boolean = when (mime?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)) {
+        "message/rfc822", "application/eml", "application/x-eml" -> true
+        else -> false
+    }
+
     data class Anhang(val name: String, val daten: ByteArray)
     data class Nachricht(
         val betreff: String?, val absender: String?, val empfaenger: String?, val datum: String?,

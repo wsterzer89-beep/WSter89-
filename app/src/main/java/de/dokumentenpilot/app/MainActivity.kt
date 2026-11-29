@@ -51,6 +51,10 @@ class MainActivity : Activity() {
 
     private val PDF_AUSWAHL = 100
     private val SCAN_AUSWAHL = 101
+    private val IMPORT_DATEIEN = 102
+    private val IMPORT_SCAN = 103
+    private data class ImportZiel(val kategorie: String?, val mappe: String?)
+    private var importZiel: ImportZiel? = null
     private val FAMILIEN_EXPORT = 111
     private var familienExport: ByteArray? = null
     private val archivAenderungen by lazy {
@@ -398,6 +402,7 @@ class MainActivity : Activity() {
         var fehler = 0
         var aktiv = false
         val signal = android.os.CancellationSignal()
+        var textImport = false
         var mailId: String? = null
         var anhangKategorie: String? = null
         var anhangMappe: String? = null
@@ -406,6 +411,7 @@ class MainActivity : Activity() {
     private var externerImport: ExterneImportSerie? = null
     private var externerImportDialog: AlertDialog? = null
     private var externerImportUngueltig = false
+    private var importArbeitsdialog: AlertDialog? = null
     private var emailExportId: String? = null
     private val emailExportAnfrage = 9013
     private val archivExternVeraendert = java.util.concurrent.atomic.AtomicBoolean()
@@ -427,14 +433,43 @@ class MainActivity : Activity() {
         return true
     }
 
+    private fun importArbeitBeenden() {
+        importArbeitsdialog?.dismiss()
+        importArbeitsdialog = null
+    }
+
+    private fun importArbeitAnzeigen(serie: ExterneImportSerie) {
+        sperrHandler.postDelayed({
+            if (externerImport !== serie || !serie.aktiv || !entsperrt || !appImVordergrund ||
+                externerImportDialog != null || importArbeitsdialog != null) return@postDelayed
+            val fortschritt = android.widget.ProgressBar(this).apply {
+                isIndeterminate = true
+                contentDescription = getString(R.string.import_working)
+            }
+            importArbeitsdialog = AlertDialog.Builder(this).setTitle(R.string.import_working)
+                .setView(LinearLayout(this).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(dp(24), dp(18), dp(24), dp(18))
+                    addView(fortschritt, LinearLayout.LayoutParams(dp(40), dp(40)))
+                })
+                .setNegativeButton(android.R.string.cancel) { _, _ ->
+                    externenImportVerwerfen()
+                }
+                .setOnCancelListener { externenImportVerwerfen() }
+                .sitzungDialogAnzeigen()
+        }, 350L)
+    }
+
     private fun externenImportVerwerfen() {
         val serie = externerImport
         externerImport = null
+        importArbeitBeenden()
         externerImportUngueltig = false
         // Cancelling a remote provider call may wait on Binder.
         if (serie?.aktiv == true) Thread { serie.signal.cancel() }.start()
         externerImportDialog?.dismiss()
         externerImportDialog = null
+        if (entsperrt && appImVordergrund && archivExternVeraendert.compareAndSet(true, false)) archivAenderungEinlesen()
     }
 
     private fun externenImportFortsetzen() {
@@ -451,23 +486,26 @@ class MainActivity : Activity() {
             return
         }
         serie.aktiv = true
+        importArbeitAnzeigen(serie)
         serie.geteilterText = null
         val quelle = if (geteilt == null) serie.quellen[serie.position++] else null
         val context = applicationContext
         val standard = getString(R.string.external_import_default_name)
         val auftrag = Runnable {
             if (serie.signal.isCanceled) return@Runnable
+            val mappen = runCatching { UnterlagenMappen(context).laden() }.getOrDefault(mutableListOf())
             val datei = runCatching {
                 val roh = quelle?.let { ExternerImport.rohdaten(context.contentResolver, it, serie.signal) }
-                val istEml = roh != null && (roh.mime.equals("message/rfc822", true) ||
-                    quelle.mime.equals("message/rfc822", true) || roh.name.orEmpty().endsWith(".eml", true))
+                val istEml = roh != null && (EmailImport.istEmlMime(roh.mime) ||
+                    EmailImport.istEmlMime(quelle.mime) || roh.name.orEmpty().endsWith(".eml", true))
                 if (geteilt != null || istEml) {
                     val original = roh?.daten
                     val mail = try { geteilt ?: EmailImport.eml(checkNotNull(original), EmailPdf::htmlText) }
                         catch (e: Exception) { original?.fill(0); throw e }
                     runOnUiThread {
                         if (externerImport === serie && entsperrt && appImVordergrund && !isFinishing && !isDestroyed) {
-                            emailImportAnzeigen(serie, mail, original)
+                            importArbeitBeenden()
+                            emailImportAnzeigen(serie, mail, original, mappen)
                         } else {
                             original?.fill(0)
                             mail.anhaenge.forEach { it.daten.fill(0) }
@@ -487,6 +525,7 @@ class MainActivity : Activity() {
                     datei?.freigeben()
                     return@runOnUiThread
                 }
+                importArbeitBeenden()
                 when {
                     datei == null || doppelt -> {
                         if (doppelt) serie.doppelt++ else serie.fehler++
@@ -494,7 +533,7 @@ class MainActivity : Activity() {
                         serie.aktiv = false
                         externenImportFortsetzen()
                     }
-                    else -> externenImportAnzeigen(serie, datei, standard)
+                    else -> externenImportAnzeigen(serie, datei, standard, mappen)
                 }
             }
         }
@@ -524,19 +563,21 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun emailImportAnzeigen(serie: ExterneImportSerie, mail: EmailImport.Nachricht, original: ByteArray?) {
-        val standard = getString(R.string.email_import)
+    private fun emailImportAnzeigen(
+        serie: ExterneImportSerie, mail: EmailImport.Nachricht, original: ByteArray?, mappen: List<UnterlagenMappe>
+    ) {
+        val standard = getString(if (serie.textImport) R.string.import_text else R.string.email_import)
         val inhalt = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(12))
         }
-        val mailText = EmailPdf.text(this, mail)
+        val mailText = if (serie.textImport) mail.text else EmailPdf.text(this, mail)
         inhalt.addView(TextView(this).apply { text = mailText.take(1600) })
         val titel = EditText(this).apply {
             hint = getString(R.string.external_import_name)
             setSingleLine()
             filters = arrayOf(android.text.InputFilter.LengthFilter(196))
-            setText(mail.betreff?.take(196) ?: standard)
+            setText(mail.betreff?.take(196) ?: mail.text.lineSequence().firstOrNull()?.trim()?.take(100)?.ifBlank { standard } ?: standard)
             inhalt.addView(this)
         }
         fun auswahl(label: Int, elemente: List<String>) = android.widget.Spinner(this).apply {
@@ -553,16 +594,18 @@ class MainActivity : Activity() {
                 add(R.string.email_attachments)
             }
         }
-        val modus = auswahl(R.string.email_mode, modi.map { getString(it) })
+        val modus = if (serie.textImport) null else auswahl(R.string.email_mode, modi.map { getString(it) })
         val kategorien = kategorien.filter { it != mappenImportKategorie }.ifEmpty { listOf("Allgemein") }
         val kategorie = auswahl(R.string.external_import_category, kategorien.map(::kategorieAnzeigename))
-        val typ = DokumentTypErkennung.erkennen(mail.betreff.orEmpty())
-        kategorie.setSelection(kategorien.indexOfFirst { typ != null && DokumentTypErkennung.erkennen(it) == typ }.coerceAtLeast(0))
-        val mappen = UnterlagenMappen(this).laden()
+        val typ = DokumentTypErkennung.erkennen(mail.betreff.orEmpty() + " " + mail.text.take(1000))
+        kategorie.setSelection(kategorien.indexOf(serie.anhangKategorie).takeIf { it >= 0 }
+            ?: kategorien.indexOfFirst { typ != null && DokumentTypErkennung.erkennen(it) == typ }.coerceAtLeast(0))
         val mappe = auswahl(R.string.external_import_folder,
             listOf(getString(R.string.external_import_no_folder)) + mappen.map { it.name })
+        mappe.setSelection(mappen.indexOfFirst { it.id == serie.anhangMappe } + 1)
+        val notiz = importNotizEingabe(inhalt)
         var uebertragen = false
-        val dialog = AlertDialog.Builder(this).setTitle(R.string.email_import)
+        val dialog = AlertDialog.Builder(this).setTitle(standard)
             .setView(ScrollView(this).apply { addView(inhalt) })
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.external_import_save, null).create()
@@ -582,22 +625,23 @@ class MainActivity : Activity() {
             val name = ExternerImport.dateiname(titel.text.toString(), standard)
             val ziel = kategorien[kategorie.selectedItemPosition]
             val mappeId = mappen.getOrNull(mappe.selectedItemPosition - 1)?.id
-            val wahl = modi[modus.selectedItemPosition]
+            val wahl = modi[modus?.selectedItemPosition ?: 0]
             if (wahl == R.string.email_both || wahl == R.string.email_attachments) {
                 serie.anhangKategorie = ziel
                 serie.anhangMappe = mappeId
             }
             uebertragen = true
             dialog.dismiss()
-            emailImportSpeichern(serie, mail, original, mailText, name, ziel, mappeId, wahl)
+            emailImportSpeichern(serie, mail, original, mailText, name, ziel, mappeId, wahl, notiz.text.toString().trim())
         }
     }
 
     private fun emailImportSpeichern(
         serie: ExterneImportSerie, mail: EmailImport.Nachricht, original: ByteArray?,
-        text: String, name: String, kategorie: String, mappeId: String?, modus: Int
+        text: String, name: String, kategorie: String, mappeId: String?, modus: Int, notiz: String
     ) {
         val generation = ocrGeneration
+        importArbeitAnzeigen(serie)
         val mailMitAnhaengen = modus == R.string.email_both || modus == R.string.email_attachments
         fun pruefen() {
             serie.signal.throwIfCanceled()
@@ -610,7 +654,7 @@ class MainActivity : Activity() {
                 if (modus != R.string.email_attachments) {
                     pruefen()
                     val textBytes = text.toByteArray()
-                    val emailId = try { FamilienArchivAustausch.einreichId("email-import", "", original ?: textBytes) }
+                    val emailId = try { FamilienArchivAustausch.einreichId(if (serie.textImport) "text-import" else "email-import", "", original ?: textBytes) }
                         finally { textBytes.fill(0) }
                     val pdf = EmailPdf.erstellen(text)
                     try {
@@ -619,11 +663,12 @@ class MainActivity : Activity() {
                             gespeichert += emailId
                             archivExternVeraendert.set(true)
                             serie.gespeichert++
+                            if (notiz.isNotEmpty()) check(importNotizen.speichern(emailId, notiz))
                         }
                         pruefen()
                         emailTextSpeichern(emailId, text)
                         emailIndexiert = emailId
-                        if (!emailVerbindungen.vorhanden(emailId)) check(emailVerbindungen.speichern(emailId, ""))
+                        if (!serie.textImport && !emailVerbindungen.vorhanden(emailId)) check(emailVerbindungen.speichern(emailId, ""))
                         if (modus == R.string.email_original && original != null) emailOriginalSpeichern(emailId, original)
                         if (mailMitAnhaengen) serie.mailId = emailId
                     } finally { pdf.fill(0) }
@@ -658,13 +703,13 @@ class MainActivity : Activity() {
             }
             runOnUiThread {
                 if (externerImport !== serie || !entsperrt || !appImVordergrund) return@runOnUiThread
+                importArbeitBeenden()
                 val indexiert = emailIndexiert
                 if (indexiert != null) {
                     ocrBekannteIds.add(indexiert)
                     ocrTexte[indexiert] = text
                 }
                 gespeichert.filter { it != indexiert }.forEach { importOcrEinreihen(it) }
-                if (archivExternVeraendert.compareAndSet(true, false)) archivAenderungEinlesen()
                 if (!mailMitAnhaengen && original == null) serie.position = serie.quellen.size
                 serie.aktiv = false
                 externenImportFortsetzen()
@@ -766,10 +811,9 @@ class MainActivity : Activity() {
 
     private fun externenImportAbschliessen(serie: ExterneImportSerie) {
         if (externerImport !== serie) return
+        importArbeitBeenden()
         externerImport = null
-        if (serie.gespeichert > 0) {
-            if (startseiteAktiv) startseiteAnzeigen() else listeAktualisieren()
-        }
+        if (archivExternVeraendert.compareAndSet(true, false)) archivAenderungEinlesen()
         AlertDialog.Builder(this).setTitle(R.string.external_import_title)
             .setMessage(getString(R.string.external_import_summary, serie.gespeichert,
                 serie.doppelt, serie.fehler, serie.uebersprungen))
@@ -781,9 +825,10 @@ class MainActivity : Activity() {
             }
     }
 
-    private fun externenImportAnzeigen(serie: ExterneImportSerie, datei: ExternerImport.Datei, standard: String) {
+    private fun externenImportAnzeigen(
+        serie: ExterneImportSerie, datei: ExternerImport.Datei, standard: String, mappen: List<UnterlagenMappe>
+    ) {
         val ordner = UnterlagenMappen(this)
-        val mappen = ordner.laden()
         val ziele = kategorien.filter { it != mappenImportKategorie }.ifEmpty { listOf("Allgemein") }
         val vorschlag = DokumentTypErkennung.erkennen(datei.name)
         val vorgeschlagen = ziele.indexOfFirst { vorschlag != null && DokumentTypErkennung.erkennen(it) == vorschlag }
@@ -817,11 +862,12 @@ class MainActivity : Activity() {
                 inhalt.addView(this)
             }
         }
-        val kategorie = picker(R.string.external_import_category, ziele)
+        val kategorie = picker(R.string.external_import_category, ziele.map(::kategorieAnzeigename))
         kategorie.setSelection(ziele.indexOf(serie.anhangKategorie).takeIf { it >= 0 } ?:
             vorgeschlagen.takeIf { it >= 0 } ?: ziele.indexOf("Allgemein").coerceAtLeast(0))
         val mappe = picker(R.string.external_import_folder, listOf(getString(R.string.external_import_no_folder)) + mappen.map { it.name })
         mappe.setSelection(mappen.indexOfFirst { it.id == serie.anhangMappe } + 1)
+        val notiz = importNotizEingabe(inhalt)
         var weiter = false
         var speichert = false
         val dialog = AlertDialog.Builder(this)
@@ -865,8 +911,10 @@ class MainActivity : Activity() {
             val titel = ExternerImport.dateiname(eingabe, standard)
             val generation = ocrGeneration
             val mailId = serie.mailId
+            val notizText = notiz.text.toString().trim()
             speichert = true
             dialog.dismiss()
+            importArbeitAnzeigen(serie)
             archivArbeiter.execute {
                 fun pruefen() {
                     serie.signal.throwIfCanceled()
@@ -879,7 +927,10 @@ class MainActivity : Activity() {
                     val zuordnung = aktuell.firstOrNull { it.id == zielMappe }
                     check(zielMappe == null || zuordnung != null)
                     val id = archivPdfSchreiben(datei.id, titel, datei.pdf, zielKategorie, ::pruefen)
-                    if (id != null) archivExternVeraendert.set(true)
+                    if (id != null) {
+                        archivExternVeraendert.set(true)
+                        if (notizText.isNotEmpty()) check(importNotizen.speichern(id, notizText))
+                    }
                     if (id != null && zuordnung != null) mappenFehler = runCatching {
                         zuordnung.dokumentIds.add(id)
                         ordner.speichern(aktuell)
@@ -890,13 +941,13 @@ class MainActivity : Activity() {
                 datei.pdf.fill(0)
                 runOnUiThread {
                     if (externerImport !== serie || !entsperrt || !appImVordergrund) return@runOnUiThread
+                    importArbeitBeenden()
                     if (gespeichert.isFailure) serie.fehler++
                     else {
                         val id = gespeichert.getOrNull()
                         if (id == null) serie.doppelt++ else {
                             serie.gespeichert++
                             importOcrEinreihen(id)
-                            if (archivExternVeraendert.compareAndSet(true, false)) archivAenderungEinlesen()
                         }
                     }
                     if (mappenFehler) meldung(getString(R.string.external_import_folder_failed))
@@ -1923,7 +1974,8 @@ class MainActivity : Activity() {
             },
             geteiltMit = { id, zurueck -> familienGeteiltMit(FamilienBerechtigungen.Bereich.MAPPE, id, zurueck = zurueck) },
             fenster = assistentFenster,
-            ocrStarten = assistentOcrAktion()
+            ocrStarten = assistentOcrAktion(),
+            importieren = { importMenue(mappe = it) }
         ).anzeigen()
     }
 
@@ -4149,13 +4201,7 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams(dp(56), -1))
         })
 
-        layout.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(dunkelblauerButton(getString(R.string.home_add_pdf)) { kategorieFuerImportWaehlen() },
-                LinearLayout.LayoutParams(0, -1, 1f))
-            addView(dunkelblauerButton(getString(R.string.home_scan)) { scannerStarten() },
-                LinearLayout.LayoutParams(0, -1, 1f))
-        })
+        layout.addView(dunkelblauerButton(getString(R.string.import_add)) { importMenue() })
 
         layout.addView(dunkelblauerButton(getString(R.string.home_folders)) { mappenStarten() })
 
@@ -4323,17 +4369,18 @@ class MainActivity : Activity() {
 
     // SCANNER
 
-    private fun scannerStarten() {
+    private fun scannerStarten(ziel: ImportZiel? = null, einzelFoto: Boolean = false) {
         if (!entsperrt || importVorbereitungLaeuft) return
+        val generation = ocrGeneration
         val optionen =
             GmsDocumentScannerOptions.Builder()
-                .setGalleryImportAllowed(true)
-                .setPageLimit(30)
+                .setGalleryImportAllowed(!einzelFoto)
+                .setPageLimit(if (einzelFoto) 1 else 30)
                 .setResultFormats(
                     GmsDocumentScannerOptions.RESULT_FORMAT_PDF
                 )
                 .setScannerMode(
-                    GmsDocumentScannerOptions.SCANNER_MODE_FULL
+                    if (einzelFoto) GmsDocumentScannerOptions.SCANNER_MODE_BASE else GmsDocumentScannerOptions.SCANNER_MODE_FULL
                 )
                 .build()
 
@@ -4342,10 +4389,12 @@ class MainActivity : Activity() {
 
         scanner.getStartScanIntent(this)
             .addOnSuccessListener { intentSender ->
+                if (!entsperrt || !appImVordergrund || generation != ocrGeneration) return@addOnSuccessListener
+                importZiel = ziel
                 try {
                     startIntentSenderForResult(
                         intentSender,
-                        SCAN_AUSWAHL,
+                        if (ziel == null) SCAN_AUSWAHL else IMPORT_SCAN,
                         null,
                         0,
                         0,
@@ -4354,7 +4403,8 @@ class MainActivity : Activity() {
                 } catch (
                     e: IntentSender.SendIntentException
                 ) {
-                        meldung(
+                    importZiel = null
+                    meldung(
                         "Scanner konnte nicht gestartet werden"
                     )
                 }
@@ -4513,10 +4563,9 @@ class MainActivity : Activity() {
 
         layout.addView(
             dunkelblauerButton(
-                getString(R.string.home_add_pdf)
+                getString(R.string.import_add)
             ) {
-                if (kategorie == "Alle Kategorien") kategorieFuerImportWaehlen()
-                else importStarten(kategorie)
+                importMenue(kategorie.takeUnless { it == "Alle Kategorien" })
             }
         )
 
@@ -4639,16 +4688,174 @@ class MainActivity : Activity() {
         listeAktualisieren()
     }
 
-    private fun kategorieFuerImportWaehlen() {
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.ui_text_025))
-            .setItems(
-                kategorien.toTypedArray()
-            ) { _, position ->
-                importStarten(kategorien[position])
+    private fun importNotizEingabe(inhalt: LinearLayout) = EditText(this).apply {
+        hint = getString(R.string.import_notes)
+        filters = arrayOf(android.text.InputFilter.LengthFilter(4000))
+        maxLines = 4
+        inhalt.addView(this)
+    }
+
+    private val importNotizen by lazy { ArchivEinstellungen(this, "import_notizen") }
+
+    private fun importNotizAnzeigen(id: String) {
+        val generation = ocrGeneration
+        archivArbeiter.execute {
+            val notiz = runCatching { importNotizen.lesen(id) }.getOrNull()
+            runOnUiThread {
+                if (notiz != null && generation == ocrGeneration && entsperrt && appImVordergrund &&
+                    dokumente.any { it.first == id }) {
+                    AlertDialog.Builder(this).setTitle(R.string.import_notes).setMessage(notiz)
+                        .setPositiveButton(android.R.string.ok, null).sitzungDialogAnzeigen()
+                }
             }
-            .setNegativeButton(getString(R.string.ui_text_000), null)
-            .sitzungDialogAnzeigen()
+        }
+    }
+
+    private data class ImportOption(val symbol: String, val titel: Int, val beschreibung: Int, val aktion: () -> Unit)
+
+    private fun importAuswahl(titel: Int, optionen: List<ImportOption>) {
+        if (!entsperrt || !appImVordergrund || importVorbereitungLaeuft || externerImport?.aktiv == true) return
+        val inhalt = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(12))
+        }
+        val dialog = AlertDialog.Builder(this).setTitle(titel)
+            .setView(ScrollView(this).apply { addView(inhalt) })
+            .setNegativeButton(android.R.string.cancel, null).create()
+        for (option in optionen) {
+            inhalt.addView(dunkelblauerButton(option.symbol + "  " + getString(option.titel) + "\n" +
+                getString(option.beschreibung)) {
+                dialog.dismiss()
+                if (entsperrt && appImVordergrund) option.aktion()
+            }.apply {
+                gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                minimumHeight = dp(60)
+                textSize = 15f
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        }
+        dialog.sitzungDialogAnzeigen()
+    }
+
+    private fun importMenue(kategorie: String? = null, mappe: String? = null) {
+        val ziel = ImportZiel(kategorie, mappe)
+        importAuswahl(R.string.import_add, listOf(
+            ImportOption("▤", R.string.import_scan, R.string.import_scan_description) { scannerStarten(ziel) },
+            ImportOption("▧", R.string.import_file, R.string.import_file_description) {
+                importDateiWaehlen(ziel, arrayOf("application/pdf", "image/jpeg", "image/png"))
+            },
+            ImportOption("📷", R.string.import_photo, R.string.import_photo_description) { scannerStarten(ziel, einzelFoto = true) },
+            ImportOption("▣", R.string.import_gallery, R.string.import_gallery_description) {
+                importDateiWaehlen(ziel, arrayOf("image/jpeg", "image/png"), "image/*")
+            },
+            ImportOption("✉", R.string.import_email, R.string.import_email_description) { importEmailMenue(ziel) },
+            ImportOption("≡", R.string.import_text, R.string.import_text_description) { importTextEingeben(ziel, email = false) }
+        ))
+    }
+
+    private fun importEmailMenue(ziel: ImportZiel) {
+        importAuswahl(R.string.import_email, listOf(
+            ImportOption("✉", R.string.import_eml, R.string.import_eml_description) {
+                importDateiWaehlen(ziel, arrayOf("message/rfc822", "application/eml", "application/x-eml"), mehrfach = false)
+            },
+            ImportOption("▤", R.string.import_email_pdf, R.string.import_email_pdf_description) {
+                importDateiWaehlen(ziel, arrayOf("application/pdf"), "application/pdf")
+            },
+            ImportOption("≡", R.string.import_email_text, R.string.import_email_text_description) {
+                importTextEingeben(ziel, email = true)
+            },
+            ImportOption("▧", R.string.import_email_files, R.string.import_file_description) {
+                importDateiWaehlen(ziel, arrayOf("application/pdf", "image/jpeg", "image/png"))
+            }
+        ))
+    }
+
+    private fun importDateiWaehlen(ziel: ImportZiel, mime: Array<String>, basis: String = "*/*", mehrfach: Boolean = true) {
+        importZiel = ziel
+        runCatching {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = basis
+                putExtra(Intent.EXTRA_MIME_TYPES, mime)
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, mehrfach)
+            }, IMPORT_DATEIEN)
+        }.onFailure {
+            importZiel = null
+            meldung(getString(R.string.ui_text_030))
+        }
+    }
+
+    private fun importQuelleUebernehmen(requestCode: Int, data: Intent?, ziel: ImportZiel) {
+        val quellen = runCatching {
+            if (requestCode == IMPORT_SCAN) {
+                val uri = checkNotNull(GmsDocumentScanningResult.fromActivityResultIntent(data)?.pdf?.uri)
+                require(uri.scheme == "content")
+                listOf(ExternerImport.Quelle(uri, "application/pdf"))
+            } else {
+                val clip = data?.clipData
+                val anzahl = clip?.itemCount ?: 0
+                require(anzahl <= ExternerImport.MAX_DATEIEN)
+                val uris = (listOfNotNull(data?.data) + (0 until anzahl).mapNotNull { clip?.getItemAt(it)?.uri }).distinct()
+                require(uris.size in 1..ExternerImport.MAX_DATEIEN)
+                require(uris.all { it.scheme == "content" && !it.authority.isNullOrBlank() &&
+                    it.authority != "$packageName.fileprovider" && it.authority != "$packageName.familienkopie" })
+                uris.map { ExternerImport.Quelle(it, null) }
+            }
+        }.getOrNull()
+        externenImportVerwerfen()
+        if (quellen == null) externerImportUngueltig = true
+        else externerImport = ExterneImportSerie(quellen, null).apply {
+            anhangKategorie = ziel.kategorie
+            anhangMappe = ziel.mappe
+        }
+        // Android may deliver the picker result before the activity has resumed.
+        window.decorView.post { externenImportFortsetzen() }
+    }
+
+    private fun importTextEingeben(ziel: ImportZiel, email: Boolean) {
+        val inhalt = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(12))
+        }
+        val text = EditText(this).apply {
+            setHint(R.string.import_text_hint)
+            minLines = 4
+            maxLines = 9
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            filters = arrayOf(android.text.InputFilter.LengthFilter(EmailImport.MAX_TEXT))
+        }
+        inhalt.addView(text)
+        inhalt.addView(dunkelblauerButton(getString(R.string.import_paste)) {
+            if (!entsperrt || !appImVordergrund) return@dunkelblauerButton
+            val clip = getSystemService(android.content.ClipboardManager::class.java)?.primaryClip
+            val kopiert = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).text else null
+            if (kopiert.isNullOrBlank()) meldung(getString(R.string.import_no_clip))
+            else text.setText(kopiert.take(EmailImport.MAX_TEXT).toString())
+        })
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(if (email) R.string.import_email_text else R.string.import_text)
+            .setView(ScrollView(this).apply { addView(inhalt) })
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.home_next, null).sitzungDialogAnzeigen()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (!entsperrt || !appImVordergrund) return@setOnClickListener
+            val bereinigt = EmailImport.bereinigen(text.text.toString()).trim()
+            if (bereinigt.isBlank()) {
+                text.error = getString(R.string.import_text_hint)
+                return@setOnClickListener
+            }
+            val vorschlag = bereinigt.lineSequence().first().take(100).trim()
+            externenImportVerwerfen()
+            externerImport = ExterneImportSerie(emptyList(), EmailImport.Nachricht(
+                vorschlag.takeUnless { email }, null, null, null, bereinigt
+            )).apply {
+                textImport = !email
+                anhangKategorie = ziel.kategorie
+                anhangMappe = ziel.mappe
+            }
+            dialog.dismiss()
+            externenImportFortsetzen()
+        }
     }
 
     private fun importStarten(kategorie: String) {
@@ -4798,7 +5005,7 @@ class MainActivity : Activity() {
                     dokumente.addAll(neu.first)
                     kategorieCache.clear()
                     kategorieCache.putAll(neu.second)
-                    listeAktualisieren()
+                    if (startseiteAktiv && !familienSeite) startseiteAnzeigen() else listeAktualisieren()
                 }
             }
         }
@@ -4831,6 +5038,7 @@ class MainActivity : Activity() {
                 ocrDatei(id).delete()
                 android.util.AtomicFile(emailOriginalDatei(id)).delete()
                 emailVerbindungen.speichern(id, null)
+                importNotizen.speichern(id, null)
                 OcrZwischenstand.ordner(this, id).deleteRecursively()
                 einstellungen.edit().remove(id).apply()
                 datei.delete()
@@ -5319,6 +5527,7 @@ class MainActivity : Activity() {
                         add(getString(R.string.ui_text_013) to { dokumentUmbenennen(id) })
                         add(getString(R.string.ui_text_014) to { dokumentTeilen(id) })
                         add(getString(R.string.ui_text_015) to { kategorieAendern(id) })
+                        if (importNotizen.vorhanden(id)) add(getString(R.string.import_notes) to { importNotizAnzeigen(id) })
                         if (emailVerbindungen.vorhanden(id))
                             add(getString(R.string.email_related) to { emailDetailsAnzeigen(id) })
                         if ((id !in ocrBekannteIds || ocrWarteschlange.unvollstaendig(id)) && !ocrIndexLaedt &&
@@ -5445,6 +5654,13 @@ class MainActivity : Activity() {
             val uri = data?.data
             if (entsperrt && id != null && resultCode == RESULT_OK && uri?.scheme == "content")
                 emailOriginalExportieren(id, uri)
+            return
+        }
+
+        if (requestCode == IMPORT_DATEIEN || requestCode == IMPORT_SCAN) {
+            val ziel = importZiel
+            importZiel = null
+            if (resultCode == RESULT_OK && ziel != null) importQuelleUebernehmen(requestCode, data, ziel)
             return
         }
 
@@ -5735,6 +5951,7 @@ class MainActivity : Activity() {
         ocrDatei(id).delete()
         android.util.AtomicFile(emailOriginalDatei(id)).delete()
         emailVerbindungen.speichern(id, null)
+        importNotizen.speichern(id, null)
         OcrZwischenstand.ordner(this, id).deleteRecursively()
         ocrBekannteIds.remove(id)
         ocrTexte.remove(id)

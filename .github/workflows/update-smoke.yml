@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: b907603f67fe66de8c7cbd57b3c9ad3572f4a578
+          ref: 25044751bfda3ddf66951af5cc63b9feb6f16052
           path: baseline
       - uses: actions/setup-java@v4
         with:
@@ -65,7 +65,7 @@ jobs:
             adb shell pm grant de.dokumentenpilot.app android.permission.POST_NOTIFICATIONS
             adb shell locksettings set-pin 482619
             adb shell am instrument -w -e class de.dokumentenpilot.app.AnmeldungEmailPraxisTest -e anmeldungPraxis verify de.dokumentenpilot.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/anmeldung-email-test.log"
-            grep -F 'OK (2 tests)' "$RUNNER_TEMP/anmeldung-email-test.log"
+            grep -F 'OK (3 tests)' "$RUNNER_TEMP/anmeldung-email-test.log"
             adb shell settings put global stay_on_while_plugged_in 0
             adb shell settings put secure lock_screen_lock_after_timeout 0
             adb shell am instrument -w -e class de.dokumentenpilot.app.OcrHintergrundPraxisTest -e ocrBackground verify de.dokumentenpilot.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/ocr-background-test.log"

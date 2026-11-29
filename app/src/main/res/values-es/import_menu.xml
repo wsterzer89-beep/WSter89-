@@ -1,0 +1,28 @@
+<resources>
+  <string name="import_add">Añadir documento</string>
+  <string name="import_scan">Escanear documento</string>
+  <string name="import_scan_description">Digitaliza páginas en un PDF</string>
+  <string name="import_file">Importar archivo</string>
+  <string name="import_file_description">Selecciona archivos PDF e imágenes</string>
+  <string name="import_photo">Hacer foto</string>
+  <string name="import_photo_description">Captura un documento con la cámara</string>
+  <string name="import_gallery">Elegir de la galería</string>
+  <string name="import_gallery_description">Selecciona una o varias imágenes</string>
+  <string name="import_email">Importar correo</string>
+  <string name="import_email_description">Archiva mensajes y adjuntos</string>
+  <string name="import_text">Importar texto</string>
+  <string name="import_text_description">Archiva texto escrito o copiado como PDF</string>
+  <string name="import_eml">Importar correo EML</string>
+  <string name="import_eml_description">Selecciona un mensaje original guardado</string>
+  <string name="import_email_pdf">Importar correo en PDF</string>
+  <string name="import_email_pdf_description">Selecciona un PDF guardado</string>
+  <string name="import_email_text">Importar texto del correo</string>
+  <string name="import_email_text_description">Pega o escribe el mensaje</string>
+  <string name="import_email_files">Importar adjuntos</string>
+  <string name="import_text_hint">Escribe el texto</string>
+  <string name="import_paste">Pegar del portapapeles</string>
+  <string name="import_no_clip">El portapapeles no contiene texto.</string>
+  <string name="import_working">Procesando importación…</string>
+  <string name="import_notes">Notas (opcional)</string>
+  <string name="import_from_archive">Documento existente del archivo</string>
+</resources>

@@ -19,7 +19,8 @@ internal class MappenOberflaeche(
     private val familienfreigabeVorhanden: (String) -> Boolean = { false },
     private val geteiltMit: (String, () -> Unit) -> Unit = { _, _ -> },
     private val fenster: AssistentFenster,
-    private val ocrStarten: ((List<String>) -> Unit)?
+    private val ocrStarten: ((List<String>) -> Unit)?,
+    private val importieren: (String) -> Unit = {}
 ) {
     private val verwaltung = UnterlagenMappen(activity)
     private fun archivDokumente() = MappenImportRegeln.nachweise(dokumente, kategorieVon)
@@ -88,7 +89,11 @@ internal class MappenOberflaeche(
                 }
             }
             .setPositiveButton(activity.getString(R.string.ui_text_007)) { _, _ ->
-                dokumenteHinzufuegen(mappe)
+                AlertDialog.Builder(activity).setTitle(R.string.import_add)
+                    .setItems(arrayOf(activity.getString(R.string.import_add), activity.getString(R.string.import_from_archive))) { _, index ->
+                        if (!zugriffErlaubt()) return@setItems
+                        if (index == 0) importieren(mappe.id) else dokumenteHinzufuegen(mappe)
+                    }.setNegativeButton(android.R.string.cancel, null).sicherZeigen()
             }
             .setNeutralButton(activity.getString(R.string.ui_text_009)) { _, _ ->
                 AlertDialog.Builder(activity)

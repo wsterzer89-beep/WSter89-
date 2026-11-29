@@ -79,6 +79,84 @@ class AnmeldungEmailPraxisTest {
         }
     }
 
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
+    @Test fun zentralesImportmenueSpeichertTextUndNotizVerschluesselt() {
+        pruefgeraet()
+        val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            warte("credential dialog for central import") { credentialSichtbar() }
+            shell("input text 482619")
+            shell("input keyevent KEYCODE_ENTER")
+            warte("archive opened") { hatText(activity, R.string.home_archive_total, true) }
+            warte("central import button") { dialogKnopf(activity, R.string.import_add) }
+            warte("six import sources") {
+                var sichtbar = false
+                instrumentation.runOnMainSync {
+                    val knoepfe = fensterInhalte().filterIsInstance<android.widget.Button>().filter { it.isShown }.toList()
+                    val quellen = listOf(R.string.import_scan, R.string.import_file, R.string.import_photo,
+                        R.string.import_gallery, R.string.import_email, R.string.import_text)
+                    sichtbar = quellen.all { res -> knoepfe.any { it.text.contains(activity.getString(res)) } }
+                    if (sichtbar) knoepfe.first { it.text.contains(activity.getString(R.string.import_text)) }.performClick()
+                }
+                sichtbar
+            }
+            val text = "Synthetischer Menüimport\nDer digitale Inhalt muss direkt durchsuchbar sein."
+            val notiz = "Synthetische Notiz, verschlüsselt gespeichert."
+            warte("enter synthetic text") { dialogEingabe(activity, R.string.import_text_hint, text, R.string.home_next) }
+            warte("save synthetic note") { dialogEingabe(activity, R.string.import_notes, notiz, R.string.external_import_save) }
+            warte("encrypted text and note committed") {
+                val id = FamilienArchivDaten.indexLesen(context).firstOrNull { "Synthetischer Menüimport" in it.second }?.first
+                id != null && runCatching {
+                    val textdatei = OcrHintergrundDienst.ocrDatei(context, id)
+                    val gespeichert = context.getSharedPreferences("import_notizen", 0).getString(id, null)
+                    OcrHintergrundDienst.ocrLesen(context, id) == text &&
+                        text !in textdatei.readBytes().toString(Charsets.UTF_8) &&
+                        gespeichert?.startsWith("gcm:v1:") == true && notiz !in gespeichert &&
+                        ArchivEinstellungen(context, "import_notizen").lesen(id) == notiz
+                }.getOrDefault(false)
+            }
+        } finally { instrumentation.runOnMainSync { activity.finish() } }
+    }
+
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
+    private fun dialogKnopf(activity: android.app.Activity, text: Int): Boolean {
+        var geklickt = false
+        instrumentation.runOnMainSync {
+            geklickt = fensterInhalte().filterIsInstance<android.widget.Button>()
+                .firstOrNull { it.isShown && it.text.toString().equals(activity.getString(text), true) }
+                ?.performClick() == true
+        }
+        return geklickt
+    }
+
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
+    private fun dialogEingabe(activity: android.app.Activity, hint: Int, text: String, knopf: Int): Boolean {
+        var gespeichert = false
+        instrumentation.runOnMainSync {
+            val eingabe = fensterInhalte().filterIsInstance<android.widget.EditText>().firstOrNull {
+                it.isShown && it.hint?.toString() == activity.getString(hint)
+            }
+            if (eingabe != null) {
+                eingabe.setText(text)
+                gespeichert = fensterInhalte().filterIsInstance<android.widget.Button>()
+                    .firstOrNull { it.isShown && it.text.toString().equals(activity.getString(knopf), true) }
+                    ?.performClick() == true
+            }
+        }
+        return gespeichert
+    }
+
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
+    private fun fensterInhalte(): Sequence<android.view.View> {
+        fun inhalt(view: android.view.View): Sequence<android.view.View> = sequence {
+            yield(view)
+            if (view is android.view.ViewGroup)
+                for (i in 0 until view.childCount) yieldAll(inhalt(view.getChildAt(i)))
+        }
+        return android.view.inspector.WindowInspector.getGlobalWindowViews().asSequence().flatMap(::inhalt)
+    }
+
     private fun pruefgeraet() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("anmeldungPraxis") == "verify")
         assertTrue(context.getSystemService(KeyguardManager::class.java).isDeviceSecure)
