@@ -64,13 +64,19 @@ jobs:
             grep -F 'OK (1 test)' "$RUNNER_TEMP/ocr-background-seed.log"
             adb shell pm grant de.dokumentenpilot.app android.permission.POST_NOTIFICATIONS
             adb shell locksettings set-pin 482619
-            adb shell am instrument -w -e class de.dokumentenpilot.app.AnmeldungEmailPraxisTest -e anmeldungPraxis verify de.dokumentenpilot.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/anmeldung-email-test.log"
-            grep -F 'OK (3 tests)' "$RUNNER_TEMP/anmeldung-email-test.log"
+            anmeldungen_ok=1
+            for test in automatischeGeraeteanmeldungUndRueckkehrAusAndererApp geteilterTextWirdNachAnmeldungDirektVerschluesseltIndexiert zentralesImportmenueSpeichertTextUndNotizVerschluesselt; do
+              adb shell am force-stop de.dokumentenpilot.app
+              adb shell input keyevent KEYCODE_HOME
+              adb shell am instrument -w -e class "de.dokumentenpilot.app.AnmeldungEmailPraxisTest#$test" -e anmeldungPraxis verify de.dokumentenpilot.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/anmeldung-$test.log"
+              grep -F 'OK (1 test)' "$RUNNER_TEMP/anmeldung-$test.log" || anmeldungen_ok=0
+            done
             adb shell settings put global stay_on_while_plugged_in 0
             adb shell settings put secure lock_screen_lock_after_timeout 0
             adb shell am instrument -w -e class de.dokumentenpilot.app.OcrHintergrundPraxisTest -e ocrBackground verify de.dokumentenpilot.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/ocr-background-test.log"
             grep -F 'OK (1 test)' "$RUNNER_TEMP/ocr-background-test.log"
             adb logcat -d -s DokumentenPilotOCR:I | tee "$RUNNER_TEMP/ocr-benchmark.log"
+            test "$anmeldungen_ok" -eq 1
       - name: Summarize synthetic emulator network capture
         if: always()
         run: |
@@ -89,6 +95,6 @@ jobs:
             app/build/outputs/androidTest-results/
             ${{ runner.temp }}/ocr-benchmark.log
             ${{ runner.temp }}/ocr-background-test.log
-            ${{ runner.temp }}/anmeldung-email-test.log
+            ${{ runner.temp }}/anmeldung-*.log
             ${{ runner.temp }}/dp-network-summary.txt
           if-no-files-found: warn

@@ -22,8 +22,7 @@ class AnmeldungEmailPraxisTest {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         try {
             warte("credential dialog appears automatically") { credentialSichtbar() }
-            shell("input text 482619")
-            shell("input keyevent KEYCODE_ENTER")
+            pinEingeben()
             warte("archive opened after successful credential") { hatText(activity, R.string.home_archive_total, true) }
             val wurzel = activity.findViewById<android.view.View>(android.R.id.content)
             val archiv = wurzel as android.view.ViewGroup
@@ -50,8 +49,7 @@ class AnmeldungEmailPraxisTest {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         try {
             warte("credential dialog appears before email test") { credentialSichtbar() }
-            shell("input text 482619")
-            shell("input keyevent KEYCODE_ENTER")
+            pinEingeben()
             warte("archive is unlocked before email share") { hatText(activity, R.string.home_archive_total, true) }
             context.startActivity(Intent(context, MainActivity::class.java)
                 .setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, betreff)
@@ -86,8 +84,7 @@ class AnmeldungEmailPraxisTest {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         try {
             warte("credential dialog for central import") { credentialSichtbar() }
-            shell("input text 482619")
-            shell("input keyevent KEYCODE_ENTER")
+            pinEingeben()
             warte("archive opened") { hatText(activity, R.string.home_archive_total, true) }
             warte("central import button") { dialogKnopf(activity, R.string.import_add) }
             warte("six import sources") {
@@ -162,6 +159,17 @@ class AnmeldungEmailPraxisTest {
         assertTrue(context.getSystemService(KeyguardManager::class.java).isDeviceSecure)
         assertTrue(AppSperre.speichern(context, AppSperre.Methode.GERAET))
         assertTrue(AppSperre.speichern(context, AppSperre.Anmeldung()))
+    }
+
+    private fun pinEingeben() {
+        warte("credential window has input focus") {
+            shell("dumpsys window windows").lineSequence().any {
+                "mCurrentFocus=" in it && ("ConfirmLock" in it || "ConfirmDeviceCredential" in it)
+            }
+        }
+        SystemClock.sleep(500)
+        shell("input keyevent KEYCODE_4 KEYCODE_8 KEYCODE_2 KEYCODE_6 KEYCODE_1 KEYCODE_9")
+        shell("input keyevent KEYCODE_ENTER")
     }
 
     private fun credentialSichtbar(): Boolean = shell("dumpsys activity activities")
