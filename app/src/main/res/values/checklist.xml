@@ -1,0 +1,6 @@
+<resources>
+  <string name="checklist_filter">Nach Person, Jahr oder Titel filtern</string>
+  <string name="checklist_selected">Bestätigt</string>
+  <string name="checklist_suggestion">Vorschlag</string>
+  <string name="checklist_in_folder">In dieser Mappe</string>
+</resources>

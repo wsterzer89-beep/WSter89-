@@ -54,7 +54,8 @@ object SynonymKatalog {
             "податкова декларація",
             "الإقرار الضريبي"),
         "Steuerbescheid" to setOf("steuerbescheid", "steuerbescheide",
-            "einkommensteuerbescheid", "einkommensteuerbescheide", "tax assessment",
+            "einkommensteuerbescheid", "einkommensteuerbescheide", "bescheid über einkommensteuer",
+            "bescheid über die einkommensteuer", "bescheid für einkommensteuer", "tax assessment",
             "avis d'imposition",
             "liquidación tributaria",
             "decyzja podatkowa",
@@ -81,8 +82,8 @@ object SynonymKatalog {
             "yıllık ücret vergisi belgesi",
             "річна довідка про утриманий податок із зарплати",
             "شهادة ضريبة الأجور السنوية"),
-        "Renteninformation" to setOf("renteninformation", "renteninformationen",
-            "pension forecast statement",
+        "Renteninformation" to setOf("renteninformation", "renteninformationen", "renten information", "renten informationen",
+            "renten-info", "rentenmitteilung", "pension forecast statement",
             "relevé prévisionnel de retraite",
             "informe de previsión de pensión",
             "informacja o prognozowanej emeryturze",
@@ -131,7 +132,7 @@ object SynonymKatalog {
             "yaşam alanı hesaplaması",
             "розрахунок житлової площі",
             "حساب المساحة السكنية"),
-        "Grundbuchauszug" to setOf("grundbuchauszug", "grundbuchauszüge",
+        "Grundbuchauszug" to setOf("grundbuchauszug", "grundbuchauszüge", "auszug aus dem grundbuch", "grundbuchabschrift",
             "land register extract",
             "extrait du registre foncier",
             "extracto del registro de la propiedad",
@@ -170,7 +171,9 @@ object SynonymKatalog {
             "підтвердження медичного страхування",
             "إثبات التأمين الصحي"),
         "Versicherungspolice" to setOf("versicherungspolice", "versicherungspolicen",
-            "versicherungsschein", "versicherungsscheine", "insurance policy"),
+            "versicherungsschein", "versicherungsscheine", "versicherungsvertrag", "versicherungsunterlagen",
+            "insurance policy", "police d’assurance", "póliza de seguro", "polisa ubezpieczeniowa",
+            "страховой полис", "sigorta poliçesi", "страховий поліс", "وثيقة تأمين"),
         "Arbeitszeugnis" to setOf("arbeitszeugnis", "arbeitszeugnisse", "arbeitsreferenz"),
         "Nebenkostenabrechnung" to setOf("nebenkostenabrechnung", "nebenkostenabrechnungen",
             "betriebskostenabrechnung", "betriebskostenabrechnungen",
@@ -431,8 +434,17 @@ object SynonymKatalog {
     private val musterNachArt: Map<String, List<Regex>> =
         familien.mapValues { (_, woerter) -> woerter.map(::muster) }
 
+    private val kanonischeBegriffe = familien.flatMap { (art, begriffe) ->
+        (begriffe + art).map { normalisieren(it).replace(Regex("[_-]+"), " ") to art }
+    }.toMap()
+
+    fun kanonischeArt(bezeichnung: String): String? =
+        kanonischeBegriffe[normalisieren(bezeichnung).replace(Regex("[_-]+"), " ")]
+
     fun passt(art: String, text: String): Boolean {
-        return fundstellen(text).any { it.first == art }
+        val normal = normalisieren(text)
+        val treffer = musterNachArt[art].orEmpty().any { it.containsMatchIn(normal) }
+        return treffer && (art != "Notarieller Kaufvertrag" || fundstellen(text).any { it.first == art })
     }
 
     fun fundstellen(text: String): List<Pair<String, IntRange>> {

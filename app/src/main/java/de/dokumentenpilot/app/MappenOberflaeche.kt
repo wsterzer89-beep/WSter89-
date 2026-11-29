@@ -69,7 +69,6 @@ internal class MappenOberflaeche(
         val anforderungen = anforderungenFuer(mappe)
         val texte = ocrTexte.toMap()
         val dokumentNamen = inhalt.map { (if (kategorieVon(it.first) == MappenImportRegeln.KATEGORIE) "📋 Suchgrundlage: " else "📄 ") + it.second }
-        var nachweisTreffer: List<List<Pair<String, String>>>? = null
         val namen = (dokumentNamen +
             anforderungen.map { "… ${it.dokumentenart}" }).toMutableList()
         val adapter = android.widget.ArrayAdapter(activity, android.R.layout.simple_list_item_1, namen)
@@ -83,8 +82,7 @@ internal class MappenOberflaeche(
                     val index = position - inhalt.size
                     nachweisAnzeigen(
                         mappe,
-                        anforderungen[index],
-                        nachweisTreffer?.get(index)
+                        anforderungen[index]
                     )
                 }
             }
@@ -130,17 +128,16 @@ internal class MappenOberflaeche(
                     if (Thread.currentThread().isInterrupted) throw InterruptedException()
                     if (cache.getOrPut(dokument.first) { UnterlagenSuche.istAnforderungsschreiben(dokument.second, texte[dokument.first].orEmpty()) }) vorlagenIds.add(dokument.first)
                 }
-                val artenCache = mutableMapOf<String, Set<String>>()
+                val vorhandeneIds = nachweise.map { it.first }.toSet()
                 anforderungen.map { anforderung ->
-                    if (Thread.currentThread().isInterrupted) throw InterruptedException()
-                    val treffer = manuelleTreffer(mappe, anforderung, nachweise, texte, cache) + AssistentSuche.unterlagenZusammenstellen(
-                        nachweise.filter { mappe.nachweisErlaubt(anforderung.dokumentenart, it.first) }, texte, listOf(anforderung), cache, artenCache
-                    ).filterNot { it.first in mappe.manuelleNachweise[anforderung.dokumentenart].orEmpty() }
-                    val vorhanden = treffer.size
+                    val art = anforderung.dokumentenart
+                    val vorhanden = mappe.manuelleNachweise[art].orEmpty().distinct().count {
+                        it in vorhandeneIds && mappe.nachweisErlaubt(art, it)
+                    }
                     val benoetigt = anforderung.anzahl ?: 1
                     val status = if (vorhanden >= benoetigt) "✓" else "○"
                     val anzahl = if (anforderung.anzahl != null) " ($vorhanden/$benoetigt)" else ""
-                    "$status ${anforderung.dokumentenart}$anzahl" to treffer
+                    "$status $art$anzahl"
                 }
             }
             activity.runOnUiThread {
@@ -149,124 +146,123 @@ internal class MappenOberflaeche(
                     dialog.dismiss()
                     return@runOnUiThread
                 }
-                nachweisTreffer = ergebnis.getOrNull()?.map { it.second }
                 adapter.clear()
                 adapter.addAll(inhalt.mapIndexed { index, dokument ->
                     if (dokument.first in vorlagenIds) "📋 Suchgrundlage: ${dokument.second}" else dokumentNamen[index]
                 } +
-                    (ergebnis.getOrNull()?.map { it.first } ?: anforderungen.map { a -> "? ${a.dokumentenart}" }).map { "📋 $it" })
+                    (ergebnis.getOrNull() ?: anforderungen.map { a -> "? ${a.dokumentenart}" }).map { "📋 $it" })
             }
         }
         dialog.setOnDismissListener { arbeit.interrupt() }
         arbeit.start()
     }
 
-    private fun nachweisAnzeigen(
-        mappe: UnterlagenMappe,
-        anforderung: UnterlagenAnforderung,
-        berechneteTreffer: List<Pair<String, String>>? = null
-    ) {
-        val unterlage = anforderung.dokumentenart
-        if (berechneteTreffer != null) {
-            nachweisErgebnisAnzeigen(mappe, anforderung, berechneteTreffer)
-            return
-        }
-        val nachweise = archivDokumente().filter { it.first in mappe.dokumentIds }
+    private fun nachweisAnzeigen(mappe: UnterlagenMappe, anforderung: UnterlagenAnforderung) {
+        if (!zugriffErlaubt()) return
+        val dokumente = archivDokumente()
         val texte = ocrTexte.toMap()
+        val art = anforderung.dokumentenart
+        val bestaetigt = mappe.manuelleNachweise[art].orEmpty().toSet()
+        val ausgeschlossen = mappe.ausgeschlosseneNachweise[art].orEmpty().toSet()
+        val inMappe = mappe.dokumentIds.toSet()
         val anzeige = AssistentArbeitsanzeige(activity)
         anzeige.phase(R.string.assistant_existing)
-        anzeige.fehlendeTexte(nachweise.count { it.first !in texte })
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle(unterlage)
-            .setView(anzeige.layout)
-            .setNegativeButton(activity.getString(R.string.ui_text_000), null)
-            .create()
-        dialog.sicherZeigen()
+        val dialog = AlertDialog.Builder(activity).setTitle(art).setView(anzeige.layout)
+            .setNegativeButton(android.R.string.cancel) { _, _ -> mappeOeffnen(mappe) }.sicherZeigen()
         val arbeit = Thread {
             val ergebnis = runCatching {
-                (manuelleTreffer(mappe, anforderung, nachweise, texte, mutableMapOf()) + AssistentSuche.unterlagenZusammenstellen(nachweise.filter { mappe.nachweisErlaubt(unterlage, it.first) }, texte, listOf(anforderung))).distinctBy { it.first }
+                ChecklistenZuordnung.kandidaten(dokumente, texte, anforderung, inMappe, ausgeschlossen, bestaetigt)
             }
             activity.runOnUiThread {
-                if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                if (!dialog.isShowing || !zugriffErlaubt() || activity.isDestroyed) return@runOnUiThread
                 dialog.dismiss()
-                if (!zugriffErlaubt()) return@runOnUiThread
-                ergebnis.onSuccess { nachweisErgebnisAnzeigen(mappe, anforderung, it) }
-                    .onFailure { Toast.makeText(activity, activity.getString(R.string.ui_text_045), Toast.LENGTH_LONG).sicherZeigen() }
+                ergebnis.onSuccess { nachweisAuswahl(mappe, anforderung, it, bestaetigt) }
+                    .onFailure { Toast.makeText(activity, R.string.assistant_work_failed, Toast.LENGTH_SHORT).sicherZeigen() }
             }
         }
         dialog.setOnDismissListener { arbeit.interrupt() }
         arbeit.start()
     }
 
-    private fun manuelleTreffer(
+    private fun nachweisAuswahl(
         mappe: UnterlagenMappe, anforderung: UnterlagenAnforderung,
-        nachweise: List<Pair<String, String>>, texte: Map<String, String>,
-        cache: MutableMap<String, Boolean>
-    ): List<Pair<String, String>> = nachweise.filter { dokument ->
-        mappe.nachweisErlaubt(anforderung.dokumentenart, dokument.first) &&
-            dokument.first in mappe.manuelleNachweise[anforderung.dokumentenart].orEmpty() &&
-            !cache.getOrPut(dokument.first) {
-                UnterlagenSuche.istAnforderungsschreiben(dokument.second, texte[dokument.first].orEmpty())
-            }
-    }.distinctBy { it.first }
-
-    private fun nachweisErgebnisAnzeigen(mappe: UnterlagenMappe, anforderung: UnterlagenAnforderung, treffer: List<Pair<String, String>>) {
-        if (!zugriffErlaubt()) return
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle(anforderung.dokumentenart)
-            .setNeutralButton("Nachweis zuordnen") { _, _ -> nachweisManuellZuordnen(mappe, anforderung) }
-            .setNegativeButton(activity.getString(R.string.ui_text_002)) { _, _ -> mappeOeffnen(mappe) }
-        if (treffer.isEmpty()) {
-            val fehltText = archivDokumente().any { it.first in mappe.dokumentIds && it.first !in ocrTexte }
-            dialog.setMessage(activity.getString(if (fehltText) R.string.assistant_no_verified_hit else R.string.ui_text_051))
+        kandidaten: List<ChecklistenZuordnung.Kandidat>, bisher: Set<String>
+    ) {
+        val markiert = bisher.toMutableSet()
+        val inhalt = android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
         }
-        else dialog.setItems(treffer.map { it.second }.toTypedArray()) { _, position ->
-            if (!zugriffErlaubt()) return@setItems
-            val dokument = treffer[position]
-            AlertDialog.Builder(activity)
-                .setTitle(dokument.second)
-                .setItems(arrayOf("Öffnen", "Zuordnung entfernen")) aktion@{ _, aktion ->
-                    if (!zugriffErlaubt()) return@aktion
-                    if (aktion == 0) dokumentOeffnen(dokument.first)
-                    else AlertDialog.Builder(activity)
-                        .setTitle("Zuordnung entfernen?")
-                        .setMessage("Nur diese Checklisten-Zuordnung wird entfernt. Das Dokument bleibt in der Mappe und im Archiv.")
-                        .setPositiveButton("Entfernen") { _, _ ->
-                            if (zugriffErlaubt()) {
-                                mappe.nachweisEntfernen(anforderung.dokumentenart, dokument.first)
-                                speichern(mappe)
-                                mappeOeffnen(mappe)
-                            }
-                        }
-                        .setNegativeButton(activity.getString(R.string.ui_text_000)) { _, _ -> nachweisAnzeigen(mappe, anforderung) }
-                        .sicherZeigen()
-                }
-                .setNegativeButton(activity.getString(R.string.ui_text_002)) { _, _ -> nachweisAnzeigen(mappe, anforderung) }
-                .sicherZeigen()
+        val suche = android.widget.EditText(activity).apply {
+            setHint(R.string.checklist_filter)
+            setSingleLine()
         }
-        dialog.sicherZeigen()
-    }
-
-    private fun nachweisManuellZuordnen(mappe: UnterlagenMappe, anforderung: UnterlagenAnforderung) {
-        if (!zugriffErlaubt()) return
-        val kandidaten = archivDokumente().filter { it.first in mappe.dokumentIds }.distinctBy { it.first }
-        val bisher = mappe.manuelleNachweise[anforderung.dokumentenart].orEmpty()
-        val markiert = BooleanArray(kandidaten.size) { kandidaten[it].first in bisher }
-        AlertDialog.Builder(activity)
-            .setTitle(anforderung.dokumentenart)
-            .setMultiChoiceItems(kandidaten.map { it.second }.toTypedArray(), markiert) { _, index, checked ->
-                markiert[index] = checked
-            }
-            .setPositiveButton(activity.getString(R.string.ui_text_005)) { _, _ ->
+        val liste = android.widget.ListView(activity).apply {
+            choiceMode = android.widget.ListView.CHOICE_MODE_MULTIPLE
+        }
+        inhalt.addView(suche)
+        inhalt.addView(liste, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
+        val dialog = AlertDialog.Builder(activity).setTitle(anforderung.dokumentenart).setView(inhalt)
+            .setPositiveButton(R.string.ui_text_005) { _, _ ->
                 if (zugriffErlaubt()) {
-                    mappe.nachweiseZuordnen(anforderung.dokumentenart,
-                        kandidaten.filterIndexed { index, _ -> markiert[index] }.map { it.first })
-                    speichern(mappe)
-                    mappeOeffnen(mappe)
+                    val ids = kandidaten.filter { it.id in markiert }.map { it.id }
+                    runCatching {
+                        verwaltung.aendern(mappe.id) { aktuell ->
+                            (bisher - markiert).forEach { aktuell.nachweisEntfernen(anforderung.dokumentenart, it) }
+                            aktuell.nachweiseZuordnen(anforderung.dokumentenart, ids)
+                            aktuell.dokumentIds.addAll(ids.filterNot { it in aktuell.dokumentIds })
+                        }
+                    }.onSuccess { aktuell -> if (aktuell != null) mappeOeffnen(aktuell) else anzeigen() }
+                        .onFailure { Toast.makeText(activity, R.string.assistant_work_failed, Toast.LENGTH_SHORT).sicherZeigen() }
                 }
             }
-            .setNegativeButton(activity.getString(R.string.ui_text_000)) { _, _ -> mappeOeffnen(mappe) }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> mappeOeffnen(mappe) }
             .sicherZeigen()
+        dialog.window?.setLayout(-1, (activity.resources.displayMetrics.heightPixels * 0.78f).toInt())
+        var arbeit: Thread? = null
+        var sichtbar = kandidaten
+        fun aktualisieren(neu: List<ChecklistenZuordnung.Kandidat>) {
+            sichtbar = neu
+            liste.adapter = android.widget.ArrayAdapter(activity, android.R.layout.simple_list_item_multiple_choice,
+                neu.map {
+                    val label = when {
+                        it.id in bisher -> R.string.checklist_selected
+                        it.vorschlag -> R.string.checklist_suggestion
+                        else -> null
+                    }
+                    val details = listOfNotNull(label, R.string.checklist_in_folder.takeIf { _ -> it.inMappe })
+                        .joinToString(" · ") { res -> activity.getString(res) }
+                    if (details.isBlank()) it.titel else "${it.titel}\n$details"
+                })
+            neu.forEachIndexed { index, kandidat -> liste.setItemChecked(index, kandidat.id in markiert) }
+        }
+        liste.setOnItemClickListener { _, _, position, _ ->
+            val id = sichtbar[position].id
+            if (liste.isItemChecked(position)) markiert.add(id) else markiert.remove(id)
+        }
+        liste.setOnItemLongClickListener { _, _, position, _ ->
+            if (zugriffErlaubt()) dokumentOeffnen(sichtbar[position].id)
+            true
+        }
+        aktualisieren(kandidaten)
+        suche.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val query = s.toString()
+                arbeit?.interrupt()
+                arbeit = Thread {
+                    val woerter = ChecklistenZuordnung.suchwoerter(query)
+                    val treffer = kandidaten.filter {
+                        if (Thread.currentThread().isInterrupted) return@Thread
+                        it.passt(woerter)
+                    }
+                    activity.runOnUiThread {
+                        if (dialog.isShowing && zugriffErlaubt() && suche.text.toString() == query) aktualisieren(treffer)
+                    }
+                }.apply { start() }
+            }
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+        dialog.setOnDismissListener { arbeit?.interrupt() }
     }
 
     private fun dokumentAktionen(
@@ -352,25 +348,18 @@ internal class MappenOberflaeche(
                 fortschritt.phase(R.string.assistant_required)
                 val anforderungen = anforderungenFuer(mappe)
                 fortschritt.phase(R.string.assistant_existing)
-                val (inhalt, archiv) = kandidaten.partition { it.first in dateienInMappe }
-                val cache = mutableMapOf<String, Boolean>()
-                val artenCache = mutableMapOf<String, Set<String>>()
-                // Classify each available document once. Reuse those results for all requirements.
-                for (dokument in kandidaten) {
-                    val text = gesichert[dokument.first].orEmpty()
-                    cache[dokument.first] = UnterlagenSuche.istAnforderungsschreiben(dokument.second, text)
-                    if (cache[dokument.first] == false) {
-                        artenCache[dokument.first] = SynonymKatalog.erkannteArten(dokument.second + " " + text).toSet()
-                    }
-                    fortschritt.dokument(dokument)
+                kandidaten.forEach {
+                    AssistentFortschritt.abbruchPruefen()
+                    fortschritt.dokument(it)
                 }
                 fortschritt.phase(R.string.assistant_assign)
                 val zugeordnet = anforderungen.flatMap { anforderung ->
-                    AssistentSuche.fehlendeUnterlagen(
-                        inhalt.filter { mappe.nachweisErlaubt(anforderung.dokumentenart, it.first) },
-                        archiv.filter { mappe.nachweisErlaubt(anforderung.dokumentenart, it.first) },
-                        gesichert, anforderung, cache, artenCache, kandidat = fortschritt::kandidat
-                    )
+                    val art = anforderung.dokumentenart
+                    ChecklistenZuordnung.kandidaten(kandidaten, gesichert, anforderung, dateienInMappe,
+                        mappe.ausgeschlosseneNachweise[art].orEmpty().toSet(),
+                        mappe.manuelleNachweise[art].orEmpty().toSet())
+                        .filter { it.vorschlag && !it.inMappe }
+                        .map { kandidatenTreffer -> (kandidatenTreffer.id to kandidatenTreffer.titel).also(fortschritt::kandidat) }
                 }
                 fortschritt.phase(R.string.assistant_list)
                 zugeordnet.distinctBy { it.first }
@@ -414,7 +403,7 @@ internal class MappenOberflaeche(
             return
         }
 
-        val markiert = BooleanArray(treffer.size) { true }
+        val markiert = BooleanArray(treffer.size)
 
         AlertDialog.Builder(activity)
             .setTitle(activity.getString(R.string.ui_text_053))

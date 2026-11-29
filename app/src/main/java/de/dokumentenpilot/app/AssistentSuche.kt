@@ -4,6 +4,18 @@ object AssistentSuche {
 
     private fun abbruchPruefen() = AssistentFortschritt.abbruchPruefen()
 
+    private val steuerKontext = Regex(
+        """(?i)(?:veranlagungszeitraum|steuerjahr|einkommensteuer\s+f(?:ü|ue)r|f(?:ü|ue)r\s+das\s+jahr)\s*[:=-]?\s*(20\d{2})"""
+    )
+    private val jahrImTitel = Regex("""(?<!\d)(20\d{2})(?!\d)""")
+
+    internal fun steuerjahr(titel: String, text: String): Int? =
+        steuerKontext.findAll(text).map { it.groupValues[1].toInt() }.distinct().toList()
+            .let { jahre ->
+                if (jahre.isNotEmpty()) jahre.singleOrNull()
+                else jahrImTitel.findAll(titel).map { it.groupValues[1].toInt() }.distinct().singleOrNull()
+            }
+
     private fun monatsSchluessel(
         art: String,
         dateiname: String,
@@ -75,11 +87,7 @@ object AssistentSuche {
                         (anforderung.dokumentenart == "Steuerbescheid" ||
                                                    anforderung.dokumentenart == "Steuererklärung")
                     ) {
-                        val steuerjahr = Regex(
-                            """(?i)(?:veranlagungszeitraum|steuerjahr|(?:einkommen)?steuererkl(?:ä|ae)rung|einkommensteuerbescheid|steuerbescheid|für\s+(?:das\s+jahr\s+)?|einkommensteuer\s+für)\s*[:-]?\s*(20\d{2})"""
-                        ).find(text)?.groupValues?.get(1)?.toIntOrNull()
-
-                        steuerjahr == anforderung.jahr
+                        steuerjahr(dokument.second, ocr) == anforderung.jahr
                     } else {
                         val monat = if (
                             anforderung.dokumentenart == "Gehaltsabrechnungen"
@@ -251,7 +259,7 @@ object AssistentSuche {
             UnterlagenSuche.istGehaltsabrechnung(name, ocr)
         } else {
             !UnterlagenSuche.istAnforderungsschreiben(name, ocr) &&
-                UnterlagenErkennung.passtZuUnterlage(art, "$name $ocr")
+                SynonymKatalog.passt(art, "$name $ocr")
         }
 
     fun ocrSuchePasst(name: String, ocr: String, suche: String): Boolean {

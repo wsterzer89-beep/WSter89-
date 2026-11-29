@@ -1,0 +1,6 @@
+<resources>
+  <string name="checklist_filter">Фильтр по имени, году или названию</string>
+  <string name="checklist_selected">Подтверждено</string>
+  <string name="checklist_suggestion">Предложение</string>
+  <string name="checklist_in_folder">В этой папке</string>
+</resources>

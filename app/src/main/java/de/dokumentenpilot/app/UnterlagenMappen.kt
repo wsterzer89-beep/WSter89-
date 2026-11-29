@@ -27,6 +27,17 @@ data class UnterlagenMappe(
 }
 
 class UnterlagenMappen(private val context: Context) {
+    private companion object {
+        val schreibSperre = Any()
+    }
+
+    fun aendern(id: String, aktion: (UnterlagenMappe) -> Unit): UnterlagenMappe? = synchronized(schreibSperre) {
+        val mappen = laden()
+        val mappe = mappen.find { it.id == id } ?: return@synchronized null
+        aktion(mappe)
+        speichern(mappen)
+        mappe
+    }
 
     fun laden(): MutableList<UnterlagenMappe> {
         val text = ArchivMetadaten.lesen(context, ArchivMetadaten.MAPPEN) { lesen(it) } ?: return mutableListOf()
@@ -80,7 +91,10 @@ class UnterlagenMappen(private val context: Context) {
                                 eintrag.optInt("jahr").takeIf {
                                     it in 2000..2099
                                 }
-                            }
+                            },
+                            monatVon = eintrag.optInt("monatVon").takeIf { it / 100 in 2000..2099 && it % 100 in 1..12 },
+                            monatBis = eintrag.optInt("monatBis").takeIf { it / 100 in 2000..2099 && it % 100 in 1..12 },
+                            namensFilter = eintrag.optString("namensFilter").takeUnless { eintrag.isNull("namensFilter") || it.isBlank() }
                         )
                     )
                 }
@@ -116,7 +130,7 @@ class UnterlagenMappen(private val context: Context) {
         return ergebnis
     }
 
-    fun speichern(mappen: List<UnterlagenMappe>) {
+    fun speichern(mappen: List<UnterlagenMappe>) = synchronized(schreibSperre) {
         val array = JSONArray()
 
         mappen.forEach { mappe ->
@@ -132,6 +146,9 @@ class UnterlagenMappen(private val context: Context) {
                         put("anzahl", anforderung.anzahl ?: JSONObject.NULL)
                         put("neuesteZuerst", anforderung.neuesteZuerst)
                         put("jahr", anforderung.jahr ?: JSONObject.NULL)
+                        put("monatVon", anforderung.monatVon ?: JSONObject.NULL)
+                        put("monatBis", anforderung.monatBis ?: JSONObject.NULL)
+                        put("namensFilter", anforderung.namensFilter ?: JSONObject.NULL)
                     })
                 }
             })

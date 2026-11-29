@@ -293,16 +293,14 @@ class OcrHintergrundDienst : Service() {
     }
 
     private fun mappeErgaenzen(id: String, anforderungen: List<UnterlagenAnforderung>) {
-        val verwaltung = UnterlagenMappen(this)
-        val mappen = verwaltung.laden()
-        val mappe = mappen.find { it.id == id } ?: return
-        for (anforderung in anforderungen) {
-            val art = anforderung.dokumentenart
-            mappe.anforderungen.removeAll { it.dokumentenart == art }
-            mappe.anforderungen.add(anforderung)
-            if (art !in mappe.angeforderteUnterlagen) mappe.angeforderteUnterlagen.add(art)
+        UnterlagenMappen(this).aendern(id) { mappe ->
+            for (anforderung in anforderungen) {
+                val art = anforderung.dokumentenart
+                mappe.anforderungen.removeAll { it.dokumentenart == art }
+                mappe.anforderungen.add(anforderung)
+                if (art !in mappe.angeforderteUnterlagen) mappe.angeforderteUnterlagen.add(art)
+            }
         }
-        verwaltung.speichern(mappen)
     }
 
     private fun anzeigen() {

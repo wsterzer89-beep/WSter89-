@@ -1,0 +1,6 @@
+<resources>
+  <string name="checklist_filter">تصفية حسب الشخص أو السنة أو العنوان</string>
+  <string name="checklist_selected">مؤكد</string>
+  <string name="checklist_suggestion">اقتراح</string>
+  <string name="checklist_in_folder">في هذا المجلد</string>
+</resources>
