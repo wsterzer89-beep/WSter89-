@@ -26,3 +26,20 @@ Der Steuerzeitraum aus einem eindeutigen Inhaltsmerkmal hat Vorrang vor einem
 Jahr im Dateinamen. Fehlt er, kann ein eindeutiges Dateinamenjahr einen Vorschlag
 stützen. Bei mehreren möglichen Jahren bleibt das Dokument manuell auswählbar.
 Die Zuordnung verwendet den bestehenden Textindex und startet keine OCR.
+
+## Prüfung der automatischen Zusammenstellung
+
+Die Sammelsuche verlor nach der Erkennung die Verbindung zwischen einem
+Vorschlag und den Checklistenpunkten. Die Übernahme legte gewählte Dokumente
+nur in die Mappe. Passende Dokumente, die schon in der Mappe lagen, kamen in
+der Vorschlagsliste nicht vor. Dadurch konnten offene Punkte trotz geeigneter
+und gewählter Belege weiterhin offen bleiben.
+
+Die Sammelsuche behält jetzt die möglichen Checklistenpunkte je Dokument,
+zeigt vorhandene Belege zuerst und markiert keine Auswahl vorab. Bei
+Übernahme wird ein eindeutig zugeordneter Checklistenpunkt bestätigt.
+Mehrdeutige Vorschläge können in der Mappe abgelegt und anschließend
+gezielt zugeordnet werden. Der Speicherschritt prüft aktuelle Ausschlüsse
+und überspringt aus dem Archiv entfernte Belege. Der Dokumentenassistent
+berücksichtigt außerdem Namensbestandteile in Dateinamen mit Unterstrichen
+und lokalisierte Bezeichnungen in strukturierten Anfragen.

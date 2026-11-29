@@ -342,7 +342,6 @@ internal class MappenOberflaeche(
     private fun passendeDokumenteSuchen(mappe: UnterlagenMappe) {
         if (!zugriffErlaubt()) return
         val kandidaten = archivDokumente().distinctBy { it.first }
-        val dateienInMappe = mappe.dokumentIds.toSet()
         val gesichert = ocrTexte.toMap()
         val fehlend = kandidaten.map { it.first }.filterNot { gesichert.containsKey(it) }
         val anzeige = AssistentArbeitsanzeige(activity)
@@ -378,16 +377,10 @@ internal class MappenOberflaeche(
                     fortschritt.dokument(it)
                 }
                 fortschritt.phase(R.string.assistant_assign)
-                val zugeordnet = anforderungen.flatMap { anforderung ->
-                    val art = anforderung.dokumentenart
-                    ChecklistenZuordnung.kandidaten(kandidaten, gesichert, anforderung, dateienInMappe,
-                        mappe.ausgeschlosseneNachweise[art].orEmpty().toSet(),
-                        mappe.manuelleNachweise[art].orEmpty().toSet())
-                        .filter { it.vorschlag && !it.inMappe }
-                        .map { kandidatenTreffer -> (kandidatenTreffer.id to kandidatenTreffer.titel).also(fortschritt::kandidat) }
-                }
+                val zugeordnet = AutomatischeUnterlagen.vorschlagen(kandidaten, gesichert, mappe,
+                    anforderungen, fortschritt::kandidat)
                 fortschritt.phase(R.string.assistant_list)
-                zugeordnet.distinctBy { it.first }
+                zugeordnet
             }
             activity.runOnUiThread {
                 if (!dialog.isShowing || !zugriffErlaubt()) return@runOnUiThread
@@ -415,7 +408,7 @@ internal class MappenOberflaeche(
         arbeit.start()
     }
 
-    private fun suchErgebnisAnzeigen(mappe: UnterlagenMappe, treffer: List<Pair<String, String>>, fehlend: Int) {
+    private fun suchErgebnisAnzeigen(mappe: UnterlagenMappe, treffer: List<AutomatischeUnterlagen.Vorschlag>, fehlend: Int) {
         if (!zugriffErlaubt()) return
 
         if (treffer.isEmpty()) {
@@ -433,21 +426,30 @@ internal class MappenOberflaeche(
         AlertDialog.Builder(activity)
             .setTitle(activity.getString(R.string.ui_text_053))
             .setMultiChoiceItems(
-                treffer.map { it.second }.toTypedArray(),
+                treffer.map { vorschlag ->
+                    val details = if (vorschlag.arten.size == 1) vorschlag.arten.single()
+                        else activity.getString(R.string.assistant_uncertain_label)
+                    val ort = if (vorschlag.inMappe) " · " + activity.getString(R.string.checklist_in_folder) else ""
+                    "${vorschlag.titel}\n$details$ort"
+                }.toTypedArray(),
                 markiert
             ) { _, position, ausgewaehlt ->
                 markiert[position] = ausgewaehlt
             }
             .setPositiveButton(activity.getString(R.string.ui_text_054)) { _, _ ->
-                treffer.forEachIndexed { index, dokument ->
-                    if (markiert[index] &&
-                        dokument.first !in mappe.dokumentIds
-                    ) {
-                        mappe.dokumentIds.add(dokument.first)
-                    }
+                if (!zugriffErlaubt()) return@setPositiveButton
+                val auswahl = treffer.filterIndexed { index, _ -> markiert[index] }
+                if (auswahl.isEmpty()) {
+                    mappeOeffnen(mappe)
+                    return@setPositiveButton
                 }
-                speichern(mappe)
-                mappeOeffnen(mappe)
+                val ids = archivDokumente().map { it.first }.toSet()
+                runCatching {
+                    verwaltung.aendern(mappe.id) { aktuell ->
+                        AutomatischeUnterlagen.uebernehmen(aktuell, auswahl, ids)
+                    }
+                }.onSuccess { aktuell -> if (aktuell == null) anzeigen() else mappeOeffnen(aktuell) }
+                    .onFailure { Toast.makeText(activity, R.string.assistant_work_failed, Toast.LENGTH_SHORT).sicherZeigen() }
             }
             .setNegativeButton(activity.getString(R.string.ui_text_000)) { _, _ ->
                 mappeOeffnen(mappe)

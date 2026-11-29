@@ -56,10 +56,12 @@ object AssistentSuche {
 
         val eindeutigeDokumente = dokumente.distinctBy { it.first }
         for (anforderung in anforderungen) {
-            val istGehaltsabrechnung = anforderung.dokumentenart == "Gehaltsabrechnungen"
+            val art = SynonymKatalog.kanonischeArt(anforderung.dokumentenart) ?: anforderung.dokumentenart
+            val namensWoerter = anforderung.namensFilter?.let(ChecklistenZuordnung::suchwoerter)
+            val istGehaltsabrechnung = art == "Gehaltsabrechnungen"
             val neuesteZuerst = anforderung.neuesteZuerst || istGehaltsabrechnung
             val istMonatsdokument = istGehaltsabrechnung ||
-                anforderung.dokumentenart == "Kontoauszüge"
+                art == "Kontoauszüge"
             val kandidaten = eindeutigeDokumente.filter { dokument ->
                 abbruchPruefen()
                 try {
@@ -72,7 +74,7 @@ object AssistentSuche {
                     val passt = if (istGehaltsabrechnung) {
                         UnterlagenSuche.istGehaltsabrechnung(dokument.second, ocr)
                     } else {
-                        anforderung.dokumentenart in erkannteArten.getOrPut(dokument.first) {
+                        art in erkannteArten.getOrPut(dokument.first) {
                             (SynonymKatalog.erkannteArten(dokument.second) + SynonymKatalog.erkannteArten(ocr)).toSet()
                         }
                     }
@@ -82,18 +84,18 @@ object AssistentSuche {
                         true
                     } else if (
                         !istMonatsdokument &&
-                        anforderung.dokumentenart != "Steuerbescheid" &&
-                       anforderung.dokumentenart != "Steuererklärung"
+                        art != "Steuerbescheid" &&
+                       art != "Steuererklärung"
                     ) {
                         AssistentDatum.dokumentMonat(dokument.second, ocr)?.div(100) == anforderung.jahr
                     } else if (
-                        (anforderung.dokumentenart == "Steuerbescheid" ||
-                                                   anforderung.dokumentenart == "Steuererklärung")
+                        (art == "Steuerbescheid" ||
+                                                   art == "Steuererklärung")
                     ) {
                         steuerjahr(dokument.second, ocr) == anforderung.jahr
                     } else {
                         val monat = if (
-                            anforderung.dokumentenart == "Gehaltsabrechnungen"
+                            art == "Gehaltsabrechnungen"
                         ) {
                             AssistentDatum.abrechnungsmonat(
                                 dokument.second, ocr
@@ -111,26 +113,22 @@ object AssistentSuche {
                     val passtZumZeitraum = if (anforderung.monatVon == null || anforderung.monatBis == null) {
                         true
                     } else {
-                        val monat = when (anforderung.dokumentenart) {
+                        val monat = when (art) {
                             "Gehaltsabrechnungen" -> AssistentDatum.abrechnungsmonat(dokument.second, ocr)
                             "Kontoauszüge" -> AssistentDatum.kontoauszugsmonat(dokument.second, ocr)
                             else -> AssistentDatum.dokumentMonat(dokument.second, ocr)
                         }
                         monat != null && monat in anforderung.monatVon..anforderung.monatBis
                     }
-                    val passtZumNamen = anforderung.namensFilter?.let { name ->
-                        val normal = SynonymKatalog.normalisieren(name)
-                        normal.isNotBlank() && Regex(
-                            """(?<![\p{L}\p{N}])""" + Regex.escape(normal) + """(?![\p{L}\p{N}])"""
-                        ).containsMatchIn(SynonymKatalog.normalisieren(dokument.second) + " " + SynonymKatalog.normalisieren(ocr))
-                    } ?: true
+                    val passtZumNamen = namensWoerter == null || (namensWoerter.isNotEmpty() &&
+                        ChecklistenZuordnung.suchwoerter(dokument.second + " " + ocr).containsAll(namensWoerter))
                     passtZumJahr && passtZumZeitraum && passtZumNamen
                 } finally { geprueft(dokument) }
             }
 
             fun monatVon(dokument: Pair<String, String>): Int? {
                 val ocr = ocrTexte[dokument.first] ?: ""
-                return when (anforderung.dokumentenart) {
+                return when (art) {
                     "Gehaltsabrechnungen" -> AssistentDatum.abrechnungsmonat(dokument.second, ocr)
                     "Kontoauszüge" -> AssistentDatum.kontoauszugsmonat(dokument.second, ocr)
                     else -> AssistentDatum.dokumentMonat(dokument.second, ocr)
@@ -144,7 +142,7 @@ object AssistentSuche {
                 val monate = mutableSetOf<String>()
                 val mitMonat = sortiert.filter { dokument ->
                     val schluessel = monatsSchluessel(
-                        anforderung.dokumentenart,
+                        art,
                         dokument.second,
                         ocrTexte[dokument.first].orEmpty()
                     )
