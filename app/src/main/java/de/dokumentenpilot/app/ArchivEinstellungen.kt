@@ -19,12 +19,29 @@ internal class ArchivEinstellungen(private val context: Context, private val nam
         }
     }
 
+    fun alleLesen(): Map<String, String> {
+        val daten = prefs.all
+        if (daten.isEmpty()) return emptyMap()
+        val key = ArchivSchluessel.holen(context)
+        return daten.mapNotNull { (id, wert) ->
+            if (wert !is String) return@mapNotNull null
+            if (!wert.startsWith(PREFIX)) return@mapNotNull id to lesen(id)!!
+            val bytes = ArchivKryptografie.entschluesseln(
+                Base64.decode(wert.removePrefix(PREFIX), Base64.NO_WRAP), key, aad(id))
+            try { id to bytes.toString(Charsets.UTF_8) } finally { bytes.fill(0) }
+        }.toMap()
+    }
+
     fun speichern(eintrag: String, wert: String?): Boolean = synchronized(lock) {
         if (wert == null) return@synchronized prefs.edit().remove(eintrag).commit()
         val key = ArchivSchluessel.holen(context, erzeugen = true)
+        prefs.edit().putString(eintrag, verschluesseln(eintrag, wert, key)).commit()
+    }
+
+    private fun verschluesseln(eintrag: String, wert: String, key: javax.crypto.SecretKey): String {
         val klartext = wert.toByteArray(Charsets.UTF_8)
         val daten = try { ArchivKryptografie.verschluesseln(klartext, key, aad(eintrag)) } finally { klartext.fill(0) }
-        prefs.edit().putString(eintrag, PREFIX + Base64.encodeToString(daten, Base64.NO_WRAP)).commit()
+        return PREFIX + Base64.encodeToString(daten, Base64.NO_WRAP)
     }
 
     private fun aad(eintrag: String) = "de.dokumentenpilot.pref.v1:$name:$eintrag".toByteArray(Charsets.UTF_8)
@@ -44,15 +61,18 @@ internal class ArchivEinstellungen(private val context: Context, private val nam
             }
         }
 
-        fun migrieren(context: Context) {
+        fun migrieren(context: Context) = synchronized(lock) {
             for (name in speicher) {
                 val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
                 val ziel = ArchivEinstellungen(context, name)
-                prefs.all.forEach { (id, wert) ->
-                    if (wert is String && !wert.startsWith(PREFIX) && (name != NAMEN || id.startsWith("name:"))) {
-                        ziel.lesen(id)
-                    }
+                val alt = prefs.all.filter { (id, wert) ->
+                    wert is String && !wert.startsWith(PREFIX) && (name != NAMEN || id.startsWith("name:"))
                 }
+                if (alt.isEmpty()) continue
+                val key = ArchivSchluessel.holen(context, erzeugen = true)
+                val editor = prefs.edit()
+                for ((id, wert) in alt) editor.putString(id, ziel.verschluesseln(id, wert as String, key))
+                check(editor.commit())
             }
         }
     }

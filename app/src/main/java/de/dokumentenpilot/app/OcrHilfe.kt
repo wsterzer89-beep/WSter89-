@@ -46,13 +46,26 @@ object OcrHilfe {
                                         fortschritt: (Int, Int) -> Unit): Ergebnis =
         textAusPdf(context, pdfDaten, mlKitAktiv = true, fortschritt = fortschritt)
 
+    @Synchronized
+    internal fun textAusPdfFortsetzen(
+        context: Context, pdf: ByteArray, stand: OcrZwischenstand,
+        verarbeiten: (Int, Int) -> Unit, vorSpeichern: () -> Unit, gespeichert: (Int, Int) -> Unit
+    ): Ergebnis = textAusPdf(context, pdf, mlKitAktiv = true, fortschritt = verarbeiten,
+        vorhanden = stand::lesen, seiteSpeichern = { seite, gesamt, text ->
+            vorSpeichern()
+            stand.speichern(seite, gesamt, text)
+            gespeichert(seite, gesamt)
+        })
+
     @androidx.annotation.VisibleForTesting
     @Synchronized
     internal fun textAusPdfNurRaster(context: Context, pdfDaten: ByteArray): String =
         textAusPdf(context, pdfDaten, mlKitAktiv = true, textebene = false).text
 
     private fun textAusPdf(context: Context, pdfDaten: ByteArray, mlKitAktiv: Boolean,
-                           textebene: Boolean = true, fortschritt: (Int, Int) -> Unit = { _, _ -> }): Ergebnis {
+                           textebene: Boolean = true, fortschritt: (Int, Int) -> Unit = { _, _ -> },
+                           vorhanden: (Int, Int) -> String? = { _, _ -> null },
+                           seiteSpeichern: (Int, Int, String?) -> Unit = { _, _, _ -> }): Ergebnis {
         val temporaereDatei = File.createTempFile(
             "ocr_",
             ".pdf",
@@ -93,7 +106,16 @@ object OcrHilfe {
                         for (seiteNummer in 0 until renderer.pageCount) {
 
                             if (Thread.currentThread().isInterrupted) throw InterruptedException()
-                            fortschritt(seiteNummer + 1, renderer.pageCount)
+                            val nummer = seiteNummer + 1
+                            val gesamt = renderer.pageCount
+                            val indexiert = vorhanden(nummer, gesamt)
+                            if (indexiert != null) {
+                                erkannteTexte.append(indexiert).append("\n")
+                                continue
+                            }
+                            fortschritt(nummer, gesamt)
+                            val seiteBeginn = erkannteTexte.length
+                            try {
                             renderer.openPage(seiteNummer).use seitenVerarbeitung@{ seite ->
                                 val eingebetteterText = if (textebene && Build.VERSION.SDK_INT >= 35) runCatching {
                                     val inhalte = seite.textContents
@@ -274,6 +296,18 @@ object OcrHilfe {
                                     }
                                 }
                             }
+                            } catch (e: InterruptedException) {
+                                throw e
+                            } catch (e: Exception) {
+                                if (Thread.currentThread().isInterrupted) throw InterruptedException()
+                                erkannteTexte.setLength(seiteBeginn)
+                                if (ersterFehler == null) ersterFehler = e
+                            }
+                            if (Thread.currentThread().isInterrupted) throw InterruptedException()
+                            val text = erkannteTexte.substring(seiteBeginn).trim()
+                                .takeIf { wert -> wert.any(Char::isLetterOrDigit) }
+                            if (text == null) unvollstaendig = true
+                            seiteSpeichern(nummer, gesamt, text)
                         }
                     } finally {
                         try {

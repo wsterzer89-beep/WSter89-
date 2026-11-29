@@ -50,7 +50,7 @@ class OcrHintergrundDienst : Service() {
     private val queue by lazy { OcrWarteschlange(this) }
     private val manager by lazy { getSystemService(NotificationManager::class.java) }
     private val handler = Handler(Looper.getMainLooper())
-    private var lease: OcrFreigabe? = null
+    @Volatile private var lease: OcrFreigabe? = null
     private var lauf: Lauf? = null
     private var wecker: PowerManager.WakeLock? = null
     private var seite = 0
@@ -58,7 +58,8 @@ class OcrHintergrundDienst : Service() {
     private var erledigt = 0
     private var fehler = 0
     private var warForeground = false
-    private var autorisierungFehlt = false
+    @Volatile private var autorisierungFehlt = false
+    private var letzteMeldung: Triple<Status, Int, Int>? = null
     private val pruefen = Runnable { weiter() }
     private val strom = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = weiter()
@@ -88,6 +89,7 @@ class OcrHintergrundDienst : Service() {
                 try {
                     startForeground(NOTIF, meldung(R.string.ocr_background_running))
                     warForeground = true
+                    letzteMeldung = null
                     lease = eingang.freigabe
                     autorisierungFehlt = false
                     erledigt = 0
@@ -150,8 +152,8 @@ class OcrHintergrundDienst : Service() {
                 return
             }
             // elapsedRealtime includes deep sleep. Recheck before accessing or committing a PDF.
-            val rest = freigabe.bis?.minus(SystemClock.elapsedRealtime()) ?: 1000L
-            handler.postDelayed(pruefen, rest.coerceIn(1L, 1000L))
+            val rest = freigabe.bis?.minus(SystemClock.elapsedRealtime()) ?: 15_000L
+            handler.postDelayed(pruefen, rest.coerceIn(1L, 15_000L))
         }
         val auftraege = queue.auftraege().filter { freigabe == null || it.id in freigabe.ids }
         val aktiv = lauf
@@ -179,42 +181,78 @@ class OcrHintergrundDienst : Service() {
         seite = 0
         seiten = 0
         anzeigen()
-        val deadline = lease?.bis
         if (lease != null) wecken()
 
         arbeiter.execute {
             val id = auftrag.id
-            var resultat: OcrHilfe.Ergebnis? = null
-            var bereitsIndexiert = false
-            var anforderungen = emptyList<UnterlagenAnforderung>()
-            fun arbeitErlaubt() = !job.abgebrochen && (deadline == null || SystemClock.elapsedRealtime() < deadline)
-            try {
-                if (job.beginnen() && arbeitErlaubt() && dokumentIdVorhanden(id)) {
-                    bereitsIndexiert = runCatching { ocrLesen(this, id).isNotBlank() }.getOrDefault(false)
-                    if (!bereitsIndexiert && arbeitErlaubt()) {
-                        val pdf = archivLesen(id)
-                        try {
-                            if (arbeitErlaubt()) resultat = OcrHilfe.textAusPdfMitFortschritt(this, pdf) { seite, gesamt ->
-                                if (!arbeitErlaubt()) throw InterruptedException()
-                                handler.post {
-                                    if (lauf === job && !job.abgebrochen) {
-                                        this.seite = seite
-                                        this.seiten = gesamt
-                                        anzeigen()
-                                    }
-                                }
-                            }
-                        } finally { pdf.fill(0) }
-                        if (arbeitErlaubt() && auftrag.mappe != null)
-                            anforderungen = resultat?.text?.let(UnterlagenErkennung::anforderungenErkennen).orEmpty()
+            var fertig = false
+            var indexNeu = false
+            var fehlerhaft = false
+            var zuletzt = 0L
+            fun pruefen() {
+                if (job.abgebrochen || Thread.currentThread().isInterrupted ||
+                    !erlaubt(auftrag) || !queue.enthaelt(id)) throw InterruptedException()
+            }
+            fun fortschritt(nummer: Int, gesamt: Int, sofort: Boolean = false) {
+                val jetzt = SystemClock.elapsedRealtime()
+                if (!sofort && nummer != gesamt && jetzt - zuletzt < 350L) return
+                zuletzt = jetzt
+                handler.post {
+                    if (lauf === job && !job.abgebrochen) {
+                        seite = nummer
+                        seiten = gesamt
+                        anzeigen()
                     }
                 }
+            }
+            try {
+                if (!job.beginnen()) throw InterruptedException()
+                pruefen()
+                if (!dokumentIdVorhanden(id)) {
+                    queue.abschliessen(id)
+                } else if (!(auftrag.manuell && queue.unvollstaendig(id)) &&
+                    runCatching { ocrLesen(this, id).isNotBlank() }.getOrDefault(false)) {
+                    queue.abschliessen(id, unvollstaendig = queue.unvollstaendig(id))
+                    OcrZwischenstand.ordner(this, id).deleteRecursively()
+                } else {
+                    val key = schluessel()
+                    val pdf = archivLesen(id, key)
+                    try {
+                        pruefen()
+                        val stand = OcrZwischenstand(this, id, key, pdf)
+                        val erkannt = OcrHilfe.textAusPdfFortsetzen(this, pdf, stand,
+                            verarbeiten = { nummer, gesamt ->
+                                pruefen()
+                                fortschritt(nummer, gesamt, sofort = zuletzt == 0L)
+                            }, vorSpeichern = { pruefen() }, gespeichert = { nummer, gesamt ->
+                                fortschritt(nummer, gesamt)
+                            })
+                        val anforderungen = if (auftrag.mappe != null)
+                            UnterlagenErkennung.anforderungenErkennen(erkannt.text) else emptyList()
+                        pruefen()
+                        if (!dokumentIdVorhanden(id)) throw InterruptedException()
+                        ocrSpeichern(id, erkannt.text, key) { pruefen() }
+                        if (dokumentIdVorhanden(id)) {
+                            queue.abschliessen(id, unvollstaendig = erkannt.unvollstaendig)
+                            indexNeu = true
+                            auftrag.mappe?.let {
+                                if (anforderungen.isNotEmpty()) runCatching { mappeErgaenzen(it, anforderungen) }
+                            }
+                        } else ocrDatei(this, id).delete()
+                        if (!erkannt.unvollstaendig) stand.loeschen()
+                    } finally { pdf.fill(0) }
+                }
+                fertig = true
+            } catch (_: InterruptedException) {
+                // Keep every atomically completed page for a newly authorized run.
             } catch (_: Exception) {
-                resultat = null
+                if (!job.abgebrochen && !Thread.currentThread().isInterrupted && erlaubt(auftrag) && queue.enthaelt(id)) {
+                    queue.abschliessen(id, fehler = true)
+                    fehlerhaft = true
+                }
             } finally {
                 job.verlassen()
                 Thread.interrupted()
-
             }
             handler.post {
                 if (lauf !== job) return@post
@@ -222,22 +260,11 @@ class OcrHintergrundDienst : Service() {
                 schlafen()
                 seite = 0
                 seiten = 0
-                if (!job.abgebrochen && erlaubt(auftrag) && queue.auftraege().any { it.id == id }) {
-                    if (!dokumentIdVorhanden(id)) {
-                        queue.abschliessen(id)
-                    } else if (bereitsIndexiert) {
-                        queue.abschliessen(id, unvollstaendig = queue.unvollstaendig(id))
-                    } else {
-                        val erkannt = resultat
-                        val ok = erkannt != null && runCatching { ocrSpeichern(id, erkannt.text) }.isSuccess
-                        queue.abschliessen(id, fehler = !ok, unvollstaendig = ok && erkannt?.unvollstaendig == true)
-                        if (lease != null) { if (ok) erledigt++ else fehler++ }
-                        if (ok) {
-                            auftrag.mappe?.let { if (anforderungen.isNotEmpty()) runCatching { mappeErgaenzen(it, anforderungen) } }
-                            beobachter?.invoke(status, id)
-                        }
-                    }
+                if (lease != null) {
+                    if (indexNeu) erledigt++
+                    if (fehlerhaft) fehler++
                 }
+                if (fertig || fehlerhaft) beobachter?.invoke(status, id.takeIf { indexNeu })
                 weiter()
             }
         }
@@ -247,16 +274,17 @@ class OcrHintergrundDienst : Service() {
         FamilienArchivAustausch.gueltig(id) && File(filesDir, "dokumente/$id").isFile &&
             FamilienArchivDaten.indexLesen(this).any { it.first == id }
 
-    private fun archivLesen(id: String): ByteArray =
-        ArchivKryptografie.entschluesseln(File(filesDir, "dokumente/$id").readBytes(), schluessel())
+    private fun archivLesen(id: String, key: SecretKey): ByteArray =
+        ArchivKryptografie.entschluesseln(File(filesDir, "dokumente/$id").readBytes(), key)
 
-    private fun ocrSpeichern(id: String, text: String) {
+    private fun ocrSpeichern(id: String, text: String, key: SecretKey, pruefen: () -> Unit) {
         val klartext = text.toByteArray(Charsets.UTF_8)
-        val verschluesselt = try { ArchivKryptografie.verschluesseln(klartext, schluessel()) } finally { klartext.fill(0) }
+        val verschluesselt = try { ArchivKryptografie.verschluesseln(klartext, key) } finally { klartext.fill(0) }
         val datei = AtomicFile(ocrDatei(this, id))
         val ausgabe = datei.startWrite()
         try {
             ausgabe.write(verschluesselt)
+            pruefen()
             datei.finishWrite(ausgabe)
         } catch (e: Exception) {
             datei.failWrite(ausgabe)
@@ -278,14 +306,21 @@ class OcrHintergrundDienst : Service() {
     }
 
     private fun anzeigen() {
-        status = Status(lauf?.takeUnless { it.abgebrochen }?.auftrag?.id, seite, seiten, lease != null)
-        beobachter?.invoke(status, null)
-        if (warForeground && lease != null && sichtbareMeldungErlaubt()) {
-            manager.notify(NOTIF, meldung(when {
-                queue.pausiert -> R.string.ocr_background_paused
-                lauf == null -> R.string.ocr_background_waiting
-                else -> R.string.ocr_background_running
-            }))
+        val neu = Status(lauf?.takeUnless { it.abgebrochen }?.auftrag?.id, seite, seiten, lease != null)
+        if (status != neu) {
+            status = neu
+            beobachter?.invoke(status, null)
+        }
+        val freigabe = lease ?: return
+        val titel = when {
+            queue.pausiert -> R.string.ocr_background_paused
+            lauf == null -> R.string.ocr_background_waiting
+            else -> R.string.ocr_background_running
+        }
+        val stand = Triple(neu, titel, queue.auftraege().count { it.id in freigabe.ids })
+        if (warForeground && stand != letzteMeldung && sichtbareMeldungErlaubt()) {
+            letzteMeldung = stand
+            manager.notify(NOTIF, meldung(titel))
         }
     }
 
@@ -374,7 +409,7 @@ class OcrHintergrundDienst : Service() {
         private const val NOTIF = 90
         private const val ABSCHLUSS = 91
         private val arbeiter = Executors.newSingleThreadExecutor()
-        private var vordergrund: Context? = null
+        @Volatile private var vordergrund: Context? = null
         private var instanz: OcrHintergrundDienst? = null
         private var ausstehend: Start? = null
         internal var status = Status()

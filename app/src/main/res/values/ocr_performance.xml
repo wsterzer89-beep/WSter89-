@@ -1,0 +1,6 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="ocr_loading_archive">Archiv wird vorbereitet …</string>
+    <string name="ocr_aktiv_ausserhalb">Außerhalb der App autorisiert</string>
+    <string name="ocr_nur_innerhalb">Nur innerhalb der App</string>
+    <string name="ocr_visible_documents">Dokumente: %1$d</string>
+</resources>
