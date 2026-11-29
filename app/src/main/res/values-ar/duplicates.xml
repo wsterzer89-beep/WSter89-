@@ -10,4 +10,6 @@
     <string name="duplicate_open">فتح المستند الموجود</string>
     <string name="duplicate_previous">الصفحة السابقة</string>
     <string name="duplicate_next">الصفحة التالية</string>
+    <string name="duplicate_yes">نعم</string>
+    <string name="duplicate_no">لا</string>
 </resources>

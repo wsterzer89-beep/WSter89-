@@ -2614,8 +2614,8 @@ class MainActivity : Activity() {
                     mappen.joinToString(", ").ifBlank { getString(R.string.external_import_no_folder) }))
             }
             dialog = AlertDialog.Builder(this).setTitle(titel).setMessage(infos.joinToString("\n\n"))
-                .setPositiveButton(android.R.string.yes) { _, _ -> antwort.complete(true) }
-                .setNegativeButton(android.R.string.no) { _, _ -> antwort.complete(false) }
+                .setPositiveButton(R.string.duplicate_yes) { _, _ -> antwort.complete(true) }
+                .setNegativeButton(R.string.duplicate_no) { _, _ -> antwort.complete(false) }
                 .setNeutralButton(R.string.duplicate_open, null)
                 .setOnDismissListener { antwort.complete(false) }.sitzungDialogAnzeigen()
             dialog?.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {

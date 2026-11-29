@@ -10,4 +10,6 @@
     <string name="duplicate_open">Открыть существующий документ</string>
     <string name="duplicate_previous">Предыдущая страница</string>
     <string name="duplicate_next">Следующая страница</string>
+    <string name="duplicate_yes">Да</string>
+    <string name="duplicate_no">Нет</string>
 </resources>

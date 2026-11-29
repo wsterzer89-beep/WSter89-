@@ -10,4 +10,6 @@
     <string name="duplicate_open">Mevcut belgeyi aç</string>
     <string name="duplicate_previous">Önceki sayfa</string>
     <string name="duplicate_next">Sonraki sayfa</string>
+    <string name="duplicate_yes">Evet</string>
+    <string name="duplicate_no">Hayır</string>
 </resources>

@@ -10,4 +10,6 @@
     <string name="duplicate_open">Abrir documento existente</string>
     <string name="duplicate_previous">Página anterior</string>
     <string name="duplicate_next">Página siguiente</string>
+    <string name="duplicate_yes">Sí</string>
+    <string name="duplicate_no">No</string>
 </resources>

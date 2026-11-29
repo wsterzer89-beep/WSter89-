@@ -69,11 +69,11 @@ class AnmeldungEmailPraxisTest {
             val ersteIds = FamilienArchivDaten.indexLesen(context).filter { betreff in it.second }.map { it.first }.toSet()
             assertTrue(ersteIds.size == 1)
             teilenUndAblageAnfragen()
-            warte("reject exact duplicate") { dialogKnopf(activity, android.R.string.no) }
+            warte("reject exact duplicate") { dialogKnopf(activity, R.string.duplicate_no) }
             warte("duplicate rejection completed") { dialogKnopf(activity, android.R.string.ok) }
             assertTrue(FamilienArchivDaten.indexLesen(context).filter { betreff in it.second }.map { it.first }.toSet() == ersteIds)
             teilenUndAblageAnfragen()
-            warte("allow exact duplicate") { dialogKnopf(activity, android.R.string.yes) }
+            warte("allow exact duplicate") { dialogKnopf(activity, R.string.duplicate_yes) }
             warte("duplicate saved separately") {
                 val ids = FamilienArchivDaten.indexLesen(context).filter { betreff in it.second }.map { it.first }.toSet()
                 val neu = (ids - ersteIds).singleOrNull()
