@@ -9,7 +9,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class ExternerImportTest {
@@ -37,9 +36,8 @@ class ExternerImportTest {
     }
 
     @Test fun lesbarerSynthetischerProviderLiefertPdfUndLaesstQuelleUnveraendert() {
-        val pfad = File(File(context.cacheDir, "pdf_vorschau").apply { mkdirs() }, "import-synthetisch.pdf")
         val bytes = checkNotNull(FamilienTestPdf.erstellen("demo-1"))
-        pfad.writeBytes(bytes)
+        val pfad = TemporaerePdfFreigabe.erstellen(context, "pdf_vorschau", "import-synthetisch.pdf", bytes.copyOf())
         try {
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", pfad)
             val datei = ExternerImport.laden(context.contentResolver, ExternerImport.Quelle(uri, "application/pdf"),
@@ -61,5 +59,13 @@ class ExternerImportTest {
         } finally {
             pfad.delete()
         }
+    }
+    @Test fun abgelaufeneFreigabeKannNichtErneutGeoeffnetWerden() {
+        val bytes = "%PDF-1.4\nSynthetische Daten".toByteArray()
+        val pfad = TemporaerePdfFreigabe.erstellen(context, "pdf_versand", "zeit.pdf", bytes, dauerMs = 250)
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", pfad)
+        android.os.SystemClock.sleep(350)
+        assertTrue(runCatching { context.contentResolver.openFileDescriptor(uri, "r") }.isFailure)
+        assertTrue(bytes.all { it == 0.toByte() })
     }
 }

@@ -57,8 +57,10 @@ class MainActivity : Activity() {
         getSharedPreferences(FamilienArchivDaten.AENDERUNGEN, MODE_PRIVATE)
     }
     private val archivAenderungsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-        dokumenteLaden()
-        if (entsperrt && appImVordergrund && !startseiteAktiv) listeAktualisieren()
+        if (entsperrt && appImVordergrund) {
+            dokumenteLaden()
+            if (!startseiteAktiv) listeAktualisieren()
+        }
     }
     private var aktiveAnfrageMappeId: String? = null
     private val mappenImportKategorie = MappenImportRegeln.KATEGORIE
@@ -737,6 +739,8 @@ class MainActivity : Activity() {
         anmeldung?.cancel()
         entsperrt = false
         ++ocrGeneration
+        dokumente.clear()
+        kategorien.clear()
         ocrTexte.clear()
         sperrbildschirmAnzeigen()
     }
@@ -831,6 +835,8 @@ class MainActivity : Activity() {
         familienExport = null
         ausstehendesErgebnis = null
         ++ocrGeneration
+        dokumente.clear()
+        kategorien.clear()
         ocrTexte.clear()
         sperrbildschirmAnzeigen()
     }

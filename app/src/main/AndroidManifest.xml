@@ -84,7 +84,7 @@
             android:exported="false" android:grantUriPermissions="true" />
 
         <provider
-            android:name="androidx.core.content.FileProvider"
+            android:name=".TemporaerePdfProvider"
             android:authorities="de.dokumentenpilot.app.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true">
