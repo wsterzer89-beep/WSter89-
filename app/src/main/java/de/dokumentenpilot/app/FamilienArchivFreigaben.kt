@@ -7,6 +7,7 @@ import org.json.JSONObject
 /** Archive policy for each verified peer and local owner. */
 internal class FamilienArchivFreigaben(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("familien_archiv_regeln_v1", Context.MODE_PRIVATE)
+    private val verschluesselt = ArchivEinstellungen(context, ArchivEinstellungen.FAMILIE)
     private val trust = FamilienGeraeteVertrauen(context)
     data class Regeln(
         val freigaben: List<FamilienBerechtigungen.Freigabe>, val privat: Set<String>,
@@ -48,17 +49,17 @@ internal class FamilienArchivFreigaben(context: Context) {
                     .put("snapshot", JSONArray(r.dokumentIdsBeiFreigabe.toList()))
                     .put("auto", r.neueDokumenteAutomatisch))
             }
-            prefs.edit().putString(peer, JSONObject().put("owner", owner).put("rules", array)
+            verschluesselt.speichern(peer, JSONObject().put("owner", owner).put("rules", array)
                 .put("private", JSONArray(regeln.privat.toList()))
                 .put("privateFolders", JSONArray(regeln.privateMappen.toList()))
-                .put("privateCategories", JSONArray(regeln.privateKategorien.toList())).toString()).commit()
+                .put("privateCategories", JSONArray(regeln.privateKategorien.toList())).toString())
         }.getOrDefault(false)
     }
 
     fun lesen(owner: String, peer: String): Regeln? = synchronized(lock) {
         if (trust.status(peer) != FamilienGeraeteVertrauen.Status.BESTAETIGT || owner == peer || owner.isBlank()) return@synchronized null
         runCatching {
-            val json = JSONObject(prefs.getString(peer, null) ?: return@synchronized Regeln(emptyList(), emptySet()))
+            val json = JSONObject(verschluesselt.lesen(peer) ?: return@synchronized Regeln(emptyList(), emptySet()))
             if (json.getString("owner") != owner) return@synchronized null
             val array = json.getJSONArray("rules")
             require(array.length() <= 1000)

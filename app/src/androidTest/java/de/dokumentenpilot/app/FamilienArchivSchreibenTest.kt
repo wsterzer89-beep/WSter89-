@@ -37,8 +37,8 @@ class FamilienArchivSchreibenTest {
         val crypt = ArchivKryptografie.verschluesseln("%PDF-1.4\nSynthetisch".toByteArray(), SecretKeySpec(ByteArray(16), "AES"))
         val archiv = File(dateien, "dokumente").apply { mkdirs() }.resolve(id)
         try {
-            archiv.writeBytes(crypt)
             FamilienArchivDaten.indexSpeichern(context, listOf(id to "Alt.pdf"))
+            archiv.writeBytes(crypt)
             context.getSharedPreferences("dokument_kategorien", 0).edit().putString(id, "Quelle").commit()
             context.getSharedPreferences("eigene_kategorien", 0).edit().putString("liste", "Quelle\nZiel").commit()
             val trust = FamilienGeraeteVertrauen(context)

@@ -46,6 +46,9 @@ class FamilienUpdateDatenTest {
                 .writeBytes(ArchivKryptografie.verschluesseln(pdf, schluessel))
         } finally { pdf.fill(0) }
         File(context.filesDir, "dokumentnamen.txt").appendText("$id|$titel\n")
+        File(context.filesDir, "unterlagen_mappen.json").writeText(
+            """[{"id":"synthetische-mappe","name":"Synthetischer Mappenname","dokumentIds":["$id"]}]"""
+        )
         assertTrue(context.getSharedPreferences("dokument_kategorien", Context.MODE_PRIVATE).edit()
             .putString(id, kategorie).commit())
         assertTrue(ownerStore.bestaetigen(peer))
@@ -67,9 +70,21 @@ class FamilienUpdateDatenTest {
         val eintrag = FamilienArchivDaten.vomDatentraeger(context, owner).single { it.dokument.id == id }
         assertEquals(titel, eintrag.titel)
         assertEquals(kategorie, eintrag.dokument.kategorie)
+        assertEquals("Synthetischer Mappenname", UnterlagenMappen(context).laden().single().name)
+        assertFalse(File(context.filesDir, "dokumentnamen.txt").exists())
+        assertFalse(File(context.filesDir, "unterlagen_mappen.json").exists())
+        assertFalse(File(context.filesDir, "dokumentnamen.gcm").readBytes().toString(Charsets.UTF_8).contains(titel))
+        assertFalse(File(context.filesDir, "unterlagen_mappen.gcm").readBytes().toString(Charsets.UTF_8)
+            .contains("Synthetischer Mappenname"))
         val regel = checkNotNull(regelStore.lesen(owner, peer))
         assertTrue(regel.freigaben.single().neueDokumenteAutomatisch)
         assertEquals(setOf(id), regel.privat)
+        val stores = listOf("dokument_kategorien" to id, "familien_archiv_regeln_v1" to peer,
+            "familien_geraete_vertrauen_v1" to "name:$peer")
+        for ((name, eintragId) in stores) {
+            val wert = context.getSharedPreferences(name, Context.MODE_PRIVATE).getString(eintragId, null)
+            assertTrue(wert?.startsWith("gcm:v1:") == true)
+        }
         assertTrue(FamilienArchivDaten.neuesAngebot(peer, listOf(eintrag), emptyList(), regel, false).isEmpty())
         val schluessel = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getKey(schluesselAlias, null)
         assertTrue(schluessel is SecretKey)

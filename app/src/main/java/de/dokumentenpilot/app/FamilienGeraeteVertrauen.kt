@@ -5,9 +5,9 @@ import android.content.Context
 /** Isolated synthetic pilot trust store. Never grants archive permissions.
  * Explicit multi-device enrollment; revoked peers cannot silently enroll again.
  */
-internal class FamilienGeraeteVertrauen private constructor(private val prefs: android.content.SharedPreferences) {
+internal class FamilienGeraeteVertrauen private constructor(private val prefs: android.content.SharedPreferences, private val namen: ArchivEinstellungen? = null) {
     constructor(context: Context) : this(context.applicationContext.getSharedPreferences(
-        "familien_geraete_vertrauen_v1", Context.MODE_PRIVATE))
+        ArchivEinstellungen.NAMEN, Context.MODE_PRIVATE), ArchivEinstellungen(context, ArchivEinstellungen.NAMEN))
 
     enum class Status { NEU, BESTAETIGT, ABGELEHNT }
 
@@ -83,7 +83,7 @@ internal class FamilienGeraeteVertrauen private constructor(private val prefs: a
 
     fun geraeteName(fingerprint: String): String? = synchronized(lock) {
         if (statusIntern(fingerprint) != Status.BESTAETIGT) return@synchronized null
-        runCatching { prefs.getString("name:$fingerprint", null) }.getOrNull()
+        runCatching { if (namen == null) prefs.getString("name:$fingerprint", null) else namen.lesen("name:$fingerprint") }.getOrNull()
     }
 
     fun geraeteNameSpeichern(fingerprint: String, name: String): Boolean = synchronized(lock) {
@@ -91,6 +91,7 @@ internal class FamilienGeraeteVertrauen private constructor(private val prefs: a
         val sauber = name.trim()
         if (sauber.length > 60 || sauber.any { it.isISOControl() }) return@synchronized false
         runCatching {
+            if (namen != null) return@runCatching namen.speichern("name:$fingerprint", sauber.ifEmpty { null })
             val editor = prefs.edit()
             if (sauber.isEmpty()) editor.remove("name:$fingerprint") else editor.putString("name:$fingerprint", sauber)
             editor.commit()

@@ -30,8 +30,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.FileProvider
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
@@ -41,7 +39,6 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.KeyStore
 import java.util.UUID
-import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
 class MainActivity : Activity() {
@@ -80,7 +77,6 @@ class MainActivity : Activity() {
     private var ausstehendesErgebnis: Triple<Int, Int, Intent?>? = null
 
     // Unverändert: Schlüssel für bestehende Dokumente
-    private val schluesselName = FamilienArchivDaten.SCHLUESSEL
 
     private val dokumente = mutableListOf<Pair<String, String>>()
 
@@ -173,12 +169,8 @@ class MainActivity : Activity() {
         )
     }
 
-    private val kategorieEinstellungen by lazy {
-        getSharedPreferences(
-            "eigene_kategorien",
-            MODE_PRIVATE
-        )
-    }
+    private val kategorieEinstellungen by lazy { ArchivEinstellungen(this, ArchivEinstellungen.EIGENE) }
+    private val dokumentKategorien by lazy { ArchivEinstellungen(this, ArchivEinstellungen.KATEGORIEN) }
 
     override fun attachBaseContext(newBase: Context) {
         val einstellungen = newBase.getSharedPreferences(
@@ -631,6 +623,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        TemporaerePdfFreigabe.beimStart(this)
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
                 onBackPressed()
@@ -640,8 +633,6 @@ class MainActivity : Activity() {
         if (savedInstanceState == null && !externerIntentMerken(intent)) familienLinkMerken(intent)
         Thread { OcrHilfe.alteTempDateienEntfernen(applicationContext) }.start()
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        kategorienLaden()
-        dokumenteLaden()
         archivAenderungen.registerOnSharedPreferenceChangeListener(archivAenderungsListener)
         sperrbildschirmAnzeigen()
     }
@@ -738,14 +729,8 @@ class MainActivity : Activity() {
         familienEmpfangBeenden()
         if (!familienTeilen) familienAbbrechen()
 
-        if (scannerGestartet) {
-            scannerStartZeit = android.os.SystemClock.elapsedRealtime()
-            return
-        }
-        if (pdfVorschauGestartet) {
-            pdfVorschauZeit = android.os.SystemClock.elapsedRealtime()
-            return
-        }
+        if (scannerGestartet) scannerStartZeit = android.os.SystemClock.elapsedRealtime()
+        if (pdfVorschauGestartet) pdfVorschauZeit = android.os.SystemClock.elapsedRealtime()
 
         val anmeldung = biometrieAnmeldung
         biometrieAnmeldung = null
@@ -905,6 +890,18 @@ class MainActivity : Activity() {
             lokalesArchivSperren()
             return
         }
+        if (runCatching {
+                ArchivEinstellungen.migrieren(this)
+                kategorienLaden()
+                dokumenteLaden()
+                UnterlagenMappen(this).laden()
+            }.isFailure) {
+            FamilienHintergrundDienst.beenden(this)
+            OcrHintergrundDienst.hintergrundBeenden()
+            sperrHinweis = R.string.lock_key_unavailable
+            lokalesArchivSperren()
+            return
+        }
         sperrHinweis = null
         if (neueMethode != null) {
             if (neueMethode == AppSperre.Methode.BIOMETRIE && !AppSperre.biometrieBereit(this)) {
@@ -1009,7 +1006,7 @@ class MainActivity : Activity() {
         kategorien.clear()
 
         val gespeichert = kategorieEinstellungen
-            .getString("liste", null)
+            .lesen("liste")
 
         if (gespeichert == null) {
             kategorien.addAll(standardKategorien)
@@ -1029,12 +1026,7 @@ class MainActivity : Activity() {
     }
 
     private fun kategorienSpeichern() {
-        kategorieEinstellungen.edit()
-            .putString(
-                "liste",
-                kategorien.joinToString("\n")
-            )
-            .apply()
+        check(kategorieEinstellungen.speichern("liste", kategorien.joinToString("\n")))
     }
 
     private fun neueKategorieDialog() {
@@ -1987,11 +1979,11 @@ class MainActivity : Activity() {
                         regeln.ausgeschlossen(doc.copy(kategorie = ziel)) ||
                         !FamilienArchivRegeln.darfVerschieben(peer, doc, ziel, regeln.freigaben) ||
                         !pilot.aktiv()) return@aendern false
-                    val bisher = einstellungen.getString(id, null)
-                    if (einstellungen.edit().putString(id, ziel).commit()) {
+                    val bisher = dokumentKategorien.lesen(id)
+                    if (dokumentKategorien.speichern(id, ziel)) {
                         true
                     } else {
-                        einstellungen.edit().putString(id, bisher).commit()
+                        dokumentKategorien.speichern(id, bisher)
                         false
                     }
                 }
@@ -2110,7 +2102,7 @@ class MainActivity : Activity() {
                 it.write(verschluesselt)
                 it.fd.sync()
             }
-            check(einstellungen.edit().putString(id, kategorie).commit())
+            check(dokumentKategorien.speichern(id, kategorie))
             dokumentIndexSpeichern(dokumente + (id to titel))
         } catch (e: Exception) {
             staging.delete()
@@ -4260,19 +4252,14 @@ class MainActivity : Activity() {
     private fun kategorieVon(
         dateiName: String
     ): String {
-        return einstellungen.getString(
-            dateiName,
-            "Allgemein"
-        ) ?: "Allgemein"
+        return dokumentKategorien.lesen(dateiName) ?: "Allgemein"
     }
 
     private fun kategorieSpeichern(
         dateiName: String,
         kategorie: String
     ) {
-        einstellungen.edit()
-            .putString(dateiName, kategorie)
-            .apply()
+        check(dokumentKategorien.speichern(dateiName, kategorie))
     }
 
     private fun kategorieAendern(
@@ -4304,59 +4291,10 @@ class MainActivity : Activity() {
     // VERSCHLÜSSELUNG
     // Schlüsselname und Dateiformat bleiben unverändert.
 
-    private fun verschluesselteArchivdateienVorhanden(): Boolean = listOf("dokumente", "ocr_index").any { name ->
-        val ordner = File(filesDir, name)
-        ordner.exists() && (ordner.listFiles()?.any { it.isFile } != false)
-    }
+    private fun verschluesselteArchivdateienVorhanden() = ArchivSchluessel.datenVorhanden(this)
 
-    @Synchronized
-    private fun schluesselHolen(erzeugenErlaubt: Boolean = true): SecretKey {
-        val keyStore = KeyStore.getInstance(
-            "AndroidKeyStore"
-        )
-
-        keyStore.load(null)
-
-        val vorhanden = keyStore.getKey(
-            schluesselName,
-            null
-        ) as? SecretKey
-
-        if (vorhanden != null) {
-            return vorhanden
-        }
-
-        // Nie stillschweigend einen Ersatzschlüssel erzeugen, solange
-        // verschlüsselte Dokumente vorhanden sind. Sonst wären bestehende
-        // Dateien nach weiteren Speichervorgängen nicht mehr zuzuordnen.
-        if (!erzeugenErlaubt || verschluesselteArchivdateienVorhanden()) {
-            throw IllegalStateException(
-                "Vorhandene Dokumente können ohne ihren ursprünglichen AndroidKeyStore-Schlüssel nicht geöffnet werden"
-            )
-        }
-
-        val generator = KeyGenerator.getInstance(
-            KeyProperties.KEY_ALGORITHM_AES,
-            "AndroidKeyStore"
-        )
-
-        val parameter = KeyGenParameterSpec.Builder(
-            schluesselName,
-            KeyProperties.PURPOSE_ENCRYPT or
-                KeyProperties.PURPOSE_DECRYPT
-        )
-            .setBlockModes(
-                KeyProperties.BLOCK_MODE_GCM
-            )
-            .setEncryptionPaddings(
-                KeyProperties.ENCRYPTION_PADDING_NONE
-            )
-            .build()
-
-        generator.init(parameter)
-
-        return generator.generateKey()
-    }
+    private fun schluesselHolen(erzeugenErlaubt: Boolean = true): SecretKey =
+        ArchivSchluessel.holen(this, erzeugenErlaubt)
 
     private fun datenVerschluesseln(daten: ByteArray): ByteArray =
         ArchivKryptografie.verschluesseln(daten, schluesselHolen())
@@ -4369,36 +4307,8 @@ class MainActivity : Activity() {
         daten: ByteArray,
         kategorie: String
     ): String {
-        val ordner = File(
-            filesDir,
-            "dokumente"
-        )
-
-        ordner.mkdirs()
-
-        val datei = File(
-            ordner,
-            "${UUID.randomUUID()}.dp"
-        )
-
-        datei.writeBytes(
-            datenVerschluesseln(daten)
-        )
-
-        File(
-            filesDir,
-            "dokumentnamen.txt"
-        ).appendText(
-            "${datei.name}|$dateiname\n"
-        )
-
-        kategorieSpeichern(
-            datei.name,
-            kategorie
-        )
-        return datei.name
+        return checkNotNull(archivPdfAtomarSpeichern("${UUID.randomUUID()}.dp", dateiname, daten, kategorie))
     }
-
 
     private fun bildZuPdf(daten: ByteArray): ByteArray {
         // Read dimensions first to avoid allocating a full camera-resolution bitmap.
@@ -4444,21 +4354,9 @@ class MainActivity : Activity() {
     }
 
     private fun dokumenteLaden() {
+        val geladen = FamilienArchivDaten.indexLesen(this)
         dokumente.clear()
-
-        val namenDatei = File(
-            filesDir,
-            "dokumentnamen.txt"
-        )
-
-        if (namenDatei.exists()) {
-            namenDatei.useLines(Charsets.UTF_8) { zeilen ->
-                for (zeile in zeilen) {
-                    val teile = zeile.split("|", limit = 2)
-                    if (teile.size == 2) dokumente.add(teile[0] to teile[1])
-                }
-            }
-        }
+        dokumente.addAll(geladen)
         val ordner = File(filesDir, "dokumente")
         val indexIds = dokumente.map { it.first }.toSet()
         for (datei in ordner.listFiles().orEmpty()) {
@@ -4492,6 +4390,7 @@ class MainActivity : Activity() {
     private fun dokumentEntschluesseln(
         dateiName: String
     ): ByteArray {
+        require(FamilienArchivAustausch.gueltig(dateiName))
         val datei = File(
             File(filesDir, "dokumente"),
             dateiName
@@ -4695,30 +4594,9 @@ class MainActivity : Activity() {
     private fun vorschauDateiErstellen(
         dateiName: String
     ): File {
-        val entschluesselt =
-            dokumentEntschluesseln(dateiName)
-
-        val vorschauOrdner = File(
-            cacheDir,
-            "pdf_vorschau"
-        )
-
-        vorschauOrdner.mkdirs()
-
-        vorschauOrdner.listFiles()?.forEach {
-            it.delete()
-        }
-
-        val pdfDatei = File(
-            vorschauOrdner,
-            "vorschau.pdf"
-        )
-
-        pdfDatei.writeBytes(entschluesselt)
-
-        return pdfDatei
+        return TemporaerePdfFreigabe.erstellen(this, "pdf_vorschau", "vorschau.pdf",
+            dokumentEntschluesseln(dateiName))
     }
-
 
     private fun mehrereDokumenteTeilen(dateiNamen: List<String>) {
         if (dateiNamen.isEmpty()) return
@@ -4733,10 +4611,6 @@ class MainActivity : Activity() {
             )
             .setPositiveButton(getString(R.string.ui_text_003)) { _, _ ->
                 try {
-                    val ordner = File(cacheDir, "pdf_versand")
-                    ordner.mkdirs()
-                    ordner.listFiles()?.forEach { it.delete() }
-
                     val uris = ArrayList<android.net.Uri>()
 
                     dateiNamen.distinct().forEachIndexed { index, name ->
@@ -4758,8 +4632,8 @@ class MainActivity : Activity() {
                                     "$sichererName.pdf"
                                 }
 
-                                val datei = File(ordner, "${index + 1}_$pdfName")
-                        datei.writeBytes(dokumentEntschluesseln(name))
+                                val datei = TemporaerePdfFreigabe.erstellen(this, "pdf_versand",
+                                    "${index + 1}_${pdfName.take(180)}", dokumentEntschluesseln(name))
 
                         uris.add(
                             FileProvider.getUriForFile(
@@ -4841,12 +4715,8 @@ class MainActivity : Activity() {
                                                     sichererName.endsWith(".pdf", ignoreCase = true)
                                                 ) sichererName else "$sichererName.pdf"
 
-                                                val ordner = File(cacheDir, "pdf_einzelversand")
-                                                ordner.mkdirs()
-
-                                                val datei = File(ordner, pdfName)
-                                                datei.writeBytes(dokumentEntschluesseln(dateiName))
-                                                datei
+                                                TemporaerePdfFreigabe.erstellen(this, "pdf_einzelversand",
+                                                    pdfName.take(180), dokumentEntschluesseln(dateiName))
                                             }
 
                     val uri = FileProvider.getUriForFile(
@@ -5213,7 +5083,7 @@ class MainActivity : Activity() {
                 Thread {
                     try {
                         val daten = contentResolver.openInputStream(pdf.uri)
-                            ?.use { it.readBytes() }
+                            ?.use { ExternerImport.lesen(it, android.os.CancellationSignal(), 64 * 1024 * 1024) }
                             ?: throw IllegalStateException("Scan konnte nicht gelesen werden")
                         runOnUiThread {
                             importVorbereitungLaeuft = false
@@ -5286,7 +5156,7 @@ class MainActivity : Activity() {
 
             val daten = contentResolver
                 .openInputStream(uri)
-                ?.use { it.readBytes() }
+                ?.use { ExternerImport.lesen(it, android.os.CancellationSignal(), 64 * 1024 * 1024) }
                 ?: throw IllegalStateException(
                     "Datei konnte nicht gelesen werden"
                 )
@@ -5300,7 +5170,10 @@ class MainActivity : Activity() {
                 dateiname.endsWith(".jpeg", true) ||
                 dateiname.endsWith(".png", true)
 
+            val format = ExternerImport.format(daten)
+            require(bildImport == (format != ExternerImport.Format.PDF))
             val speicherDaten = if (bildImport) bildZuPdf(daten) else daten
+            familienPdfRenderer(speicherDaten).use { require(it.pageCount > 0) }
             val speicherName = if (bildImport) {
                 dateiname.substringBeforeLast(".") + ".pdf"
             } else dateiname

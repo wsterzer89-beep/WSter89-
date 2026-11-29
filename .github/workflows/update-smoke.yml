@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: ecaa37f600062bb44726f28c129d94f06dfcebc5
+          ref: 1e6b2116ae537d231156fce4c7b9335ffdf9736c
           path: baseline
       - uses: actions/setup-java@v4
         with:
@@ -46,6 +46,7 @@ jobs:
         with:
           api-level: 35
           arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -tcpdump ${{ runner.temp }}/dp-emulator.pcap
           script: |
             adb install baseline/app/build/outputs/apk/debug/app-debug.apk
             adb shell am start -W -n de.dokumentenpilot.app/.MainActivity
@@ -68,6 +69,14 @@ jobs:
             adb shell am instrument -w -e class de.dokumentenpilot.app.OcrHintergrundPraxisTest -e ocrBackground verify de.dokumentenpilot.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/ocr-background-test.log"
             grep -F 'OK (1 test)' "$RUNNER_TEMP/ocr-background-test.log"
             adb logcat -d -s DokumentenPilotOCR:I | tee "$RUNNER_TEMP/ocr-benchmark.log"
+      - name: Summarize synthetic emulator network capture
+        if: always()
+        run: |
+          if command -v tcpdump >/dev/null && test -s "$RUNNER_TEMP/dp-emulator.pcap"; then
+            tcpdump -nn -r "$RUNNER_TEMP/dp-emulator.pcap" 2>/dev/null | awk '$2 == "IP" || $2 == "IP6" {print $2, $3, $5}' | sort | uniq -c > "$RUNNER_TEMP/dp-network-summary.txt"
+          else
+            echo "No capture or tcpdump available" > "$RUNNER_TEMP/dp-network-summary.txt"
+          fi
       - name: Upload OCR and family instrumentation reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -78,4 +87,5 @@ jobs:
             app/build/outputs/androidTest-results/
             ${{ runner.temp }}/ocr-benchmark.log
             ${{ runner.temp }}/ocr-background-test.log
+            ${{ runner.temp }}/dp-network-summary.txt
           if-no-files-found: warn

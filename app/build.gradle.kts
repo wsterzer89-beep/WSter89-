@@ -16,8 +16,8 @@ android {
         minSdk = 26
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 35
-        versionCode = 18
-        versionName = "1.13.0-test"
+        versionCode = 19
+        versionName = "1.14.0-test"
     }
 
     buildFeatures {
@@ -49,6 +49,13 @@ dependencies {
     // Texterkennung für gescannte Dokumente
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    constraints {
+        for (artifact in listOf("bcprov-jdk15to18", "bcpkix-jdk15to18", "bcutil-jdk15to18")) {
+            implementation("org.bouncycastle:$artifact:1.87") {
+                because("Keep the PDFBox Android cryptographic dependencies on a patched, consistent release")
+            }
+        }
+    }
     // Lokale zusätzliche OCR; Sprachmodelle und Integration folgen separat.
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
 

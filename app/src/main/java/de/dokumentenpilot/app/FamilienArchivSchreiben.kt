@@ -31,11 +31,11 @@ internal class FamilienArchivSchreiben(
             regeln.ausgeschlossen(doc.copy(kategorie = ziel)) ||
             !FamilienArchivRegeln.darfVerschieben(peer, doc, ziel, regeln.freigaben) ||
             !aktiv(peer)) return@aendern false
-        val prefs = context.getSharedPreferences("dokument_kategorien", Context.MODE_PRIVATE)
-        val vorher = prefs.getString(id, null)
-        if (prefs.edit().putString(id, ziel).commit()) true
+        val prefs = ArchivEinstellungen(context, ArchivEinstellungen.KATEGORIEN)
+        val vorher = prefs.lesen(id)
+        if (prefs.speichern(id, ziel)) true
         else {
-            prefs.edit().putString(id, vorher).commit()
+            prefs.speichern(id, vorher)
             false
         }
     }

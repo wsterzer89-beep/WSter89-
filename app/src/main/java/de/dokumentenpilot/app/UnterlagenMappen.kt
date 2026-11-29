@@ -1,10 +1,8 @@
 package de.dokumentenpilot.app
 
 import android.content.Context
-import android.util.AtomicFile
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 import java.util.UUID
 
 data class UnterlagenMappe(
@@ -30,19 +28,14 @@ data class UnterlagenMappe(
 
 class UnterlagenMappen(private val context: Context) {
 
-    private val datei = File(context.filesDir, "unterlagen_mappen.json")
-
     fun laden(): MutableList<UnterlagenMappe> {
-        // Auch ein nach einem Absturz verbliebenes .bak wiederherstellen.
-        if (!datei.exists() && !File(datei.path + ".bak").exists()) {
-            return mutableListOf()
-        }
+        val text = ArchivMetadaten.lesen(context, ArchivMetadaten.MAPPEN) { lesen(it) } ?: return mutableListOf()
+        return lesen(text)
+    }
 
+    private fun lesen(text: String): MutableList<UnterlagenMappe> {
         val ergebnis = mutableListOf<UnterlagenMappe>()
-        val array = JSONArray(
-            AtomicFile(datei).openRead().bufferedReader(Charsets.UTF_8).use { it.readText() }
-        )
-
+        val array = JSONArray(text)
         for (i in 0 until array.length()) {
             val obj = array.getJSONObject(i)
 
@@ -151,17 +144,7 @@ class UnterlagenMappen(private val context: Context) {
             array.put(obj)
         }
 
-        // Kein unsicherer Copy-Fallback: Backup bleibt bis zum vollständigen
-        // synchronisierten Commit erhalten.
-        val atomar = AtomicFile(datei)
-        val ausgabe = atomar.startWrite()
-        try {
-            ausgabe.write(array.toString().toByteArray(Charsets.UTF_8))
-            atomar.finishWrite(ausgabe)
-        } catch (fehler: Exception) {
-            atomar.failWrite(ausgabe)
-            throw fehler
-        }
+        ArchivMetadaten.speichern(context, ArchivMetadaten.MAPPEN, array.toString())
     }
 
     fun neueMappe(name: String): UnterlagenMappe {

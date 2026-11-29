@@ -22,6 +22,7 @@
         android:icon="@mipmap/dokumentenpilot"
         android:roundIcon="@mipmap/dokumentenpilot_rund"
         android:allowBackup="false"
+        android:usesCleartextTraffic="false"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:label="DokumentenPilot"
