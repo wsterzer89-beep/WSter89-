@@ -64,19 +64,13 @@ jobs:
             grep -F 'OK (1 test)' "$RUNNER_TEMP/ocr-background-seed.log"
             adb shell pm grant de.dokumentenpilot.app android.permission.POST_NOTIFICATIONS
             adb shell locksettings set-pin 482619
-            anmeldungen_ok=1
-            for test in automatischeGeraeteanmeldungUndRueckkehrAusAndererApp geteilterTextWirdNachAnmeldungDirektVerschluesseltIndexiert zentralesImportmenueSpeichertTextUndNotizVerschluesselt; do
-              adb shell am force-stop de.dokumentenpilot.app
-              adb shell input keyevent KEYCODE_HOME
-              adb shell am instrument -w -e class "de.dokumentenpilot.app.AnmeldungEmailPraxisTest#$test" -e anmeldungPraxis verify de.dokumentenpilot.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/anmeldung-$test.log"
-              grep -F 'OK (1 test)' "$RUNNER_TEMP/anmeldung-$test.log" || anmeldungen_ok=0
-            done
+            for test in automatischeGeraeteanmeldungUndRueckkehrAusAndererApp geteilterTextWirdNachAnmeldungDirektVerschluesseltIndexiert zentralesImportmenueSpeichertTextUndNotizVerschluesselt; do adb shell am force-stop de.dokumentenpilot.app; adb shell input keyevent KEYCODE_HOME; adb shell am instrument -w -e class "de.dokumentenpilot.app.AnmeldungEmailPraxisTest#$test" -e anmeldungPraxis verify de.dokumentenpilot.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/anmeldung-$test.log"; done
             adb shell settings put global stay_on_while_plugged_in 0
             adb shell settings put secure lock_screen_lock_after_timeout 0
             adb shell am instrument -w -e class de.dokumentenpilot.app.OcrHintergrundPraxisTest -e ocrBackground verify de.dokumentenpilot.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/ocr-background-test.log"
             grep -F 'OK (1 test)' "$RUNNER_TEMP/ocr-background-test.log"
             adb logcat -d -s DokumentenPilotOCR:I | tee "$RUNNER_TEMP/ocr-benchmark.log"
-            test "$anmeldungen_ok" -eq 1
+            test "$(grep -lF 'OK (1 test)' "$RUNNER_TEMP"/anmeldung-*.log | wc -l)" -eq 3
       - name: Summarize synthetic emulator network capture
         if: always()
         run: |
