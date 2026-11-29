@@ -3,4 +3,5 @@
   <string name="checklist_selected">Подтверждено</string>
   <string name="checklist_suggestion">Предложение</string>
   <string name="checklist_in_folder">В этой папке</string>
+  <string name="checklist_reject">Удалить предложение или назначение</string>
 </resources>

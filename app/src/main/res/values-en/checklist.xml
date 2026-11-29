@@ -3,4 +3,5 @@
   <string name="checklist_selected">Confirmed</string>
   <string name="checklist_suggestion">Suggestion</string>
   <string name="checklist_in_folder">In this folder</string>
+  <string name="checklist_reject">Remove suggestion or assignment</string>
 </resources>

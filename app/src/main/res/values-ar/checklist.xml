@@ -3,4 +3,5 @@
   <string name="checklist_selected">مؤكد</string>
   <string name="checklist_suggestion">اقتراح</string>
   <string name="checklist_in_folder">في هذا المجلد</string>
+  <string name="checklist_reject">إزالة الاقتراح أو التعيين</string>
 </resources>

@@ -3,4 +3,5 @@
   <string name="checklist_selected">Bestätigt</string>
   <string name="checklist_suggestion">Vorschlag</string>
   <string name="checklist_in_folder">In dieser Mappe</string>
+  <string name="checklist_reject">Vorschlag oder Zuordnung entfernen</string>
 </resources>

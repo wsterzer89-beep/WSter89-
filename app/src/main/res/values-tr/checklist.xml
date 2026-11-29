@@ -3,4 +3,5 @@
   <string name="checklist_selected">Onaylandı</string>
   <string name="checklist_suggestion">Öneri</string>
   <string name="checklist_in_folder">Bu klasörde</string>
+  <string name="checklist_reject">Öneriyi veya atamayı kaldır</string>
 </resources>

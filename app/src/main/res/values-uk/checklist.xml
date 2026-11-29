@@ -3,4 +3,5 @@
   <string name="checklist_selected">Підтверджено</string>
   <string name="checklist_suggestion">Пропозиція</string>
   <string name="checklist_in_folder">У цій папці</string>
+  <string name="checklist_reject">Вилучити пропозицію або призначення</string>
 </resources>

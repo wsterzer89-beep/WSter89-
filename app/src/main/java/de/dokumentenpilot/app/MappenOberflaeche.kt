@@ -189,6 +189,7 @@ internal class MappenOberflaeche(
         kandidaten: List<ChecklistenZuordnung.Kandidat>, bisher: Set<String>
     ) {
         val markiert = bisher.toMutableSet()
+        val abgelehnt = mutableSetOf<String>()
         val inhalt = android.widget.LinearLayout(activity).apply {
             orientation = android.widget.LinearLayout.VERTICAL
         }
@@ -207,7 +208,9 @@ internal class MappenOberflaeche(
                     val ids = kandidaten.filter { it.id in markiert }.map { it.id }
                     runCatching {
                         verwaltung.aendern(mappe.id) { aktuell ->
-                            (bisher - markiert).forEach { aktuell.nachweisEntfernen(anforderung.dokumentenart, it) }
+                            ((bisher - markiert) + (abgelehnt - markiert)).forEach {
+                                aktuell.nachweisEntfernen(anforderung.dokumentenart, it)
+                            }
                             aktuell.nachweiseZuordnen(anforderung.dokumentenart, ids)
                             aktuell.dokumentIds.addAll(ids.filterNot { it in aktuell.dokumentIds })
                         }
@@ -219,6 +222,7 @@ internal class MappenOberflaeche(
             .sicherZeigen()
         dialog.window?.setLayout(-1, (activity.resources.displayMetrics.heightPixels * 0.78f).toInt())
         var arbeit: Thread? = null
+        var aktionsdialog: AlertDialog? = null
         var sichtbar = kandidaten
         fun aktualisieren(neu: List<ChecklistenZuordnung.Kandidat>) {
             sichtbar = neu
@@ -226,7 +230,7 @@ internal class MappenOberflaeche(
                 neu.map {
                     val label = when {
                         it.id in bisher -> R.string.checklist_selected
-                        it.vorschlag -> R.string.checklist_suggestion
+                        it.vorschlag && it.id !in abgelehnt -> R.string.checklist_suggestion
                         else -> null
                     }
                     val details = listOfNotNull(label, R.string.checklist_in_folder.takeIf { _ -> it.inMappe })
@@ -240,7 +244,25 @@ internal class MappenOberflaeche(
             if (liste.isItemChecked(position)) markiert.add(id) else markiert.remove(id)
         }
         liste.setOnItemLongClickListener { _, _, position, _ ->
-            if (zugriffErlaubt()) dokumentOeffnen(sichtbar[position].id)
+            if (!zugriffErlaubt()) return@setOnItemLongClickListener true
+            val kandidat = sichtbar[position]
+            val aktionen = buildList {
+                add(activity.getString(R.string.ui_text_012))
+                if (kandidat.vorschlag || kandidat.id in markiert) add(activity.getString(R.string.checklist_reject))
+            }
+            // Keep the picker open so unsaved selections survive document inspection.
+            aktionsdialog = AlertDialog.Builder(activity).setTitle(kandidat.titel).setItems(aktionen.toTypedArray()) { _, index ->
+                if (!zugriffErlaubt()) return@setItems
+                if (index == 0) dokumentOeffnen(kandidat.id)
+                else {
+                    markiert.remove(kandidat.id)
+                    abgelehnt.add(kandidat.id)
+                    aktualisieren(sichtbar)
+                }
+            }.setNegativeButton(android.R.string.cancel, null).create().also {
+                it.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                it.show()
+            }
             true
         }
         aktualisieren(kandidaten)
@@ -262,7 +284,10 @@ internal class MappenOberflaeche(
             }
             override fun afterTextChanged(s: android.text.Editable?) = Unit
         })
-        dialog.setOnDismissListener { arbeit?.interrupt() }
+        dialog.setOnDismissListener {
+            arbeit?.interrupt()
+            aktionsdialog?.dismiss()
+        }
     }
 
     private fun dokumentAktionen(
