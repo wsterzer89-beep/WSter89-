@@ -1,5 +1,6 @@
 package de.dokumentenpilot.app
 
+import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -78,14 +79,13 @@ class OcrHintergrundPraxisTest {
             warte("foreground notification") { manager.activeNotifications.any { it.id == 90 } }
             manager.activeNotifications.first { it.id == 90 }.notification.actions[0].actionIntent.send()
             warte("notification pause") { queue.pausiert }
-            manager.activeNotifications.first { it.id == 90 }.notification.actions[0].actionIntent.send()
-            warte("notification resume") { !queue.pausiert }
-
             shell("input keyevent KEYCODE_HOME")
             shell("am start -a android.settings.SETTINGS")
             warte("archive no longer in foreground") { !activity.hasWindowFocus() }
+            shell("cmd battery set ac 1")
             shell("input keyevent KEYCODE_SLEEP")
-            warte("screen off") { !power.isInteractive }
+            val keyguard = context.getSystemService(KeyguardManager::class.java)
+            warte("screen off and device locked") { !power.isInteractive && keyguard.isDeviceLocked }
             assertTrue(aktiv.none { OcrHintergrundDienst.ocrDatei(context, it).exists() })
 
             val seitenFortschritt = AtomicInteger()
@@ -95,17 +95,19 @@ class OcrHintergrundPraxisTest {
                         seitenFortschritt.accumulateAndGet(status.seite, ::maxOf)
                 }
             }
-            shell("cmd battery set ac 1")
+            manager.activeNotifications.first { it.id == 90 }.notification.actions[0].actionIntent.send()
+            warte("notification resume") { !queue.pausiert }
             warte("both jobs committed while screen is off", 90_000L) {
                 aktiv.all { OcrHintergrundDienst.ocrDatei(context, it).isFile } &&
                     manager.activeNotifications.none { it.id == 90 }
             }
             assertFalse(power.isInteractive)
+            assertTrue(keyguard.isDeviceLocked)
             assertTrue("Page progression occurred outside the activity", seitenFortschritt.get() >= 2)
             assertTrue(aktiv.all { "Synthetischer" in OcrHintergrundDienst.ocrLesen(context, it) })
             assertFalse(OcrHintergrundDienst.ocrDatei(context, ids.last()).exists())
             assertTrue(manager.activeNotifications.any { it.id == 91 })
-            android.util.Log.i("DokumentenPilotOCR", "Hintergrundnachweis: screen_off=true pages=${seitenFortschritt.get()} completed=2 excluded=1")
+            android.util.Log.i("DokumentenPilotOCR", "Hintergrundnachweis: screen_off=true device_locked=true pages=${seitenFortschritt.get()} completed=2 excluded=1")
         } finally {
             instrumentation.runOnMainSync {
                 OcrHintergrundDienst.beobachter = null

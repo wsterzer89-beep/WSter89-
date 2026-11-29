@@ -57,8 +57,14 @@ jobs:
             adb shell "run-as de.dokumentenpilot.app cat files/upgrade-marker.txt" | grep -Fx synthetic-upgrade-marker
             adb shell am start -W -n de.dokumentenpilot.app/.MainActivity
             gradle connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.familyUpgrade=verify --no-daemon
+            adb install app/build/outputs/apk/debug/app-debug.apk
+            adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -e class de.dokumentenpilot.app.FamilienUpdateDatenTest -e familyUpgrade seed de.dokumentenpilot.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/ocr-background-seed.log"
+            grep -F 'OK (1 test)' "$RUNNER_TEMP/ocr-background-seed.log"
             adb shell pm grant de.dokumentenpilot.app android.permission.POST_NOTIFICATIONS
             adb shell locksettings set-pin 482619
+            adb shell settings put global stay_on_while_plugged_in 0
+            adb shell settings put secure lock_screen_lock_after_timeout 0
             adb shell am instrument -w -e class de.dokumentenpilot.app.OcrHintergrundPraxisTest -e ocrBackground verify de.dokumentenpilot.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/ocr-background-test.log"
             grep -F 'OK (1 test)' "$RUNNER_TEMP/ocr-background-test.log"
             adb logcat -d -s DokumentenPilotOCR:I | tee "$RUNNER_TEMP/ocr-benchmark.log"

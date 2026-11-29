@@ -44,7 +44,8 @@ Hintergrundfreigaben verwenden unverändert ihren separaten Dienst.
 Der Instrumentierungstest speichert drei synthetische mehrseitige PDFs.
 Er prüft Fristablauf, Abbruch und Pause/Fortsetzen über die Benachrichtigung.
 Anschließend wechselt der Emulator zum Startbildschirm und in die
-Android-Einstellungen, schaltet den Bildschirm aus und simuliert das Laden.
+Android-Einstellungen, simuliert das Laden und schaltet danach den Bildschirm aus. Die
+Benachrichtigungsaktion setzt die OCR im gesperrten Zustand fort.
 Der Test erwartet Seitenfortschritt und zwei verschlüsselte Endergebnisse,
 während der Bildschirm ausgeschaltet bleibt. Das dritte, nicht autorisierte
 Dokument muss ohne OCR-Ergebnis bleiben.
