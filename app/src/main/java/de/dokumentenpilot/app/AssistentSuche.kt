@@ -5,16 +5,20 @@ object AssistentSuche {
     private fun abbruchPruefen() = AssistentFortschritt.abbruchPruefen()
 
     private val steuerKontext = Regex(
-        """(?i)(?:veranlagungszeitraum|steuerjahr|einkommensteuerbescheid|steuerbescheid|einkommensteuer\s+f(?:ü|ue)r|f(?:ü|ue)r\s+das\s+jahr)\s*[:=-]?\s*(20\d{2})"""
+        """(?i)(?:veranlagungszeitraum|steuerjahr|einkommensteuer\s+f(?:ü|ue)r|f(?:ü|ue)r\s+das\s+jahr)\s*[:=-]?\s*(20\d{2})(?!\d)"""
+    )
+    private val steuerTitel = Regex(
+        """(?i)(?:einkommensteuerbescheid|steuerbescheid|steuererkl(?:ä|ae)rung)\s*[:=-]?\s*(20\d{2})(?!\d)"""
     )
     private val jahrImTitel = Regex("""(?<!\d)(20\d{2})(?!\d)""")
 
-    internal fun steuerjahr(titel: String, text: String): Int? =
-        steuerKontext.findAll(text).map { it.groupValues[1].toInt() }.distinct().toList()
-            .let { jahre ->
-                if (jahre.isNotEmpty()) jahre.singleOrNull()
-                else jahrImTitel.findAll(titel).map { it.groupValues[1].toInt() }.distinct().singleOrNull()
-            }
+    internal fun steuerjahr(titel: String, text: String): Int? {
+        val imInhalt = steuerKontext.findAll(text).map { it.groupValues[1].toInt() }.distinct().toList()
+        if (imInhalt.isNotEmpty()) return imInhalt.singleOrNull()
+        val inUeberschrift = steuerTitel.findAll(text).map { it.groupValues[1].toInt() }.distinct().toList()
+        if (inUeberschrift.isNotEmpty()) return inUeberschrift.singleOrNull()
+        return jahrImTitel.findAll(titel).map { it.groupValues[1].toInt() }.distinct().singleOrNull()
+    }
 
     private fun monatsSchluessel(
         art: String,

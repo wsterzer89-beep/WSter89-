@@ -35,11 +35,12 @@ class ChecklistenZuordnungTest {
             Triple("Eigenkapitalnachweis", "proof_of_equity_funds_Alex_2025.pdf", ""),
             Triple("Grundbuchauszug", "Muster_Grundbuch_2021.pdf", "Auszug aus dem Grundbuch")
         )
-        for ((art, titel, text) in beispiele) {
+        val nichtErkannt = beispiele.mapNotNull { (art, titel, text) ->
             val treffer = ChecklistenZuordnung.kandidaten(listOf("D" to titel), mapOf("D" to text),
                 UnterlagenAnforderung(art, null, false), emptySet(), emptySet(), emptySet())
-            assertTrue(art, treffer.single().vorschlag)
+            art.takeUnless { treffer.single().vorschlag }
         }
+        assertEquals(emptyList<String>(), nichtErkannt)
     }
 
     @Test fun priorisiertMappeUndHaeltManuelleAuswahlOhneOcrVerfuegbar() {
@@ -56,7 +57,7 @@ class ChecklistenZuordnungTest {
     }
 
     @Test fun steuerjahrVorrangVorDateidatumUndMehrdeutigkeit() {
-        assertEquals(2023, AssistentSuche.steuerjahr("Anna_2024_Steuerbescheid.pdf", "Veranlagungszeitraum: 2023"))
+        assertEquals(2023, AssistentSuche.steuerjahr("Anna_2024_Steuerbescheid.pdf", "Einkommensteuerbescheid 2024\nVeranlagungszeitraum: 2023"))
         assertEquals(2024, AssistentSuche.steuerjahr("Anna_Steuerbescheid_final_2024.pdf", ""))
         assertNull(AssistentSuche.steuerjahr("Anna_Steuerbescheid_2023_2024.pdf", ""))
     }
