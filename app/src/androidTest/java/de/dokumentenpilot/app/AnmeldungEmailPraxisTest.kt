@@ -40,7 +40,7 @@ class AnmeldungEmailPraxisTest {
         } finally { instrumentation.runOnMainSync { activity.finish() } }
     }
 
-    @androidx.annotation.RequiresApi(29)
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
     @Test fun geteilterTextWirdNachAnmeldungDirektVerschluesseltIndexiert() {
         pruefgeraet()
         val betreff = "Synthetischer Archivtest 116"
