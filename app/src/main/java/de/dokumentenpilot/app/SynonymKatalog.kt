@@ -450,13 +450,15 @@ object SynonymKatalog {
             .replace(leerraum, " ")
             .trim()
 
-    private fun muster(begriff: String): Regex {
+    private class Alias(val fixwort: String, val muster: Regex)
+
+    private fun muster(begriff: String): Alias {
         val teile = normalisieren(begriff).split(' ').filter { it.isNotBlank() }
         val pattern = teile.joinToString("""[\s_-]+""") { Regex.escape(it) }
-        return Regex("""(?<![\p{L}\p{N}])$pattern(?![\p{L}\p{N}])""")
+        return Alias(teile.maxBy { it.length }, Regex("""(?<![\p{L}\p{N}])$pattern(?![\p{L}\p{N}])"""))
     }
 
-    private val musterNachArt: Map<String, List<Regex>> =
+    private val musterNachArt: Map<String, List<Alias>> =
         familien.mapValues { (_, woerter) -> woerter.map(::muster) }
 
     private val kanonischeBegriffe = familien.flatMap { (art, begriffe) ->
@@ -471,14 +473,16 @@ object SynonymKatalog {
     }
 
     internal fun passtNormalisiert(art: String, normal: String): Boolean {
-        val treffer = musterNachArt[art].orEmpty().any { it.containsMatchIn(normal) }
+        val treffer = musterNachArt[art].orEmpty().any { it.fixwort in normal && it.muster.containsMatchIn(normal) }
         return treffer && (art != "Notarieller Kaufvertrag" || fundstellen(normal).any { it.first == art })
     }
 
     fun fundstellen(text: String): List<Pair<String, IntRange>> {
         val normal = normalisieren(text)
         val trefferListe = musterNachArt.flatMap { (art, muster) ->
-            muster.flatMap { regex -> regex.findAll(normal).map { art to it.range }.toList() }
+            muster.asSequence().filter { it.fixwort in normal }.flatMap { alias ->
+                alias.muster.findAll(normal).map { art to it.range }
+            }.toList()
         }
         val entwuerfe = trefferListe.filter { it.first == "Kaufvertragsentwurf" }
         return trefferListe.filterNot { (art, bereich) ->
