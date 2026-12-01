@@ -5228,8 +5228,6 @@ class MainActivity : Activity() {
         anzahlAnzeige.text = if (sichtbareDokumente.isEmpty()) getString(R.string.ui_text_038)
             else getString(R.string.ocr_visible_documents, sichtbareDokumente.size)
         val familienUmfang = familienFreigabeUmfang()
-        val ocrAnstehend = ocrWarteschlange.auftraege().associateBy { it.id }
-        val ocrModus = ocrWarteschlange.modus
         val ausgewaehlt = aktiveKategorie.takeUnless { it == "Alle Kategorien" }
         dokumentenListe.adapter = object : android.widget.BaseAdapter() {
             override fun getCount() = sichtbareDokumente.size
@@ -5311,8 +5309,8 @@ class MainActivity : Activity() {
         if (importNotizen.vorhanden(id)) add(R.string.import_notes to { importNotizAnzeigen(id) })
         if (emailVerbindungen.vorhanden(id)) add(R.string.email_related to { emailDetailsAnzeigen(id) })
         if ((id !in ocrBekannteIds || ocrWarteschlange.unvollstaendig(id)) && !ocrIndexLaedt &&
-            ocrAnstehend[id]?.manuell != true && OcrHintergrundDienst.status.id != id &&
-            ocrModus != OcrWarteschlange.Modus.AUS) {
+            !ocrWarteschlange.manuellVorgemerkt(id) && OcrHintergrundDienst.status.id != id &&
+            ocrWarteschlange.modus != OcrWarteschlange.Modus.AUS) {
             add(R.string.ocr_analyze_one to { ocrManuellEinreihen(listOf(id)) })
         }
     }
@@ -5414,6 +5412,9 @@ class MainActivity : Activity() {
             val ziel = importZiel
             importZiel = null
             if (resultCode == RESULT_OK && ziel != null) importQuelleUebernehmen(requestCode, data, ziel)
+            else if (ziel?.anforderung == false) ziel.mappe?.let { id ->
+                window.decorView.post { mappenStartenAnzeigen(id) }
+            }
             return
         }
 

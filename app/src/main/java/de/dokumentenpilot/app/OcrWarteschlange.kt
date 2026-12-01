@@ -20,6 +20,8 @@ internal class OcrWarteschlange(context: Context) {
 
     fun enthaelt(id: String): Boolean = prefs.contains("auftrag:$id")
 
+    fun manuellVorgemerkt(id: String): Boolean = prefs.getString("auftrag:$id", null)?.startsWith("1|") == true
+
     fun auftraege(): List<Auftrag> = prefs.all.entries.mapNotNull { (key, value) ->
         if (!key.startsWith("auftrag:") || value !is String) return@mapNotNull null
         val teile = value.split('|', limit = 2)
