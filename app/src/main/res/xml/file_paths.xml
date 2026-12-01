@@ -3,7 +3,6 @@
     <cache-path
         name="pdf_vorschau"
         path="pdf_vorschau/" />
-    <cache-path name="kamera" path="kamera/" />
     <cache-path name="pdf_versand" path="pdf_versand/" />
     <cache-path name="pdf_einzelversand" path="pdf_einzelversand/" />
 </paths>

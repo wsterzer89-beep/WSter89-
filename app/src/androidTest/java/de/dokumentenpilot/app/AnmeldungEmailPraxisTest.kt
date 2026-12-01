@@ -184,6 +184,7 @@ class AnmeldungEmailPraxisTest {
                 @Suppress("DEPRECATION")
                 val uri = checkNotNull(intent.getParcelableExtra<android.net.Uri>(android.provider.MediaStore.EXTRA_OUTPUT))
                 assertTrue(intent.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0)
+                assertTrue(uri.authority == "${context.packageName}.kamera")
                 val bild = android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888)
                 try {
                     bild.eraseColor(android.graphics.Color.WHITE)
@@ -209,7 +210,7 @@ class AnmeldungEmailPraxisTest {
             warte("photo committed") { FamilienArchivDaten.indexLesen(context).any { it.first !in vorher } }
             val id = FamilienArchivDaten.indexLesen(context).single { it.first !in vorher }.first
             val datei = java.io.File(context.filesDir, "dokumente/$id")
-            assertTrue(datei.inputStream().use { it.readNBytes(5).toString(Charsets.US_ASCII) } != "%PDF-")
+            assertTrue(datei.inputStream().use { stream -> ByteArray(5).also { stream.read(it) }.toString(Charsets.US_ASCII) } != "%PDF-")
             val klartext = FamilienArchivDaten.entschluesseln(context, id)
             try { assertTrue(klartext.copyOf(5).toString(Charsets.US_ASCII) == "%PDF-") }
             finally { klartext.fill(0) }

@@ -21,7 +21,7 @@ Unter anderem gibt es Kennungen für Start, Abbruch, fehlendes Importziel,
 erhaltenes Ergebnis, abgelehnte Quelle, Vorschau und verschlüsselte Ablage.
 Die Diagnose ist über das Android-Debug-Flag begrenzt.
 
-Die Kamera schreibt ausschließlich in einen privaten Cachepfad, dessen
+Die Kamera verwendet einen separaten FileProvider. Der schreibgeschützte PDF-Provider hatte in der ersten Emulator-Gegenprobe die Ausgabe verweigert und bleibt für PDFs zuständig. Die Kamera schreibt ausschließlich in einen privaten Cachepfad, dessen
 einzelne URI vorübergehend an die Kamera-App vergeben wird. Die App
 entzieht die Berechtigung bei Rückkehr und entfernt die Datei nach dem
 Einlesen oder Abbruch. Verwaiste Kamera-Dateien werden beim nächsten

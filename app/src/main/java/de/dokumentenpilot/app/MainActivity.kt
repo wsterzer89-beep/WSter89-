@@ -422,7 +422,7 @@ class MainActivity : Activity() {
         if (intent == null || !ExternerImport.istDateiIntent(intent)) return false
         externenImportVerwerfen()
         val serie = runCatching {
-            ExterneImportSerie(ExternerImport.quellen(intent, setOf("$packageName.fileprovider", "$packageName.familienkopie")))
+            ExterneImportSerie(ExternerImport.quellen(intent, setOf("$packageName.fileprovider", "$packageName.familienkopie", "$packageName.kamera")))
         }.getOrNull()
         if (serie == null) externerImportFehler = R.string.external_import_invalid else externerImport = serie
         return true
@@ -4465,7 +4465,7 @@ class MainActivity : Activity() {
 
     private fun gueltigeKameraDatei(name: String) = Regex("[0-9a-f-]{36}[.]jpg").matches(name)
 
-    private fun kameraUri(name: String): Uri = FileProvider.getUriForFile(this, "$packageName.fileprovider",
+    private fun kameraUri(name: String): Uri = FileProvider.getUriForFile(this, "$packageName.kamera",
         File(cacheDir, "kamera/$name"))
 
     private fun kameraAufraeumen() {
@@ -4802,7 +4802,7 @@ class MainActivity : Activity() {
                 val uris = (listOfNotNull(data?.data) + (0 until anzahl).mapNotNull { clip?.getItemAt(it)?.uri }).distinct()
                 require(uris.size in 1..ExternerImport.MAX_DATEIEN)
                 require(uris.all { it.scheme == "content" && !it.authority.isNullOrBlank() &&
-                    it.authority != "$packageName.fileprovider" && it.authority != "$packageName.familienkopie" })
+                    it.authority !in setOf("$packageName.fileprovider", "$packageName.familienkopie", "$packageName.kamera") })
                 uris.map { ExternerImport.Quelle(it, null) }
             }
         }.getOrNull()

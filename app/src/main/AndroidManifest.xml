@@ -79,6 +79,15 @@
         <service android:name=".FamilienHintergrundDienst" android:exported="false"
             android:foregroundServiceType="connectedDevice|location" />
 
+        <provider
+            android:name=".KameraDateiProvider"
+            android:authorities="${applicationId}.kamera"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/kamera_paths" />
+        </provider>
         <provider android:name=".FamilienKopieProvider"
             android:authorities="de.dokumentenpilot.app.familienkopie"
             android:exported="false" android:grantUriPermissions="true" />

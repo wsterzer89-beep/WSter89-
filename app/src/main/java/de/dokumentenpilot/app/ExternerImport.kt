@@ -100,7 +100,7 @@ internal object ExternerImport {
 
     fun scanQuelle(pdf: Uri?, direkt: Uri?, seiten: List<Uri>, paket: String): Quelle {
         fun erlaubt(uri: Uri) = uri.scheme == ContentResolver.SCHEME_CONTENT &&
-            !uri.authority.isNullOrBlank() && uri.authority !in setOf("$paket.fileprovider", "$paket.familienkopie")
+            !uri.authority.isNullOrBlank() && uri.authority !in setOf("$paket.fileprovider", "$paket.familienkopie", "$paket.kamera")
         val bilder = seiten.takeIf { it.size <= 30 && it.all(::erlaubt) }.orEmpty()
         val primaer = pdf?.takeIf(::erlaubt) ?: direkt?.takeIf(::erlaubt)
         require(primaer != null || bilder.isNotEmpty())
