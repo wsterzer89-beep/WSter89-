@@ -54,6 +54,17 @@ class RentenAssistentRegressionTest {
         assertEquals(setOf("neu", "b"), mappe(suche, emptyMap(), dokumente).manuelleNachweise.values.flatten().toSet())
     }
 
+    @Test fun ausstellungsdatumStattGeburtsdatum() {
+        val dokumente = listOf(a, b, "a2" to "Renteninformation Testperson A Korrektur.pdf")
+        val texte = mapOf(
+            "a" to "Name: Testperson A\nGeburtsdatum: 01.01.2000\nStand: 10.02.2025",
+            "a2" to "Name: Testperson A\nGeburtsdatum: 01.01.2000\nAusstellungsdatum: 12.06.2026"
+        )
+        val suche = "Aktuelle Renteninformationen beider Personen"
+        assertEquals(setOf("a2", "b"), assistent(suche, texte, dokumente))
+        assertEquals(setOf("a2", "b"), mappe(suche, texte, dokumente).manuelleNachweise.values.flatten().toSet())
+    }
+
     @Test fun unklareAktualitaetBleibtAlsTrefferSichtbar() {
         val dokumente = listOf(a, b, "a2" to "Renteninformation Testperson A Kopie.pdf")
         val texte = mapOf("a" to "Name: Testperson A", "a2" to "Name: Testperson A")

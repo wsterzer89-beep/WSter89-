@@ -84,9 +84,18 @@ object AssistentSuche {
         }
     }
 
-    private fun rentenDatum(titel: String, text: String): Int? =
-        AssistentDatum.dokumentMonat(titel, text)
-            ?: jahrImTitel.findAll(titel).map { it.value.toInt() }.distinct().toList().singleOrNull()?.times(100)
+    private val rentenDatumsfeld = Regex(
+        """(?im)^\h*(?:datum|ausstellungsdatum|erstellt am|stand(?: der information)?)\h*[:=]?\h*([^\r\n]{1,60})"""
+    )
+
+    private fun rentenDatum(titel: String, text: String): Int? {
+        val ausstellung = rentenDatumsfeld.findAll(text).mapNotNull { feld ->
+            AssistentDatum.datumAusText(feld.groupValues[1])
+        }.distinct().toList()
+        if (ausstellung.isNotEmpty()) return ausstellung.singleOrNull()
+        val titelJahr = jahrImTitel.findAll(titel).map { it.value.toInt() }.distinct().singleOrNull() ?: return null
+        return AssistentDatum.datumAusText(titel) ?: titelJahr * 100
+    }
 
     fun unterlagenZusammenstellen(
         dokumente: List<Pair<String, String>>,
