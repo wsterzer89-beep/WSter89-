@@ -152,12 +152,13 @@ internal class AssistentOberflaeche(
         val cache = mutableMapOf<UnterlagenAnforderung, List<Pair<String, String>>>()
         val briefe = mutableMapOf<String, Boolean>()
         val arten = mutableMapOf<String, Set<String>>()
+        val unklareRenten = mutableSetOf<String>()
         fun trefferFuer(anforderung: UnterlagenAnforderung) = cache.getOrPut(anforderung) {
             AssistentSuche.unterlagenZusammenstellen(dokumente, texte, listOf(anforderung), briefe, arten,
-                fortschritt::dokument, fortschritt::kandidat)
+                fortschritt::dokument, fortschritt::kandidat, unklareRenten)
         }
         val gefunden = if (listenpunkte.isEmpty()) AssistentSuche.assistentTreffer(
-            dokumente, texte, anfrage, fortschritt::dokument, fortschritt::kandidat)
+            dokumente, texte, anfrage, fortschritt::dokument, fortschritt::kandidat, unklareRenten)
         else anforderungen.flatMap(::trefferFuer).distinctBy { it.first }
         if (anforderungen.isEmpty() && listenpunkte.isEmpty()) return Ergebnis(gefunden)
 
@@ -194,6 +195,9 @@ internal class AssistentOberflaeche(
                     val treffer = trefferFuer(anforderung)
                     append(anforderung.dokumentenart)
                     append("\n")
+                    if (anforderung.mehrerePersonen && DokumentKlassifikation.istRentenArt(anforderung.dokumentenart) &&
+                        (treffer.size < 2 || treffer.any { it.first in unklareRenten })
+                    ) appendLine(activity.getString(R.string.renten_nachweis_pruefen))
                     append(activity.getString(R.string.assistant_found_label))
                     append(": ")
                     append(treffer.size)

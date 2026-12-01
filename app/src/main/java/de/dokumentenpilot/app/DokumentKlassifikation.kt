@@ -1,6 +1,8 @@
 package de.dokumentenpilot.app
 
 internal object DokumentKlassifikation {
+    internal fun istRentenArt(art: String) = art == "Renteninformation" || art == "Rentenbescheid"
+
     private val kreditAngaben = listOf(
         Regex("""\b(?:darlehensbetrag|nettodarlehensbetrag|kreditbetrag)\b"""),
         Regex("""\b(?:darlehensnehmer|kreditnehmer|darlehensgeber|kreditgeber)\b"""),
@@ -13,7 +15,7 @@ internal object DokumentKlassifikation {
     private val umsatzTitel = Regex("""\b(?:kontoumsaetze|umsatzaufstellung|kontoübersicht|kontouebersicht|kontobewegungen|umsatzuebersicht)\b""")
 
     fun passt(art: String, titel: String, text: String, pruefeAnforderung: Boolean = true): Boolean {
-        if (pruefeAnforderung && UnterlagenSuche.istAnforderungsschreiben(titel, text)) return false
+        if (!istRentenArt(art) && pruefeAnforderung && UnterlagenSuche.istAnforderungsschreiben(titel, text)) return false
         return Merkmale(titel, text).passt(art)
     }
 
@@ -26,7 +28,31 @@ internal object DokumentKlassifikation {
         }
         private val inhalt by lazy(LazyThreadSafetyMode.NONE) { SynonymKatalog.normalisieren(text) }
 
+        private val rentenKopf by lazy(LazyThreadSafetyMode.NONE) {
+            text.lineSequence().filter { it.isNotBlank() }.take(4).map { zeile ->
+                SynonymKatalog.normalisieren(zeile.take(240)).removePrefix("ihre ").removePrefix("ihr ")
+            }.toList()
+        }
+
+        private fun rentenNachweis(art: String): Boolean {
+            val artImTitel = SynonymKatalog.passtNormalisiert(art, name)
+            if (!artImTitel && !SynonymKatalog.passtNormalisiert(art, inhalt)) return false
+            if (UnterlagenSuche.istAnforderungstitel(name) ||
+                rentenKopf.any(UnterlagenSuche::istAnforderungstitel)) return false
+            val gegenart = if (art == "Renteninformation") "Rentenbescheid" else "Renteninformation"
+            fun beginntMit(typ: String, titel: String): Boolean =
+                SynonymKatalog.passtNormalisiert(typ, titel) &&
+                    SynonymKatalog.fundstellen(titel).any { it.first == typ && it.second.first == 0 }
+            val dokumentKopf = rentenKopf.firstOrNull { beginntMit(art, it) || beginntMit(gegenart, it) }
+            if (dokumentKopf != null && beginntMit(gegenart, dokumentKopf)) return false
+            if (beginntMit(gegenart, name)) return false
+            if (dokumentKopf != null) return true
+            if (artImTitel) return !UnterlagenSuche.fordertDokumentenartAn(art, inhalt)
+            return !UnterlagenSuche.istAnforderungsschreiben(titel, text)
+        }
+
         fun passt(art: String): Boolean {
+            if (istRentenArt(art)) return rentenNachweis(art)
             val aliasImTitel = SynonymKatalog.passtNormalisiert(art, name)
             val aliasImKopf = SynonymKatalog.passtNormalisiert(art, kopf)
             return when (art) {

@@ -24,7 +24,7 @@ internal object ChecklistenZuordnung {
         private val zeitraeume = mutableMapOf<String, Set<Int>>()
 
         fun passt(art: String) = arten.getOrPut(art) {
-            !anforderung && merkmale.passt(art)
+            (DokumentKlassifikation.istRentenArt(art) || !anforderung) && merkmale.passt(art)
         }
 
         fun monate(art: String) = zeitraeume.getOrPut(art) { UnterlagenMonate.dokument(art, titel, text) }

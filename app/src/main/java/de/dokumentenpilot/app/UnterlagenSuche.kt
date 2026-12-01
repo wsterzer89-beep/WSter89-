@@ -32,6 +32,20 @@ object UnterlagenSuche {
             .findAll(text).map { ChecklistenZuordnung.suchwoerter(it.groupValues[1]).joinToString(" ") }
             .filter { it.isNotBlank() }.distinct().toList().singleOrNull()
 
+    internal fun istAnforderungstitel(titel: String): Boolean {
+        val name = UnterlagenErkennung.ocrTextNormalisieren(titel).replace('_', ' ').replace('-', ' ')
+        return anforderungsTitel.containsMatchIn(name) || name.startsWith("anforderung ")
+    }
+
+    private val ausdruecklicheAnforderung = Regex(
+        """\b(?:reichen|senden|schicken|legen|uebermitteln)\s+sie\b|\b(?:einzureichen|nachzureichen|vorzulegen)\b"""
+    )
+
+    internal fun fordertDokumentenartAn(art: String, text: String): Boolean =
+        text.splitToSequence(satzende).any { satz ->
+            ausdruecklicheAnforderung.containsMatchIn(satz) && SynonymKatalog.passt(art, satz)
+        }
+
     fun istAnforderungsschreiben(dokumentName: String, erkannterText: String): Boolean {
         val name = UnterlagenErkennung.ocrTextNormalisieren(dokumentName).replace('_', ' ')
         val text = UnterlagenErkennung.ocrTextNormalisieren(erkannterText)

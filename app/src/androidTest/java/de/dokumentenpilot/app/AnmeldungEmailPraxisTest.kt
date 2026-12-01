@@ -71,6 +71,72 @@ class AnmeldungEmailPraxisTest {
         }
     }
 
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
+    @Test fun renteninformationenInBeidenAssistentenAusVerschluesseltemArchiv() {
+        pruefgeraet()
+        val katalog = FamilienArchivDaten.indexLesen(context)
+        val ordner = java.io.File(context.filesDir, "dokumente")
+        val verwaltung = UnterlagenMappen(context)
+        val vorher = verwaltung.laden()
+        val mappe = verwaltung.neueMappe("Synthetische Rentenmappe")
+        val kategorien = ArchivEinstellungen(context, ArchivEinstellungen.KATEGORIEN)
+        val belege = listOf("Renteninformation Testperson A.pdf", "Renteninformation Testperson B.pdf").mapIndexed { i, titel ->
+            val id = java.util.UUID.randomUUID().toString() + ".dp"
+            ordner.resolve(katalog.first().first).copyTo(ordner.resolve(id))
+            assertTrue(kategorien.speichern(id, if (i == 0) "Allgemein" else "Synthetische Rentenkategorie"))
+            id to titel
+        }
+        val idMitOcr = belege.first().first
+        val key = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            .getKey(FamilienArchivDaten.SCHLUESSEL, null) as javax.crypto.SecretKey
+        OcrIndexBestand.speichern(context, idMitOcr,
+            "Ihre Renteninformation\nFür eine Beratung benötigen wir folgende Unterlagen.", key) {}
+        val archiv = katalog + belege
+        FamilienArchivDaten.indexSpeichern(context, archiv)
+        verwaltung.speichern(vorher + mappe)
+        try {
+            val ergebnis = checkNotNull(Anforderungsschreiben.zuordnen(context, mappe.id, "", "Renteninformation") {})
+            val ids = belege.map { it.first }.toSet()
+            assertTrue(ergebnis.manuelleNachweise.values.flatten().toSet() == ids)
+            assertTrue(verwaltung.laden().single { it.id == mappe.id }.dokumentIds.toSet() == ids)
+            assertTrue(FamilienArchivDaten.indexLesen(context) == archiv)
+            val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            try {
+                warte("credential dialog before pension search") { credentialSichtbar() }
+                pinEingeben()
+                warte("archive opened before pension search") { hatText(activity, R.string.home_archive_total, true) }
+                warte("assistants menu") { dialogKnopf(activity, R.string.menu_assistants) }
+                warte("document assistant") { sichtbareAnsicht {
+                    if (it !is android.widget.TextView || it.text.toString() != activity.getString(R.string.home_assistant)) false
+                    else (it.parent as? android.widget.ListView)?.let { liste ->
+                        val position = liste.getPositionForView(it)
+                        position >= 0 && liste.performItemClick(it, position, liste.getItemIdAtPosition(position))
+                    } == true
+                } }
+                warte("enter general pension request") { sichtbareAnsicht {
+                    if (it !is android.widget.EditText) false else {
+                        it.setText("Renteninformationen")
+                        true
+                    }
+                } }
+                warte("start pension search") { dialogKnopf(activity, R.string.ui_text_064) }
+                warte("open pension results") { dialogKnopf(activity, R.string.assistant_open_results) }
+                warte("both pension documents in result summary") { sichtbareAnsicht {
+                    it is android.widget.TextView && belege.all { beleg -> beleg.second in it.text }
+                } }
+            } finally { instrumentation.runOnMainSync { activity.finish() } }
+        } finally {
+            verwaltung.speichern(vorher)
+            FamilienArchivDaten.indexSpeichern(context, katalog)
+            OcrHintergrundDienst.ocrDatei(context, idMitOcr).delete()
+            belege.forEach { (id, _) ->
+                kategorien.speichern(id, null)
+                ordner.resolve(id).delete()
+            }
+        }
+    }
+
     @Test fun automatischeGeraeteanmeldungUndRueckkehrAusAndererApp() {
         pruefgeraet()
         val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)

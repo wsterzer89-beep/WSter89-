@@ -50,7 +50,8 @@ object AssistentSuche {
     private val titelPerson = Regex("""^[\p{L}][\p{L} .'-]{2,65}$""")
 
     internal fun aktuelleRentenProPerson(
-        dokumente: List<Pair<String, String>>, texte: Map<String, String>, art: String
+        dokumente: List<Pair<String, String>>, texte: Map<String, String>, art: String,
+        unklar: MutableSet<String>? = null
     ): List<Pair<String, String>> {
         val nachPerson = dokumente.mapNotNull { dokument ->
             val text = texte[dokument.first].orEmpty()
@@ -58,16 +59,28 @@ object AssistentSuche {
             val alias = SynonymKatalog.fundstellen(name).firstOrNull { it.first == art }?.second
             val namensRest = alias?.let { name.substring(it.last + 1).replace(jahrImTitel, "").trim() }
             val person = rentenPerson.find(text)?.groupValues?.get(1)
-                ?: namensRest?.takeIf(titelPerson::matches) ?: return@mapNotNull null
+                ?: namensRest?.takeIf(titelPerson::matches) ?: run {
+                    unklar?.add(dokument.first)
+                    return@mapNotNull null
+                }
             val datum = rentenDatum(dokument.second, text)
             Triple(suchtext(person), datum, dokument)
         }.groupBy { it.first }
-        if (nachPerson.size > 2) return emptyList()
+        if (nachPerson.size > 2) {
+            unklar?.addAll(dokumente.map { it.first })
+            return emptyList()
+        }
         return nachPerson.values.mapNotNull { belege ->
-            if (belege.size == 1) return@mapNotNull belege.single().third
-            if (belege.any { it.second == null }) return@mapNotNull null
-            val neuestes = belege.maxOf { checkNotNull(it.second) }
-            belege.singleOrNull { it.second == neuestes }?.third
+            val eindeutig = when {
+                belege.size == 1 -> belege.single()
+                belege.any { it.second == null } -> null
+                else -> {
+                    val neuestes = belege.maxOf { checkNotNull(it.second) }
+                    belege.singleOrNull { it.second == neuestes }
+                }
+            }
+            if (eindeutig == null) unklar?.addAll(belege.map { it.third.first })
+            eindeutig?.third
         }
     }
 
@@ -82,7 +95,8 @@ object AssistentSuche {
         anforderungsschreiben: MutableMap<String, Boolean> = mutableMapOf(),
         erkannteArten: MutableMap<String, Set<String>> = mutableMapOf(),
         geprueft: (Pair<String, String>) -> Unit = {},
-        kandidat: (Pair<String, String>) -> Unit = {}
+        kandidat: (Pair<String, String>) -> Unit = {},
+        unklareRenten: MutableSet<String>? = null
     ): List<Pair<String, String>> {
         val ergebnis = mutableListOf<Pair<String, String>>()
         val verwendeteIds = mutableSetOf<String>()
@@ -102,7 +116,7 @@ object AssistentSuche {
                 try {
                     val ocr = ocrTexte[dokument.first] ?: ""
 
-                    val istAnforderung = anforderungsschreiben.getOrPut(dokument.first) {
+                    val istAnforderung = !DokumentKlassifikation.istRentenArt(art) && anforderungsschreiben.getOrPut(dokument.first) {
                         UnterlagenSuche.istAnforderungsschreiben(dokument.second, ocr)
                     }
                     if (istAnforderung) return@filter false
@@ -186,8 +200,12 @@ object AssistentSuche {
                 if (mitMonat.isEmpty() && !istGehaltsabrechnung) sortiert else mitMonat
             } else sortiert
 
-            val nachPerson = if (anforderung.mehrerePersonen && art in setOf("Renteninformation", "Rentenbescheid"))
-                aktuelleRentenProPerson(ausgewaehlt, ocrTexte, art) else null
+            val nachPerson = if (anforderung.mehrerePersonen && DokumentKlassifikation.istRentenArt(art)) {
+                val unklar = mutableSetOf<String>()
+                val eindeutig = aktuelleRentenProPerson(ausgewaehlt, ocrTexte, art, unklar)
+                unklareRenten?.addAll(unklar)
+                eindeutig + ausgewaehlt.filter { it.first in unklar }
+            } else null
             val begrenzt = nachPerson?.let { belege ->
                 anforderung.anzahl?.let { belege.take(it.coerceAtLeast(0)) } ?: belege
             } ?: anforderung.anzahl?.let {
@@ -363,7 +381,8 @@ object AssistentSuche {
         ocrTexte: Map<String, String>,
         anfrage: AssistentAnfrage,
         geprueft: (Pair<String, String>) -> Unit = {},
-        kandidat: (Pair<String, String>) -> Unit = {}
+        kandidat: (Pair<String, String>) -> Unit = {},
+        unklareRenten: MutableSet<String>? = null
     ): List<Pair<String, String>> {
         val erkannteAnforderungen = UnterlagenErkennung.anforderungenErkennen(anfrage.beschreibung)
         if (erkannteAnforderungen.isNotEmpty()) {
@@ -378,7 +397,8 @@ object AssistentSuche {
                             .containsMatchIn(anfrage.beschreibung.lowercase())
                 ) else anforderung
             }
-            return unterlagenZusammenstellen(dokumente, ocrTexte, angepasst, geprueft = geprueft, kandidat = kandidat)
+            return unterlagenZusammenstellen(dokumente, ocrTexte, angepasst, geprueft = geprueft, kandidat = kandidat,
+                unklareRenten = unklareRenten)
         }
         val treffer = freieSuche(dokumente, ocrTexte, anfrage.beschreibung, geprueft, kandidat)
         return anfrage.anzahl?.let { treffer.take(it.coerceAtLeast(0)) } ?: treffer

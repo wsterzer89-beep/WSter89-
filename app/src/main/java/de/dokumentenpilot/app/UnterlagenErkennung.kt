@@ -81,7 +81,11 @@ object UnterlagenErkennung {
     private val jahresRelativ = Regex("""\b(?:des\s+)?(?:letzten|vorigen|vergangenen)\s+jahres\b""")
     private val monatMitRelativjahr = Regex("""^\s*(?:fuer\s+|vom?\s+)?([\p{L}.]+)\s+(?:des\s+)?(?:letzten|vorigen|vergangenen)\s+jahres\b""")
     private val personNachArt = Regex("""^\s*(?:fuer|von)\s+([\p{L}][\p{L} .'-]{1,65})$""")
-    private val beidePersonen = Regex("""\b(?:von ihnen beiden|von beiden personen|(?:fuer |fur )?beide[n]? (?:antragsteller|personen))\b""")
+    private val rentenSuchname = Regex("""^[\p{L}][\p{L} '’-]{1,65}(?:\.pdf)?$""")
+    private val rentenZusatzWoerter = Regex(
+        """\b(?:aktuell\p{L}*|ein|einreichen|bitte|auch|noch|erforderlich|benoetigt|nachreichen|vorlegen|von|fuer|beide\p{L}*|letzte\p{L}*|vorhanden|fehlt|fehlen|optional|spaeter|jahr\p{L}*|und|oder)\b"""
+    )
+    private val beidePersonen = Regex("""\b(?:von ihnen beiden|von beiden personen|(?:fuer |fur )?beide[nr]? (?:antragsteller|personen))\b""")
 
     internal fun schreibenErkennen(text: String, ersatzBezug: java.time.YearMonth): List<UnterlagenAnforderung> {
         val abschnitte = listenabschnitte(text)
@@ -178,7 +182,12 @@ object UnterlagenErkennung {
                     .findAll(danach).map { it.groupValues[1].trim() }.joinToString(" ").ifBlank {
                         if (art in setOf("Renteninformation", "Rentenbescheid") &&
                             !beidePersonen.containsMatchIn(danach)) {
-                            personNachArt.matchEntire(danach.trim())?.groupValues?.get(1)?.trim()
+                            val zusatz = danach.trim()
+                            personNachArt.matchEntire(zusatz)?.groupValues?.get(1)?.trim()
+                                ?: zusatz.removeSuffix(".pdf").takeIf {
+                                    davor.isBlank() && rentenSuchname.matches(zusatz) &&
+                                        !rentenZusatzWoerter.containsMatchIn(zusatz)
+                                }
                         } else null
                     },
                 mehrerePersonen = beidePersonen.containsMatchIn(davor + " " + danach),

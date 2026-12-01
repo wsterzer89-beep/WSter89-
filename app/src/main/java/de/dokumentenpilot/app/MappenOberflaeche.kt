@@ -139,7 +139,8 @@ internal class MappenOberflaeche(
     private fun mappeOeffnen(mappe: UnterlagenMappe, texteBereit: Boolean = false) {
         if (!zugriffErlaubt()) return
         if (!texteBereit) {
-            val zeitNachweise = mappe.checklistenpunkte().filter { it.monatVon != null }
+            val zeitNachweise = mappe.checklistenpunkte().filter { it.monatVon != null || it.mehrerePersonen &&
+                DokumentKlassifikation.istRentenArt(it.dokumentenart) }
                 .flatMap { mappe.manuelleNachweise[it.schluessel].orEmpty() }.distinct()
             if (zeitNachweise.isNotEmpty()) {
                 texteLaden(zeitNachweise) { mappeOeffnen(mappe, texteBereit = true) }
@@ -268,6 +269,9 @@ internal class MappenOberflaeche(
                                 val art = if (!punkt.pflicht && status != R.string.checklist_optional)
                                     " · " + activity.getString(R.string.checklist_optional) else ""
                                 addView(text("$symbol $label$art", 13f).apply { setTextColor(statusfarbe) })
+                                if (punkt.mehrerePersonen && !eintrag.erfuellt &&
+                                    DokumentKlassifikation.istRentenArt(punkt.dokumentenart)
+                                ) addView(text(activity.getString(R.string.renten_nachweis_pruefen), 13f))
                                 val monatsAbdeckung = eintrag.monatsAbdeckung
                                 if (monatsAbdeckung != null) {
                                     val format = java.time.format.DateTimeFormatter.ofPattern("MMM uuuu",
