@@ -52,14 +52,6 @@
                 <data android:mimeType="image/jpeg" />
                 <data android:mimeType="image/jpg" />
                 <data android:mimeType="image/png" />
-                <data android:mimeType="message/rfc822" />
-            </intent-filter>
-
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <action android:name="android.intent.action.SEND_MULTIPLE" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
             </intent-filter>
 
             <!-- Android reports mixed PDF and image selections as */*. -->
@@ -76,7 +68,6 @@
                 <data android:mimeType="image/jpeg" />
                 <data android:mimeType="image/jpg" />
                 <data android:mimeType="image/png" />
-                <data android:mimeType="message/rfc822" />
             </intent-filter>
 
         </activity>

@@ -35,6 +35,36 @@ class ExternerImportTest {
         }.isFailure)
     }
 
+    @Test fun scannerPdfOhneProviderMetadatenUndOhneTextIstGueltig() {
+        val uri = Uri.parse("content://de.dokumentenpilot.app.test.synthetischer-import/scan")
+        val scan = ExternerImport.laden(context.contentResolver, ExternerImport.Quelle(uri, "application/pdf", scan = true),
+            CancellationSignal(), "Synthetischer Scan", { error("Scanner already returned PDF") }) { bytes ->
+            assertTrue(bytes.size > ExternerImport.MAX_BYTES)
+            val datei = java.io.File.createTempFile("synthetic-scan", ".pdf", context.cacheDir)
+            try {
+                datei.writeBytes(bytes)
+                android.graphics.pdf.PdfRenderer(android.os.ParcelFileDescriptor.open(datei,
+                    android.os.ParcelFileDescriptor.MODE_READ_ONLY)).use { renderer ->
+                    assertEquals(2, renderer.pageCount)
+                    renderer.openPage(0).close()
+                }
+            } finally { datei.delete() }
+            android.graphics.Bitmap.createBitmap(2, 2, android.graphics.Bitmap.Config.ARGB_8888)
+        }
+        try {
+            assertEquals("Synthetischer Scan.pdf", scan.name)
+            assertFalse(PdfTextebene.aeltereAndroidVersionen(context, scan.pdf, 2).values.any { it.isNotBlank() })
+        } finally { scan.freigeben() }
+    }
+
+    @Test fun emlUndReinerTextWerdenNichtMehrAlsDokumentimportAngeboten() {
+        for (typ in listOf("message/rfc822", "text/plain")) {
+            val senden = Intent(Intent.ACTION_SEND).setType(typ).setPackage(context.packageName)
+            assertNull(context.packageManager.resolveActivity(senden, 0))
+            assertTrue(runCatching { ExternerImport.quellen(senden, emptySet()) }.isFailure)
+        }
+    }
+
     @Test fun lesbarerSynthetischerProviderLiefertPdfUndLaesstQuelleUnveraendert() {
         val bytes = checkNotNull(FamilienTestPdf.erstellen("demo-1"))
         val pfad = TemporaerePdfFreigabe.erstellen(context, "pdf_vorschau", "import-synthetisch.pdf", bytes.copyOf())

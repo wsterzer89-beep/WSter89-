@@ -231,14 +231,23 @@ class OcrHintergrundDienst : Service() {
                             UnterlagenErkennung.anforderungenErkennen(erkannt.text) else emptyList()
                         pruefen()
                         if (!dokumentIdVorhanden(id)) throw InterruptedException()
-                        ocrSpeichern(id, erkannt.text, key) { pruefen() }
+                        synchronized(OcrIndexBestand) {
+                            pruefen()
+                            if (erkannt.text.isNotBlank()) ocrSpeichern(id, erkannt.text, key) { pruefen() }
+                            val hatText = ocrDatei(this, id).length() > ArchivKryptografie.DATEI_OVERHEAD
+                            if (dokumentIdVorhanden(id)) {
+                                queue.abschliessen(id, fehler = erkannt.unvollstaendig && !hatText,
+                                    unvollstaendig = erkannt.unvollstaendig && hatText,
+                                    keinText = !hatText && !erkannt.unvollstaendig)
+                                indexNeu = hatText
+                                fehlerhaft = erkannt.unvollstaendig && !hatText
+                            } else ocrDatei(this, id).delete()
+                        }
                         if (dokumentIdVorhanden(id)) {
-                            queue.abschliessen(id, unvollstaendig = erkannt.unvollstaendig)
-                            indexNeu = true
                             auftrag.mappe?.let {
                                 if (anforderungen.isNotEmpty()) runCatching { mappeErgaenzen(it, anforderungen) }
                             }
-                        } else ocrDatei(this, id).delete()
+                        }
                         if (!erkannt.unvollstaendig) stand.loeschen()
                     } finally { pdf.fill(0) }
                 }
@@ -264,7 +273,7 @@ class OcrHintergrundDienst : Service() {
                     if (indexNeu) erledigt++
                     if (fehlerhaft) fehler++
                 }
-                if (fertig || fehlerhaft) beobachter?.invoke(status, id.takeIf { indexNeu })
+                if (fertig || fehlerhaft) beobachter?.invoke(status, id)
                 weiter()
             }
         }

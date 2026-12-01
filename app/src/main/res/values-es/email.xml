@@ -1,14 +1,4 @@
 <resources>
-    <string name="email_import">Archivar correo</string>
-    <string name="email_subject">Asunto: %1$s</string>
-    <string name="email_sender">Remitente: %1$s</string>
-    <string name="email_recipient">Destinatario: %1$s</string>
-    <string name="email_date">Fecha: %1$s</string>
-    <string name="email_mode">¿Qué quieres guardar?</string>
-    <string name="email_pdf">Correo como PDF</string>
-    <string name="email_original">EML original con vista PDF</string>
-    <string name="email_both">Correo como PDF y adjuntos</string>
-    <string name="email_attachments">Solo adjuntos</string>
     <string name="email_related">Correo y adjuntos</string>
     <string name="email_no_related">No hay adjuntos vinculados ni correo original.</string>
     <string name="email_export">Exportar EML original</string>

@@ -1,0 +1,8 @@
+<resources>
+    <string name="ocr_no_text">Nie rozpoznano tekstu. Dokument jest nadal dostępny.</string>
+    <string name="import_format_unsupported">Ten format nie jest obsługiwany.</string>
+    <string name="import_file_damaged">Plik jest pusty lub uszkodzony.</string>
+    <string name="import_file_too_large">Plik przekracza dozwolony rozmiar.</string>
+    <string name="import_source_unavailable">Nie można odczytać pliku źródłowego.</string>
+    <string name="import_save_failed_retry">Nie można zapisać dokumentu. Podgląd pozostaje otwarty, aby ponowić próbę.</string>
+</resources>

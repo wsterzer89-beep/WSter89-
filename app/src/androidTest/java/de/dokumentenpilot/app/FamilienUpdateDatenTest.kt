@@ -45,6 +45,8 @@ class FamilienUpdateDatenTest {
             File(context.filesDir, "dokumente").apply { mkdirs() }.resolve(id)
                 .writeBytes(ArchivKryptografie.verschluesseln(pdf, schluessel))
         } finally { pdf.fill(0) }
+        File(context.filesDir, "ocr_index").apply { mkdirs() }.resolve("$id.ocr")
+            .writeBytes(ArchivKryptografie.verschluesseln("Synthetischer Altbestand aus dem Text- oder E-Mail-Import".toByteArray(), schluessel))
         File(context.filesDir, "dokumentnamen.txt").appendText("$id|$titel\n")
         File(context.filesDir, "unterlagen_mappen.json").writeText(
             """[{"id":"synthetische-mappe","name":"Synthetischer Mappenname","dokumentIds":["$id"]}]"""
@@ -88,6 +90,7 @@ class FamilienUpdateDatenTest {
         assertTrue(FamilienArchivDaten.neuesAngebot(peer, listOf(eintrag), emptyList(), regel, false).isEmpty())
         val schluessel = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getKey(schluesselAlias, null)
         assertTrue(schluessel is SecretKey)
+        assertEquals("Synthetischer Altbestand aus dem Text- oder E-Mail-Import", OcrHintergrundDienst.ocrLesen(context, id))
         val klartext = FamilienArchivDaten.entschluesseln(context, id)
         try { assertEquals("%PDF-", klartext.take(5).toByteArray().toString(Charsets.US_ASCII)) }
         finally { klartext.fill(0) }

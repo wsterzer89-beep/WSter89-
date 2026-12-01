@@ -1,0 +1,8 @@
+<resources>
+    <string name="ocr_no_text">No text recognized. The document is still available.</string>
+    <string name="import_format_unsupported">This file format is unsupported.</string>
+    <string name="import_file_damaged">The file is empty or damaged.</string>
+    <string name="import_file_too_large">The file exceeds the allowed size.</string>
+    <string name="import_source_unavailable">The file could not be read from its source.</string>
+    <string name="import_save_failed_retry">The document could not be saved. The preview stays open so you can retry.</string>
+</resources>

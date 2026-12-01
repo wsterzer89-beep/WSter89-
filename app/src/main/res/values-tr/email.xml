@@ -1,14 +1,4 @@
 <resources>
-    <string name="email_import">E-postayı arşivle</string>
-    <string name="email_subject">Konu: %1$s</string>
-    <string name="email_sender">Gönderen: %1$s</string>
-    <string name="email_recipient">Alıcı: %1$s</string>
-    <string name="email_date">Tarih: %1$s</string>
-    <string name="email_mode">Ne kaydedilsin?</string>
-    <string name="email_pdf">PDF olarak e-posta</string>
-    <string name="email_original">PDF görünümüyle özgün EML</string>
-    <string name="email_both">PDF olarak e-posta ve ekler</string>
-    <string name="email_attachments">Yalnızca ekler</string>
     <string name="email_related">E-posta ve ekler</string>
     <string name="email_no_related">Bağlı ek veya özgün e-posta yok.</string>
     <string name="email_export">Özgün EML dosyasını dışa aktar</string>

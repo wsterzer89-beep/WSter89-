@@ -1,14 +1,4 @@
 <resources>
-    <string name="email_import">Archive email</string>
-    <string name="email_subject">Subject: %1$s</string>
-    <string name="email_sender">From: %1$s</string>
-    <string name="email_recipient">To: %1$s</string>
-    <string name="email_date">Date: %1$s</string>
-    <string name="email_mode">What would you like to save?</string>
-    <string name="email_pdf">Email as PDF</string>
-    <string name="email_original">Original EML with PDF reading view</string>
-    <string name="email_both">Email as PDF and attachments</string>
-    <string name="email_attachments">Attachments only</string>
     <string name="email_related">Email and attachments</string>
     <string name="email_no_related">No linked attachments or original email available.</string>
     <string name="email_export">Export original EML</string>

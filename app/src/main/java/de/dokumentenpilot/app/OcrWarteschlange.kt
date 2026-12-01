@@ -32,15 +32,16 @@ internal class OcrWarteschlange(context: Context) {
         for (neu in auftraege) {
             if (!FamilienArchivAustausch.gueltig(neu.id)) continue
             val alt = vorhanden[neu.id]
-            if (!neu.manuell && (alt != null || fehlgeschlagen(neu.id))) continue
+            if (!neu.manuell && (alt != null || fehlgeschlagen(neu.id) || keinText(neu.id))) continue
             editor.putString("auftrag:${neu.id}", "${if (neu.manuell) 1 else 0}|${neu.mappe ?: alt?.mappe.orEmpty()}")
-            editor.remove("fehler:${neu.id}")
+            editor.remove("fehler:${neu.id}").remove("kein_text:${neu.id}")
         }
         editor.apply()
     }
 
-    fun abschliessen(id: String, fehler: Boolean = false, unvollstaendig: Boolean = false) {
+    fun abschliessen(id: String, fehler: Boolean = false, unvollstaendig: Boolean = false, keinText: Boolean = false) {
         prefs.edit().remove("auftrag:$id").apply {
+            if (keinText) putBoolean("kein_text:$id", true) else remove("kein_text:$id")
             if (fehler) putBoolean("fehler:$id", true) else remove("fehler:$id")
             if (unvollstaendig) putBoolean("teilweise:$id", true) else remove("teilweise:$id")
         }.apply()
@@ -53,6 +54,8 @@ internal class OcrWarteschlange(context: Context) {
     }
 
     fun unvollstaendig(id: String): Boolean = prefs.getBoolean("teilweise:$id", false)
+
+    fun keinText(id: String): Boolean = prefs.getBoolean("kein_text:$id", false)
 
     fun fehlgeschlagen(id: String): Boolean = prefs.getBoolean("fehler:$id", false)
 

@@ -19,7 +19,12 @@ internal object ExternerImport {
     const val MAX_DATEIEN = 12
     const val MAX_BYTES = 20 * 1024 * 1024
 
-    data class Quelle(val uri: Uri, val mime: String?)
+    private const val MAX_SCAN_BYTES = 64 * 1024 * 1024
+
+    enum class Grund { FORMAT, BESCHAEDIGT, ZU_GROSS }
+    class Ungueltig(val grund: Grund) : IllegalArgumentException()
+
+    data class Quelle(val uri: Uri, val mime: String?, val scan: Boolean = false)
 
     enum class Format(val mime: String) { PDF("application/pdf"), JPEG("image/jpeg"), PNG("image/png") }
 
@@ -37,7 +42,7 @@ internal object ExternerImport {
     }
 
     @Suppress("DEPRECATION")
-    fun quellen(intent: Intent, eigeneAuthorities: Set<String>, ohneDatei: Boolean = false): List<Quelle> {
+    fun quellen(intent: Intent, eigeneAuthorities: Set<String>): List<Quelle> {
         require(istDateiIntent(intent))
         val extras: List<Uri> = when (intent.action) {
             Intent.ACTION_VIEW -> listOfNotNull(intent.data)
@@ -53,27 +58,27 @@ internal object ExternerImport {
         require(extras.size <= MAX_DATEIEN && (clip?.itemCount ?: 0) <= MAX_DATEIEN)
         val uris = (extras + (0 until (clip?.itemCount ?: 0)).mapNotNull { clip?.getItemAt(it)?.uri })
             .distinct()
-        require(uris.size in (if (ohneDatei) 0 else 1)..MAX_DATEIEN && (intent.action == Intent.ACTION_SEND_MULTIPLE || uris.size <= 1))
+        require(uris.size in 1..MAX_DATEIEN && (intent.action == Intent.ACTION_SEND_MULTIPLE || uris.size <= 1))
         require(uris.all { it.scheme == ContentResolver.SCHEME_CONTENT &&
             !it.authority.isNullOrBlank() && it.authority !in eigeneAuthorities })
-        return uris.map { Quelle(it, intent.type?.takeUnless { typ -> ohneDatei && typ == "text/plain" }) }
+        return uris.map { Quelle(it, intent.type) }
     }
 
     data class Rohdatei(val name: String?, val mime: String?, val daten: ByteArray)
 
     fun rohdaten(resolver: ContentResolver, quelle: Quelle, abbruch: CancellationSignal, grenze: Int = MAX_BYTES): Rohdatei {
         abbruch.throwIfCanceled()
-        val angezeigt = resolver.query(quelle.uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+        val angezeigt = if (quelle.scan) null else resolver.query(quelle.uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
             null, null, null, abbruch)?.use { cursor ->
             if (!cursor.moveToFirst()) return@use null
             val groesse = cursor.getColumnIndex(OpenableColumns.SIZE)
-            if (groesse >= 0 && !cursor.isNull(groesse)) require(cursor.getLong(groesse) <= grenze)
+            if (groesse >= 0 && !cursor.isNull(groesse)) if (cursor.getLong(groesse) > grenze) throw Ungueltig(Grund.ZU_GROSS)
             val name = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
             if (name < 0 || cursor.isNull(name)) null else cursor.getString(name)
         }
-        val mime = resolver.getType(quelle.uri)
+        val mime = if (quelle.scan) "application/pdf" else resolver.getType(quelle.uri)
         val daten = checkNotNull(resolver.openAssetFileDescriptor(quelle.uri, "r", abbruch)).use { fd ->
-            require(fd.length <= grenze)
+            if (fd.length > grenze) throw Ungueltig(Grund.ZU_GROSS)
             val poll = StructPollfd().apply {
                 this.fd = fd.fileDescriptor
                 events = OsConstants.POLLIN.toShort()
@@ -97,20 +102,21 @@ internal object ExternerImport {
         resolver: ContentResolver, quelle: Quelle, abbruch: CancellationSignal, standardName: String,
         bildZuPdf: (ByteArray) -> ByteArray, pdfVorschau: (ByteArray) -> Bitmap
     ): Datei {
-        val roh = rohdaten(resolver, quelle, abbruch)
-        return pdfAufbereiten(roh, quelle.mime, abbruch, standardName, bildZuPdf, pdfVorschau)
+        val grenze = if (quelle.scan) MAX_SCAN_BYTES else MAX_BYTES
+        val roh = rohdaten(resolver, quelle, abbruch, grenze)
+        return pdfAufbereiten(roh, quelle.mime, abbruch, standardName, bildZuPdf, pdfVorschau, grenze)
     }
 
     fun pdfAufbereiten(
         roh: Rohdatei, intentMime: String?, abbruch: CancellationSignal, standardName: String,
-        bildZuPdf: (ByteArray) -> ByteArray, pdfVorschau: (ByteArray) -> Bitmap
+        bildZuPdf: (ByteArray) -> ByteArray, pdfVorschau: (ByteArray) -> Bitmap, grenze: Int = MAX_BYTES
     ): Datei {
         val (angezeigt, mime, daten) = roh
         var pdf: ByteArray? = null
         var datenUebergeben = false
         try {
             val format = format(daten)
-            require(mimePasst(mime, format) && mimePasst(intentMime, format))
+            if (!mimePasst(mime, format) || !mimePasst(intentMime, format)) throw Ungueltig(Grund.FORMAT)
             val id = FamilienArchivAustausch.einreichId("externer-import", "", daten)
             if (format != Format.PDF) {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -121,8 +127,14 @@ internal object ExternerImport {
             abbruch.throwIfCanceled()
             val pdfBytes = if (format == Format.PDF) daten else bildZuPdf(daten)
             pdf = pdfBytes
-            require(pdfBytes.size <= MAX_BYTES)
-            val vorschau = pdfVorschau(pdfBytes)
+            if (pdfBytes.size > grenze) throw Ungueltig(Grund.ZU_GROSS)
+            val vorschau = try { pdfVorschau(pdfBytes) } catch (_: IllegalArgumentException) {
+                throw Ungueltig(Grund.BESCHAEDIGT)
+            } catch (_: java.io.IOException) {
+                throw Ungueltig(Grund.BESCHAEDIGT)
+            } catch (_: SecurityException) {
+                throw Ungueltig(Grund.FORMAT)
+            }
             datenUebergeben = pdfBytes === daten
             pdf = null
             return Datei(id, dateiname(angezeigt ?: standardName, standardName), pdfBytes, vorschau)
@@ -145,7 +157,8 @@ internal object ExternerImport {
                 vorLesen()
                 val gelesen = stream.read(teil)
                 if (gelesen == -1) break
-                require(gelesen > 0 && gelesen <= grenze - ausgabe.size())
+                require(gelesen > 0)
+                if (gelesen > grenze - ausgabe.size()) throw Ungueltig(Grund.ZU_GROSS)
                 ausgabe.write(teil, 0, gelesen)
             }
             return ausgabe.toByteArray()
@@ -156,25 +169,34 @@ internal object ExternerImport {
     }
 
     internal fun format(bytes: ByteArray): Format {
-        fun startet(vararg signatur: Int) = bytes.size > signatur.size &&
+        fun startet(vararg signatur: Int) = bytes.size >= signatur.size &&
             signatur.indices.all { (bytes[it].toInt() and 255) == signatur[it] }
-        return when {
-            startet(37, 80, 68, 70, 45) &&
-                bytes.copyOfRange((bytes.size - 1024).coerceAtLeast(0), bytes.size)
-                    .toString(Charsets.ISO_8859_1).contains("%%EOF") -> Format.PDF
-            startet(255, 216, 255) && bytes[bytes.lastIndex - 1] == 0xff.toByte() && bytes.last() == 0xd9.toByte() -> Format.JPEG
-            startet(137, 80, 78, 71, 13, 10, 26, 10) && bytes.size >= 20 &&
-                bytes.copyOfRange(bytes.size - 12, bytes.size).contentEquals(
-                    byteArrayOf(0, 0, 0, 0, 73, 69, 78, 68, -82, 66, 96, -126)) -> Format.PNG
-            else -> throw IllegalArgumentException()
+        if (bytes.isEmpty()) throw Ungueltig(Grund.BESCHAEDIGT)
+        val pdfKopf = bytes.take(1024).toByteArray().toString(Charsets.ISO_8859_1)
+        if (pdfKopf.contains("%PDF-")) {
+            var ende = bytes.lastIndex
+            while (ende >= 0) {
+                when (bytes[ende].toInt()) {
+                    0, 9, 10, 12, 13, 32 -> ende--
+                    else -> break
+                }
+            }
+            val schluss = bytes.copyOfRange((ende - 1023).coerceAtLeast(0), ende + 1).toString(Charsets.ISO_8859_1)
+            if (!schluss.contains("%%EOF")) throw Ungueltig(Grund.BESCHAEDIGT)
+            return Format.PDF
         }
-    }
-
-    internal fun mimePasst(mime: String?, format: Format): Boolean = when (mime?.lowercase()) {
-        null, "*/*", "application/octet-stream" -> true
-        "image/*" -> format != Format.PDF
-        "image/jpg" -> format == Format.JPEG
-        else -> mime.equals(format.mime, ignoreCase = true)
+        if (startet(255, 216, 255)) {
+            if (bytes[bytes.lastIndex - 1] != 0xff.toByte() || bytes.last() != 0xd9.toByte())
+                throw Ungueltig(Grund.BESCHAEDIGT)
+            return Format.JPEG
+        }
+        if (startet(137, 80, 78, 71, 13, 10, 26, 10)) {
+            if (bytes.size < 20 || !bytes.copyOfRange(bytes.size - 12, bytes.size).contentEquals(
+                    byteArrayOf(0, 0, 0, 0, 73, 69, 78, 68, -82, 66, 96, -126)))
+                throw Ungueltig(Grund.BESCHAEDIGT)
+            return Format.PNG
+        }
+        throw Ungueltig(Grund.FORMAT)
     }
 
     fun dateiname(name: String, standard: String): String {
