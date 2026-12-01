@@ -435,7 +435,13 @@ object AssistentSuche {
             }
         }
 
-        val synonymGruppen = woerter.map(DokumentTypErkennung::suchSynonyme)
+        val synonymGruppen = woerter.map { wort ->
+            DokumentTypErkennung.suchSynonyme(wort).map(::suchtext)
+        }
+        val index = mutableMapOf<String, String>()
+        fun suchIndex(dokument: Pair<String, String>) = index.getOrPut(dokument.first) {
+            "${suchtext(dokument.second)} ${suchtext(ocrTexte[dokument.first].orEmpty())}"
+        }
         val gesuchteTypen =
             DokumentTypErkennung.passendeTypen(suchanfrage)
 
@@ -447,10 +453,7 @@ object AssistentSuche {
         if (allgemeineTypen.isNotEmpty()) {
             val typTreffer = dokumente.filter { dokument ->
                 abbruchPruefen()
-                val inhalt = (
-                    dokument.second + " " +
-                    (ocrTexte[dokument.first] ?: "")
-                ).lowercase()
+                val inhalt = suchIndex(dokument)
 
                 val passendeTypen =
                     DokumentTypErkennung.passendeTypen(inhalt)
@@ -469,15 +472,12 @@ object AssistentSuche {
 
         return dokumente.mapNotNull { dokument ->
             abbruchPruefen()
-            val inhalt = (
-                dokument.second + " " +
-                (ocrTexte[dokument.first] ?: "")
-            ).lowercase()
+            val inhalt = suchIndex(dokument)
 
             val passt = synonymGruppen.all { gruppe -> gruppe.any { synonym -> inhalt.contains(synonym) } }
             geprueft(dokument)
             if (passt) {
-                val dateiname = dokument.second.lowercase()
+                val dateiname = suchtext(dokument.second)
                 val namensTreffer = woerter.count {
                     dateiname.contains(it)
                 }

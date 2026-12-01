@@ -26,6 +26,9 @@ class SuchqualitaetTest {
             UnterlagenErkennung.anforderungenErkennen("Energieausweis")))
         assertTrue(ArchivAnzeige.passt(true, "Sonderarchiv_Überblick-Q7.pdf", "", "Sonderarchiv Überblick Q7"))
         assertTrue(ArchivAnzeige.passt(true, "Notiz.pdf", "Sonderarchiv Überblick Q7", "Überblick Q7"))
+        val individuell = listOf("t" to "Sonderarchiv_Überblick-Q7.pdf", "i" to "Notiz.pdf")
+        assertEquals(individuell, AssistentSuche.freieSuche(individuell,
+            mapOf("i" to "Sonderarchiv Überblick Q7"), "Sonderarchiv Überblick Q7"))
     }
     @Test fun jeweilsAktuellsteRenteninformationMitKlarerPerson() {
         val docs = listOf("a1" to "Renteninformation Testperson A 2024.pdf",
