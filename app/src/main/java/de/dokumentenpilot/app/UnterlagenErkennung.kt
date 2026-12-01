@@ -83,13 +83,15 @@ object UnterlagenErkennung {
     private val beidePersonen = Regex("""\b(?:von ihnen beiden|von beiden personen|(?:fuer |fur )?beide[n]? (?:antragsteller|personen))\b""")
 
     internal fun schreibenErkennen(text: String, ersatzBezug: java.time.YearMonth): List<UnterlagenAnforderung> {
-        val listenpunkte = listenpunkteErkennen(text)
-        if (listenpunkte.isEmpty()) return anforderungenErkennen(text, ersatzBezug)
+        val abschnitte = listenabschnitte(text)
+        if (abschnitte.isEmpty()) return anforderungenErkennen(text, ersatzBezug)
         val bezug = UnterlagenMonate.bezug(text)
         val bereits = mutableSetOf<String>()
-        return listenpunkte.flatMap { punkt ->
-            val abschnitt = if (bezug == null) punkt.original else
-                "Datum: 01.${bezug.monthValue}.${bezug.year}\n${punkt.original}"
+        return abschnitte.flatMap { original ->
+            val normal = ocrTextNormalisieren(original)
+            val nichtPflicht = bedingteUnterlagen.containsMatchIn(normal) || spaetereUnterlagen.containsMatchIn(normal)
+            val abschnitt = if (bezug == null) original else
+                "Datum: 01.${bezug.monthValue}.${bezug.year}\n$original"
             anforderungenErkennen(abschnitt, ersatzBezug).map { anforderung ->
                 val basis = anforderung.schluessel
                 val id = if (bereits.add(basis)) anforderung.id else {
@@ -97,7 +99,7 @@ object UnterlagenErkennung {
                     if (!bereits.add(signatur)) return@map null
                     signatur
                 }
-                anforderung.copy(id = id, pflicht = anforderung.pflicht && !punkt.bedingt && !punkt.spaeter)
+                anforderung.copy(id = id, pflicht = anforderung.pflicht && !nichtPflicht)
             }.filterNotNull()
         }
     }
@@ -268,11 +270,12 @@ object UnterlagenErkennung {
     }
 
     // Nur explizit strukturierte Listen; freie Suchanfragen bleiben unverändert.
-    fun listenpunkteErkennen(text: String): List<Listenpunkt> {
-        val marker = Regex("""^\s*(?:[•●▪☐☑□✓✔–-]|\d{1,2}[.)])\s+""")
+    private fun listenabschnitte(text: String): List<String> {
+        val marker = Regex("""^\s*(?:[•●▪☐☑□✓✔]\s*|(?:[–-]|\d{1,2}[.)])\s+)""")
+        val spaltentrenner = Regex("""(?:\t+| {3,})(?=[•●▪☐☑□✓✔]|\d{1,2}[.)]\s)""")
         val punkte = mutableListOf<StringBuilder>()
         var aktuell: StringBuilder? = null
-        for (zeile in text.lines()) {
+        for (zeile in text.lineSequence().flatMap { spaltentrenner.splitToSequence(it) }) {
             if (marker.containsMatchIn(zeile)) {
                 aktuell = StringBuilder(zeile.replaceFirst(marker, "").trim())
                 punkte.add(aktuell)
@@ -288,22 +291,22 @@ object UnterlagenErkennung {
                 }
             }
         }
-        if (punkte.size < 2) return emptyList()
-        return punkte.mapNotNull { punkt ->
-            val original = punkt.toString().trim()
-            if (original.isBlank()) return@mapNotNull null
+        return if (punkte.size < 2) emptyList() else punkte.map { it.toString().trim() }.filter { it.isNotBlank() }
+    }
+
+    private val bedingteUnterlagen = listenmarker("""ggf|gegebenenfalls|falls|bei bedarf|bei bestandsobjekten|if applicable|if required|si nécessaire|le cas échéant|si procede|si es necesario|w razie potrzeby|jeśli dotyczy|при необходимости|если применимо|gerektiğinde|varsa|за потреби|якщо застосовно|عند الحاجة|إن وجد""")
+    private val spaetereUnterlagen = listenmarker("""folgt spaeter|wird nachgereicht|to follow|provided later|à fournir ultérieurement|sera fourni ultérieurement|se entregará más adelante|pendiente de entrega|zostanie dostarczone później|будет предоставлено позже|daha sonra sunulacak|буде надано пізніше|سيقدم لاحقًا|يقدم لاحقا""")
+    private val alternativeUnterlagen = listenmarker("""alternativ|oder|alternatively|or|ou|o|lub|albo|или|veya|або|أو""")
+
+    fun listenpunkteErkennen(text: String): List<Listenpunkt> =
+        listenabschnitte(text).map { original ->
             val normal = ocrTextNormalisieren(original)
-            val punkt = Listenpunkt(
-                original,
-                anforderungenErkennen(original),
-                listenmarker("""ggf|gegebenenfalls|falls|bei bedarf|bei bestandsobjekten|if applicable|if required|si nécessaire|le cas échéant|si procede|si es necesario|w razie potrzeby|jeśli dotyczy|при необходимости|если применимо|gerektiğinde|varsa|за потреби|якщо застосовно|عند الحاجة|إن وجد""").containsMatchIn(normal),
-                listenmarker("""folgt spaeter|wird nachgereicht|to follow|provided later|à fournir ultérieurement|sera fourni ultérieurement|se entregará más adelante|pendiente de entrega|zostanie dostarczone później|будет предоставлено позже|daha sonra sunulacak|буде надано пізніше|سيقدم لاحقًا|يقدم لاحقا""").containsMatchIn(normal),
-                listenmarker("""alternativ|oder|alternatively|or|ou|o|lub|albo|или|veya|або|أو""").containsMatchIn(normal)
-            )
+            val punkt = Listenpunkt(original, anforderungenErkennen(original),
+                bedingteUnterlagen.containsMatchIn(normal), spaetereUnterlagen.containsMatchIn(normal),
+                alternativeUnterlagen.containsMatchIn(normal))
             val gruppen = alternativeGruppen(punkt)
             if (gruppen == null) punkt else punkt.copy(anforderungen = gruppen.flatten().distinctBy { it.dokumentenart })
         }
-    }
 
     fun angeforderteUnterlagen(text: String): List<String> {
         val inhalt = ocrTextNormalisieren(text)
