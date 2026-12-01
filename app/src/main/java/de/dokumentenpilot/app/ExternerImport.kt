@@ -24,7 +24,7 @@ internal object ExternerImport {
     enum class Grund { FORMAT, BESCHAEDIGT, ZU_GROSS }
     class Ungueltig(val grund: Grund) : IllegalArgumentException()
 
-    data class Quelle(val uri: Uri, val mime: String?, val scan: Boolean = false, val seiten: List<Uri> = emptyList())
+    data class Quelle(val uri: Uri, val mime: String?, val scan: Boolean = false, val seiten: List<Uri> = emptyList(), val erwarteteSeiten: Int? = null)
 
     enum class Format(val mime: String) { PDF("application/pdf"), JPEG("image/jpeg"), PNG("image/png") }
 
@@ -98,14 +98,24 @@ internal object ExternerImport {
         return Rohdatei(angezeigt, mime, daten)
     }
 
-    fun scanQuelle(pdf: Uri?, direkt: Uri?, seiten: List<Uri>, paket: String): Quelle {
+    fun scanQuelle(pdf: Uri?, direkt: Uri?, seiten: List<Uri>, paket: String,
+                   clips: List<Uri> = emptyList(), erwarteteSeiten: Int? = null): Quelle {
         fun erlaubt(uri: Uri) = uri.scheme == ContentResolver.SCHEME_CONTENT &&
             !uri.authority.isNullOrBlank() && uri.authority !in setOf("$paket.fileprovider", "$paket.familienkopie", "$paket.kamera")
-        val bilder = seiten.takeIf { it.size <= 30 && it.all(::erlaubt) }.orEmpty()
-        val primaer = pdf?.takeIf(::erlaubt) ?: direkt?.takeIf(::erlaubt)
-        require(primaer != null || bilder.isNotEmpty())
-        return Quelle(primaer ?: bilder.first(), if (primaer == null) "image/jpeg" else if (pdf == primaer) "application/pdf" else null,
-            scan = true, seiten = bilder)
+        require(erwarteteSeiten == null || erwarteteSeiten in 1..30)
+        val pdfUri = pdf?.takeIf(::erlaubt)
+        val bildQuellen = if (seiten.isNotEmpty()) seiten else clips.takeIf { it.size > 1 }.orEmpty()
+        val bilder = bildQuellen.takeIf { it.size <= 30 && it.all(::erlaubt) &&
+            (erwarteteSeiten == null || it.size == erwarteteSeiten) }.orEmpty()
+        if (pdfUri != null) return Quelle(pdfUri, "application/pdf", true, bilder, erwarteteSeiten)
+        if (bilder.isNotEmpty()) {
+            val direktUri = direkt?.takeIf(::erlaubt)
+            return if (direktUri != null) Quelle(direktUri, "application/pdf", true, bilder, bilder.size)
+                else Quelle(bilder.first(), "image/jpeg", true, bilder, bilder.size)
+        }
+        require(bildQuellen.isEmpty())
+        val uri = requireNotNull((direkt ?: clips.singleOrNull())?.takeIf(::erlaubt))
+        return Quelle(uri, null, scan = true, erwarteteSeiten = erwarteteSeiten)
     }
 
     fun laden(

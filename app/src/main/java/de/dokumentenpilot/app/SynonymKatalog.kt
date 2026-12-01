@@ -17,7 +17,8 @@ object SynonymKatalog {
             "lohn- und gehaltsabrechnung", "brutto-netto-abrechnung", "brutto netto abrechnung", "entgeltabrechnung",
             "entgeltabrechnungen", "entgeltnachweis", "entgeltnachweise",
             "gehaltsnachweis", "gehaltsnachweise", "verdienstnachweis",
-            "verdienstnachweise", "lohnnachweis", "lohnnachweise", "lohnzettel",
+            "verdienstnachweise", "lohnnachweis", "lohnnachweise", "lohnzettel", "gehaltszettel", "monatlicher verdienstnachweis", "abrechnung nach § 108 gewo",
+            "abrechnung der brutto-netto-bezüge", "payroll",
             "entgeltbescheinigung", "entgeltbescheinigungen",
             "payslip", "payslips", "salary slip", "salary statement"
         ,
@@ -30,7 +31,7 @@ object SynonymKatalog {
             "قسيمة الراتب"),
         "Kontoauszüge" to setOf(
             "kontoauszug", "kontoauszüge", "kontoauszügen",
-            "bankauszug", "bankauszüge", "bankauszügen",
+            "bankauszug", "bankauszüge", "bankauszügen", "kontoumsatzübersicht", "kontoauszugsübersicht",
             "bank statement", "bank statements"
         ),
         "Personalausweis" to setOf("personalausweis", "ausweiskopie", "identitätsnachweis", "identity card",
@@ -113,9 +114,19 @@ object SynonymKatalog {
             "öz kaynak belgesi",
             "підтвердження власних коштів",
             "إثبات الأموال الذاتية"),
+        "Einkommensnachweis" to setOf("einkommensnachweis", "einkommensnachweise", "einkommensbeleg", "proof of income"),
+        "Zahlungsnachweis" to setOf("zahlungsnachweis", "zahlungsbeleg", "überweisungsbestätigung", "proof of payment"),
+        "Quittung" to setOf("quittung", "quittungen", "kassenbeleg", "receipt"),
+        "Sozialleistungsbescheid" to setOf("sozialleistungsbescheid", "bürgergeldbescheid", "wohngeldbescheid", "benefit notice"),
+        "Schulbescheinigung" to setOf("schulbescheinigung", "schulbesuchsbescheinigung", "school attendance certificate"),
+        "Ausbildungsnachweis" to setOf("ausbildungsnachweis", "ausbildungsbescheinigung", "training certificate"),
+        "Medizinischer Befund" to setOf("medizinischer befund", "arztbrief", "befundbericht", "medical report"),
+        "Behördliches Schreiben" to setOf("behördliches schreiben", "amtliches schreiben", "official letter"),
         "Kindergeldbescheid" to setOf("kindergeldbescheid", "kindergeldbescheide"),
         "Kreditvertrag" to setOf("kreditvertrag", "kreditverträge",
-            "darlehensvertrag", "darlehensverträge", "loan agreement",
+            "darlehensvertrag", "darlehensverträge", "loan agreement", "verbraucherdarlehensvertrag",
+            "ratenkreditvertrag", "immobilienfinanzierungsvertrag", "baufinanzierungsvertrag",
+            "finanzierungsvertrag", "kreditvereinbarung", "darlehensvereinbarung",
             "contrat de prêt",
             "contrato de préstamo",
             "umowa kredytowa",
@@ -421,6 +432,8 @@ object SynonymKatalog {
     fun normalisieren(text: String): String =
         text.lowercase(java.util.Locale.ROOT)
             .replace("\u00ad", "")
+            .replace(Regex("""(?<=\p{L})0(?=\p{L})"""), "o")
+            .replace(Regex("""(?<=\p{L})1(?=\p{L})"""), "l")
             .replace(Regex("""(?<=\p{L})-\h*\R\s*(?=\p{L})"""), "")
             .replace(Regex("""(?<=\p{L})\s+\R\s*(?=abrechnung(?![\p{L}\p{N}]))"""), "")
             .replace(Regex("""(?<=\p{L})[ _-]+(?=(?:abrechnung(?:en)?|vereinbarung(?:en)?|vertraege?|vertraegen?|vertraege|vertrag|auszuege?|auszug|bescheide?|bescheid|nachweise?|nachweis)(?![\p{L}\p{N}]))"""), "")

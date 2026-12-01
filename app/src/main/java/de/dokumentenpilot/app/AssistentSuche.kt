@@ -75,13 +75,7 @@ object AssistentSuche {
                         UnterlagenSuche.istAnforderungsschreiben(dokument.second, ocr)
                     }
                     if (istAnforderung) return@filter false
-                    val passt = if (istGehaltsabrechnung) {
-                        UnterlagenSuche.istGehaltsabrechnung(dokument.second, ocr)
-                    } else {
-                        art in erkannteArten.getOrPut(dokument.first) {
-                            (SynonymKatalog.erkannteArten(dokument.second) + SynonymKatalog.erkannteArten(ocr)).toSet()
-                        }
-                    }
+                    val passt = passtZurAnforderung(art, dokument.second, ocr)
                     if (!passt) return@filter false
 
                     val passtZumJahr = if (anforderung.jahr == null) {
@@ -260,12 +254,7 @@ object AssistentSuche {
     }
 
     fun passtZurAnforderung(art: String, name: String, ocr: String): Boolean =
-        if (art == "Gehaltsabrechnungen") {
-            UnterlagenSuche.istGehaltsabrechnung(name, ocr)
-        } else {
-            !UnterlagenSuche.istAnforderungsschreiben(name, ocr) &&
-                (SynonymKatalog.passt(art, name) || SynonymKatalog.passt(art, ocr))
-        }
+        DokumentKlassifikation.passt(art, name, ocr)
 
     fun ocrSuchePasst(name: String, ocr: String, suche: String): Boolean {
         val anfrage = UnterlagenErkennung.ocrTextNormalisieren(suche)

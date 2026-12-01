@@ -490,7 +490,9 @@ class MainActivity : Activity() {
             val mappen = runCatching { UnterlagenMappen(context).laden() }.getOrDefault(mutableListOf())
             val ergebnis = runCatching {
                 ExternerImport.laden(context.contentResolver, quelle, serie.signal, standard, ::bildZuPdf,
-                    ::scanSeitenZuPdf, ::importVorschau)
+                    ::scanSeitenZuPdf) { pdf ->
+                    importVorschau(pdf, quelle.erwarteteSeiten)
+                }
             }
             val datei = ergebnis.getOrNull()
             if (quelle.scan) importDiagnose(if (datei != null) "capture.preview_ready" else when (
@@ -533,8 +535,9 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun importVorschau(pdf: ByteArray): Bitmap = familienPdfRenderer(pdf).use { renderer ->
+    private fun importVorschau(pdf: ByteArray, erwarteteSeiten: Int? = null): Bitmap = familienPdfRenderer(pdf).use { renderer ->
         require(renderer.pageCount in 1..500)
+        require(erwarteteSeiten == null || renderer.pageCount == erwarteteSeiten)
         renderer.openPage(0).use(::importVorschaubild)
     }
 
@@ -4076,7 +4079,7 @@ class MainActivity : Activity() {
                         .setTitle(getString(R.string.home_choose_request))
                         .setItems(
                             arrayOf(getString(R.string.home_take_photo), getString(R.string.home_upload_file),
-                                getString(R.string.request_choose_archive))
+                                getString(R.string.request_choose_archive), getString(R.string.import_scan))
                         ) { _, auswahl ->
                             when (auswahl) {
                                 0 -> {
@@ -4085,6 +4088,7 @@ class MainActivity : Activity() {
                                 1 -> importDateiWaehlen(ImportZiel(mappenImportKategorie, neueMappe.id, anforderung = true),
                                     arrayOf("application/pdf", "image/jpeg", "image/png"))
                                 2 -> anforderungAusArchiv(neueMappe.id)
+                                3 -> scannerStarten(ImportZiel(mappenImportKategorie, neueMappe.id, anforderung = true))
                             }
                         }
                         .setNegativeButton(getString(R.string.home_cancel), null)
@@ -4506,16 +4510,12 @@ class MainActivity : Activity() {
         }
         importDiagnose("scanner.request")
         val generation = ocrGeneration
-        val optionen =
-            GmsDocumentScannerOptions.Builder()
-                .setGalleryImportAllowed(!einzelFoto)
-                .setPageLimit(if (einzelFoto) 1 else 30)
-                .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_PDF,
-                    GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
-                .setScannerMode(
-                    if (einzelFoto) GmsDocumentScannerOptions.SCANNER_MODE_BASE else GmsDocumentScannerOptions.SCANNER_MODE_FULL
-                )
-                .build()
+        val optionen = GmsDocumentScannerOptions.Builder()
+            .setGalleryImportAllowed(true)
+            .setPageLimit(30)
+            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_PDF)
+            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+            .build()
 
         val scanner =
             GmsDocumentScanning.getClient(optionen)
@@ -4794,7 +4794,18 @@ class MainActivity : Activity() {
             } else if (requestCode == IMPORT_SCAN) {
                 val scan = runCatching { GmsDocumentScanningResult.fromActivityResultIntent(data) }.getOrNull()
                 val bilder = scan?.pages.orEmpty().map { it.imageUri }
-                listOf(ExternerImport.scanQuelle(scan?.pdf?.uri, data?.data, bilder, packageName))
+                val clips = data?.clipData?.let { clip ->
+                    require(clip.itemCount <= 30)
+                    (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+                }.orEmpty()
+                val quelle = ExternerImport.scanQuelle(scan?.pdf?.uri, data?.data, bilder, packageName,
+                    clips, scan?.pdf?.pageCount)
+                importDiagnose(when {
+                    scan?.pdf?.uri == quelle.uri -> "scanner.pdf_result"
+                    quelle.seiten.isNotEmpty() -> "scanner.page_results"
+                    else -> "scanner.direct_result"
+                })
+                listOf(quelle)
             } else {
                 val clip = data?.clipData
                 val anzahl = clip?.itemCount ?: 0

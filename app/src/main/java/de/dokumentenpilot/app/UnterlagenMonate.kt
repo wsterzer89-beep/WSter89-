@@ -17,7 +17,7 @@ internal object UnterlagenMonate {
         else emptySet()
 
     fun dokument(art: String, titel: String, text: String): Set<Int> = when (art) {
-        "Gehaltsabrechnungen" -> setOfNotNull(AssistentDatum.abrechnungsmonat(titel, text))
+        "Gehaltsabrechnungen", "Einkommensnachweis" -> setOfNotNull(AssistentDatum.abrechnungsmonat(titel, text))
         "Kontoauszüge" -> AssistentDatum.kontoauszugsmonate(titel, text)
         else -> setOfNotNull(AssistentDatum.dokumentMonat(titel, text))
     }

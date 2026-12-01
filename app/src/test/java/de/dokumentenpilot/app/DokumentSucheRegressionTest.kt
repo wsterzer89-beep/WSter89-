@@ -28,6 +28,7 @@ class DokumentSucheRegressionTest {
             assertEquals(if (ohneSeptember) setOf("a", "o") else setOf("a", "s", "o"),
                 ergebnis.dokumente.map { it.first }.toSet())
             assertEquals(if (ohneSeptember) setOf(202609) else emptySet<Int>(), ergebnis.fehlendeMonate)
+            assertEquals(if (ohneSeptember) 67 else 100, MappenCheckliste(mappe, bestand).prozent)
         }
     }
 

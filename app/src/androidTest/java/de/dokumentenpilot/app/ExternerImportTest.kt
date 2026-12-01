@@ -75,6 +75,17 @@ class ExternerImportTest {
         }.isFailure)
     }
 
+    @Test fun scannerClipSeitenBleibenGeordnetUndHabenVorrangVorEinzelbild() {
+        val erste = Uri.parse("content://scanner/page-1.jpg")
+        val zweite = Uri.parse("content://scanner/page-2.jpg")
+        val empfangen = ExternerImport.scanQuelle(null, erste, emptyList(), context.packageName,
+            listOf(erste, zweite), 2)
+        assertEquals(listOf(erste, zweite), empfangen.seiten)
+        assertEquals(2, empfangen.erwarteteSeiten)
+        assertTrue(runCatching { ExternerImport.scanQuelle(null, erste, emptyList(), context.packageName,
+            listOf(erste, zweite), 3) }.isFailure)
+    }
+
     @Test fun unlesbaresScannerPdfFaelltAufEinOderMehrereJpegSeitenZurueck() {
         val bitmap = android.graphics.Bitmap.createBitmap(100, 100, android.graphics.Bitmap.Config.ARGB_8888)
         bitmap.eraseColor(android.graphics.Color.WHITE)

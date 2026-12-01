@@ -46,5 +46,13 @@ internal class MappenCheckliste(mappe: UnterlagenMappe, dokumente: List<Pair<Str
     private val zugeordnet = punkte.flatMap { it.dokumente }.map { it.first }.toHashSet()
     val weitere = mappeDokumente.filterNot { it.first in zugeordnet }
     val erfuellt = punkte.count { it.erfuellt }
-    val prozent = if (punkte.isEmpty()) 0 else (100L * erfuellt / punkte.size).toInt()
+    val prozent = when {
+        punkte.isEmpty() -> 0
+        punkte.none { it.monatsAbdeckung != null } -> (100L * erfuellt / punkte.size).toInt()
+        else -> kotlin.math.round(100.0 * punkte.sumOf { punkt ->
+            val abdeckung = punkt.monatsAbdeckung
+            if (abdeckung != null) abdeckung.toDouble() / UnterlagenMonate.erwartet(punkt.anforderung).size
+            else if (punkt.erfuellt) 1.0 else 0.0
+        } / punkte.size).toInt()
+    }
 }

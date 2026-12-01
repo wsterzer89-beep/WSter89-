@@ -74,8 +74,10 @@ object UnterlagenErkennung {
         """(?<![\p{L}\p{N}])($periodenZahl)\s+(?:jahre?n?|years?|ans|années|años|lat|lata|года|лет|yıl|роки|років|سنوات|أعوام)(?!\p{L})"""
     )
 
-    fun anforderungenErkennen(text: String): List<UnterlagenAnforderung> {
-        val bezug = UnterlagenMonate.bezug(text)
+    fun anforderungenErkennen(text: String, ersatzBezug: java.time.YearMonth? = null): List<UnterlagenAnforderung> {
+        val bezug = UnterlagenMonate.bezug(text) ?: ersatzBezug?.takeUnless {
+            Regex("""(?im)^\s*(?:schreibdatum|datum|stand)\s*[:=]?\s*\d""").containsMatchIn(text.take(2000))
+        }
         val inhalt = ocrTextNormalisieren(text).replace(Regex("""\b(?:mind|min)\.\s*"""), "mindestens ")
         val fundstellen = SynonymKatalog.fundstellen(inhalt).distinctBy { it.first }
         val trennzeichen = Regex("""[;•]|[.!?](?:\s|$)""")
@@ -98,7 +100,7 @@ object UnterlagenErkennung {
             val mengenNachher = mengeDanach.find(danach)
             val nachherWort = mengenNachher?.groupValues?.get(1)
             val anzahlNachher = nachherWort?.toIntOrNull() ?: zahlen[nachherWort]
-            val monatsAnzahl = if (art in setOf("Gehaltsabrechnungen", "Kontoauszüge"))
+            val monatsAnzahl = if (art in setOf("Gehaltsabrechnungen", "Kontoauszüge", "Einkommensnachweis"))
                 periodenAnzahl(monatsMenge.find(danach)) else null
             val jahresAnzahl = if (art in setOf("Steuererklärung", "Steuerbescheid", "Jahresabschluss"))
                 periodenAnzahl(jahresMenge.find(danach)) else null
