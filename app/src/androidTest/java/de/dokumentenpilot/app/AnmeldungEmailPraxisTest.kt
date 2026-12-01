@@ -221,6 +221,59 @@ class AnmeldungEmailPraxisTest {
     }
 
     @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
+    @Test fun hochgeladenesSchreibenWartetAufAnalyseUndVerknuepftBeleg() {
+        pruefgeraet()
+        val katalog = FamilienArchivDaten.indexLesen(context)
+        val beleg = java.util.UUID.randomUUID().toString() + ".dp"
+        val datei = java.io.File(context.filesDir, "dokumente/$beleg")
+        java.io.File(context.filesDir, "dokumente/${katalog.first().first}").copyTo(datei)
+        FamilienArchivDaten.indexSpeichern(context, katalog + (beleg to "Entgeltabrechnung 202609.pdf"))
+        val picker = object : android.app.Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): android.app.Instrumentation.ActivityResult? {
+                if (intent.action != Intent.ACTION_OPEN_DOCUMENT) return null
+                val uri = android.net.Uri.parse("content://de.dokumentenpilot.app.test.synthetischer-import/request")
+                return android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_OK,
+                    Intent().setData(uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            }
+        }
+        instrumentation.addMonitor(picker)
+        val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val mappen = UnterlagenMappen(context)
+        val name = "Synthetische Upload-Abnahme"
+        fun waehle(res: Int) = sichtbareAnsicht {
+            if (it !is android.widget.TextView || it.text.toString() != activity.getString(res)) false
+            else (it.parent as? android.widget.ListView)?.let { liste ->
+                val position = liste.getPositionForView(it)
+                position >= 0 && liste.performItemClick(it, position, liste.getItemIdAtPosition(position))
+            } == true
+        }
+        try {
+            warte("credential before request upload") { credentialSichtbar() }
+            pinEingeben()
+            warte("archive opened before request upload") { hatText(activity, R.string.home_archive_total, true) }
+            warte("assistant menu") { dialogKnopf(activity, R.string.menu_assistants) }
+            warte("assembly source") { waehle(R.string.home_collect) }
+            warte("folder name field") { sichtbareAnsicht {
+                if (it is android.widget.EditText) { it.setText(name); true } else false
+            } }
+            warte("confirm folder") { dialogKnopf(activity, R.string.home_next) }
+            warte("choose upload") { waehle(R.string.home_upload_file) }
+            warte("confirm request file preview") { dialogKnopf(activity, R.string.external_import_save) }
+            warte("confirm request saved and start analysis") { dialogKnopf(activity, android.R.string.ok) }
+            warte("uploaded request linked its September match") {
+                mappen.laden().firstOrNull { it.name == name }
+                    ?.manuelleNachweise?.get("Gehaltsabrechnungen") == listOf(beleg)
+            }
+        } finally {
+            instrumentation.removeMonitor(picker)
+            instrumentation.runOnMainSync { activity.finish() }
+            datei.delete()
+            FamilienArchivDaten.indexSpeichern(context, FamilienArchivDaten.indexLesen(context).filter { it.first != beleg })
+        }
+    }
+
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
     private fun sichtbareAnsicht(pruefen: (android.view.View) -> Boolean): Boolean {
         var gefunden = false
         instrumentation.runOnMainSync { gefunden = fensterInhalte().any { it.isShown && pruefen(it) } }

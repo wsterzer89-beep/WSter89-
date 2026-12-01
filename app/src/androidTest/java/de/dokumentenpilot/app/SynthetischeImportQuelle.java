@@ -22,6 +22,7 @@ import java.util.regex.Pattern;
 /** Exposes only synthetic fixtures in the standalone test APK process. */
 public class SynthetischeImportQuelle extends ContentProvider {
     private byte[] pdf;
+    private byte[] anforderung;
 
     @Override public boolean onCreate() {
         PdfDocument document = new PdfDocument();
@@ -37,9 +38,27 @@ public class SynthetischeImportQuelle extends ContentProvider {
             }
             document.writeTo(output);
             pdf = output.toByteArray();
+            anforderung = anforderungsPdf();
             return true;
         } catch (IOException error) {
             throw new IllegalStateException(error);
+        } finally {
+            document.close();
+        }
+    }
+
+    private byte[] anforderungsPdf() throws IOException {
+        PdfDocument document = new PdfDocument();
+        try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            Paint paint = new Paint();
+            paint.setColor(Color.BLACK);
+            paint.setTextSize(15);
+            PdfDocument.Page page = document.startPage(new PdfDocument.PageInfo.Builder(800, 450, 1).create());
+            page.getCanvas().drawText("Schreibdatum: 15.11.2026", 25, 30, paint);
+            page.getCanvas().drawText("Bitte reichen Sie Gehaltsabrechnungen August bis Oktober 2026 ein.", 25, 60, paint);
+            document.finishPage(page);
+            document.writeTo(output);
+            return output.toByteArray();
         } finally {
             document.close();
         }
@@ -53,13 +72,16 @@ public class SynthetischeImportQuelle extends ContentProvider {
                                   String[] selectionArgs, String sortOrder) {
         if ("/scan".equals(uri.getPath())) throw new UnsupportedOperationException();
         MatrixCursor cursor = new MatrixCursor(new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE});
-        cursor.addRow(new Object[]{"Synthetischer geteilter Scan.pdf", pdf.length});
+        boolean brief = "/request".equals(uri.getPath());
+        cursor.addRow(new Object[]{brief ? "Synthetisches Anforderungsschreiben.pdf" : "Synthetischer geteilter Scan.pdf",
+            brief ? anforderung.length : pdf.length});
         return cursor;
     }
 
     @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         boolean scan = "/scan".equals(uri.getPath());
-        if (!"r".equals(mode) || (!scan && !"/pdf".equals(uri.getPath()))) throw new FileNotFoundException();
+        boolean brief = "/request".equals(uri.getPath());
+        if (!"r".equals(mode) || (!scan && !brief && !"/pdf".equals(uri.getPath()))) throw new FileNotFoundException();
         final ParcelFileDescriptor[] pipe;
         try {
             pipe = ParcelFileDescriptor.createPipe();
@@ -68,15 +90,15 @@ public class SynthetischeImportQuelle extends ContentProvider {
             failure.initCause(error);
             throw failure;
         }
-        new Thread(() -> writeFixture(pipe[1], scan)).start();
+        new Thread(() -> writeFixture(pipe[1], scan, brief)).start();
         return pipe[0];
     }
 
-    private void writeFixture(ParcelFileDescriptor target, boolean scan) {
+    private void writeFixture(ParcelFileDescriptor target, boolean scan, boolean brief) {
         try (ParcelFileDescriptor.AutoCloseOutputStream output =
                  new ParcelFileDescriptor.AutoCloseOutputStream(target)) {
             if (!scan) {
-                output.write(pdf);
+                output.write(brief ? anforderung : pdf);
                 return;
             }
             Matcher pointer = Pattern.compile("startxref\\s+(\\d+)").matcher(
