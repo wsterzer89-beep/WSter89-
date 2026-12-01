@@ -199,6 +199,13 @@ internal object ExternerImport {
         throw Ungueltig(Grund.FORMAT)
     }
 
+    internal fun mimePasst(mime: String?, format: Format): Boolean = when (mime?.lowercase()) {
+        null, "*/*", "application/octet-stream" -> true
+        "image/*" -> format != Format.PDF
+        "image/jpg" -> format == Format.JPEG
+        else -> mime.equals(format.mime, ignoreCase = true)
+    }
+
     fun dateiname(name: String, standard: String): String {
         val bereinigt = name.take(256).filterNot {
             it.isISOControl() || it in "|/\\" || Character.getType(it) == Character.FORMAT.toInt()
