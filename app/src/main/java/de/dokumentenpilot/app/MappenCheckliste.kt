@@ -23,9 +23,25 @@ internal class MappenCheckliste(mappe: UnterlagenMappe, dokumente: List<Pair<Str
             .mapNotNull { id -> nachId[id]?.let { id to it } }
         val monate = UnterlagenMonate.erwartet(punkt)
         val art = SynonymKatalog.kanonischeArt(punkt.dokumentenart) ?: punkt.dokumentenart
-        Punkt(punkt, zugeordnet, if (monate.isEmpty()) emptySet() else monate - zugeordnet.flatMap { (id, titel) ->
-            UnterlagenMonate.dokument(art, titel, texte[id].orEmpty())
-        }.toSet())
+        val abgedeckt = when {
+            monate.isEmpty() -> emptySet()
+            art == "Kontoauszüge" -> {
+                val konten = zugeordnet.mapNotNull { KontoAbdeckung.konto(texte[it.first].orEmpty()) }.distinct()
+                if (konten.size > 1) emptySet()
+                else monate.filter { monat ->
+                    KontoAbdeckung.vollstaendig(monat, zugeordnet.mapNotNull { (id, titel) ->
+                        KontoAbdeckung.tage(titel, texte[id].orEmpty(), monat)
+                    })
+                }.toSet()
+            }
+            art == "Gehaltsabrechnungen" && zugeordnet.mapNotNull {
+                UnterlagenSuche.abrechnungPerson(texte[it.first].orEmpty())
+            }.distinct().size > 1 -> emptySet()
+            else -> zugeordnet.flatMap { (id, titel) ->
+                UnterlagenMonate.dokument(art, titel, texte[id].orEmpty())
+            }.toSet()
+        }
+        Punkt(punkt, zugeordnet, monate - abgedeckt)
     }
     private val zugeordnet = punkte.flatMap { it.dokumente }.map { it.first }.toHashSet()
     val weitere = mappeDokumente.filterNot { it.first in zugeordnet }

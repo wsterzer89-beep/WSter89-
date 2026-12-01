@@ -49,6 +49,12 @@ class MainActivity : Activity() {
 
     private val IMPORT_DATEIEN = 102
     private val IMPORT_SCAN = 103
+    private val IMPORT_FOTO = 104
+    private var kameraDatei: String? = null
+
+    private fun importDiagnose(phase: String) {
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) android.util.Log.i("DokumentenPilotImport", phase)
+    }
     private data class ImportZiel(val kategorie: String?, val mappe: String?, val punkt: String? = null, val anforderung: Boolean = false)
     private var importZiel: ImportZiel? = null
     private val FAMILIEN_EXPORT = 111
@@ -399,6 +405,8 @@ class MainActivity : Activity() {
         var anhangKategorie: String? = null
         var anhangMappe: String? = null
         var checklistenZiel: ImportZiel? = null
+        var anforderungId: String? = null
+        var kameraAufnahme: Boolean = false
         var anforderung = false
     }
 
@@ -449,6 +457,7 @@ class MainActivity : Activity() {
 
     private fun externenImportVerwerfen() {
         val serie = externerImport
+        if (serie?.kameraAufnahme == true) kameraAufraeumen()
         externerImport = null
         importArbeitBeenden()
         externerImportFehler = null
@@ -484,11 +493,20 @@ class MainActivity : Activity() {
                     ::scanSeitenZuPdf, ::importVorschau)
             }
             val datei = ergebnis.getOrNull()
+            if (quelle.scan) importDiagnose(if (datei != null) "capture.preview_ready" else when (
+                (ergebnis.exceptionOrNull() as? ExternerImport.Ungueltig)?.grund
+            ) {
+                ExternerImport.Grund.FORMAT -> "capture.format_rejected"
+                ExternerImport.Grund.BESCHAEDIGT -> "capture.invalid_content"
+                ExternerImport.Grund.ZU_GROSS -> "capture.size_limit"
+                null -> "capture.read_failed"
+            })
             runOnUiThread {
                 if (externerImport !== serie || !entsperrt || !appImVordergrund || isFinishing || isDestroyed) {
                     datei?.freigeben()
                     return@runOnUiThread
                 }
+                if (serie.kameraAufnahme) kameraAufraeumen()
                 importArbeitBeenden()
                 when {
                     datei == null -> {
@@ -619,7 +637,11 @@ class MainActivity : Activity() {
                 (serie.letzterFehler?.let { "\n\n" + getString(it) } ?: ""))
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 serie.checklistenZiel?.mappe?.let { id ->
-                    if (entsperrt && appImVordergrund) archivAenderungEinlesen { mappenMitTextAnzeigen(id) }
+                    if (entsperrt && appImVordergrund) {
+                        val quelle = serie.anforderungId
+                        if (quelle != null) archivAnforderungAnalysieren(quelle, id)
+                        else archivAenderungEinlesen { mappenMitTextAnzeigen(id) }
+                    }
                 }
             }.create().apply {
                 externerImportDialog = this
@@ -710,7 +732,8 @@ class MainActivity : Activity() {
                 name.error = getString(R.string.external_import_invalid_name)
                 return@setOnClickListener
             }
-            val zielMappe = mappen.getOrNull(mappe.selectedItemPosition - 1)?.id
+            val zielMappe = if (serie.anforderung) serie.checklistenZiel?.mappe
+                else mappen.getOrNull(mappe.selectedItemPosition - 1)?.id
             val zielKategorie = ziele[kategorie.selectedItemPosition]
             val titel = ExternerImport.dateiname(eingabe, standard)
             val generation = ocrGeneration
@@ -726,15 +749,17 @@ class MainActivity : Activity() {
                     check(generation == ocrGeneration && appImVordergrund)
                 }
                 var mappenFehler = false
+                var wiederverwendet = false
                 val gespeichert = runCatching {
                     pruefen()
                     val aktuell = if (zielMappe == null) emptyList() else ordner.laden()
                     val zuordnung = aktuell.firstOrNull { it.id == zielMappe }
                     check(zielMappe == null || zuordnung != null)
-                    val id = archivImportSchreiben(titel, datei.pdf, zielKategorie, datei.id, pruefen = ::pruefen)
+                    val id = archivImportSchreiben(titel, datei.pdf, zielKategorie, datei.id,
+                        wiederverwendet = { wiederverwendet = true }, vorhandenesVerknuepfen = serie.checklistenZiel != null, pruefen = ::pruefen)
                     if (id != null) {
                         archivExternVeraendert.set(true)
-                        if (notizText.isNotEmpty()) runCatching { check(importNotizen.speichern(id, notizText)) }
+                        if (!wiederverwendet && notizText.isNotEmpty()) runCatching { check(importNotizen.speichern(id, notizText)) }
                     }
                     if (id != null && zuordnung != null) mappenFehler = runCatching {
                         checkNotNull(ordner.aendern(zuordnung.id) { mappe ->
@@ -749,6 +774,7 @@ class MainActivity : Activity() {
                         return@runOnUiThread
                     }
                     speichert = false
+                    importDiagnose(if (gespeichert.isFailure) "capture.archive_failed" else if (gespeichert.getOrNull() == null) "capture.archive_declined" else "capture.archive_committed")
                     if (gespeichert.isFailure) {
                         dialog.setCancelable(true)
                         listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)
@@ -759,7 +785,8 @@ class MainActivity : Activity() {
                         val id = gespeichert.getOrNull()
                         if (id == null) serie.doppelt++ else {
                             serie.gespeichert++
-                            importOcrEinreihen(id, zielMappe.takeIf { serie.anforderung && !mappenFehler })
+                            if (serie.anforderung && !mappenFehler) serie.anforderungId = id
+                            else if (!wiederverwendet && !ocrDatei(id).isFile) importOcrEinreihen(id)
                         }
                     }
                     if (mappenFehler) meldung(getString(R.string.external_import_folder_failed))
@@ -803,8 +830,26 @@ class MainActivity : Activity() {
         familienDialog = dialog.familienSicherAnzeigen()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        importZiel?.let { ziel ->
+            outState.putBundle("aufnahme_ziel", Bundle().apply {
+                putString("kategorie", ziel.kategorie)
+                putString("mappe", ziel.mappe)
+                putString("punkt", ziel.punkt)
+                putBoolean("anforderung", ziel.anforderung)
+            })
+        }
+        outState.putString("aufnahme_datei", kameraDatei)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        importZiel = savedInstanceState?.getBundle("aufnahme_ziel")?.let {
+            ImportZiel(it.getString("kategorie"), it.getString("mappe"), it.getString("punkt"), it.getBoolean("anforderung"))
+        }
+        kameraDatei = savedInstanceState?.getString("aufnahme_datei")?.takeIf(::gueltigeKameraDatei)
+        File(cacheDir, "kamera").listFiles()?.filter { it.name != kameraDatei }?.forEach { it.delete() }
         TemporaerePdfFreigabe.beimStart(this)
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
@@ -2379,7 +2424,8 @@ class MainActivity : Activity() {
 
     private fun archivImportSchreiben(
         titel: String, pdf: ByteArray, kategorie: String, quelle: String? = null,
-        text: String? = null, pruefen: () -> Unit
+        text: String? = null, vorhandenesVerknuepfen: Boolean = false, wiederverwendet: () -> Unit = {},
+        pruefen: () -> Unit
     ): String? {
         check(android.os.Looper.myLooper() != mainLooper)
         pruefen()
@@ -2389,14 +2435,17 @@ class MainActivity : Activity() {
             pruefen()
             val kategorieAlt = dokumentKategorien.lesen(treffer.id).orEmpty()
             val mappen = UnterlagenMappen(this).laden().filter { treffer.id in it.dokumentIds }.map { it.name }
-            if (!duplikatEntscheidung(treffer, kategorieAlt, mappen, pruefen)) return null
+            val verknuepfen = vorhandenesVerknuepfen && treffer.art == DokumentDuplikate.Art.IDENTISCH
+            if (!duplikatEntscheidung(treffer, kategorieAlt, mappen, pruefen, verknuepfen)) return null
+            pruefen()
+            if (verknuepfen) { wiederverwendet(); return treffer.id }
         }
         pruefen()
         return archivPdfSchreiben("${UUID.randomUUID()}.dp", titel, pdf, kategorie, pruefen, hash, quelle)
     }
 
     private fun duplikatEntscheidung(
-        treffer: ArchivDuplikate.Treffer, kategorie: String, mappen: List<String>, pruefen: () -> Unit
+        treffer: ArchivDuplikate.Treffer, kategorie: String, mappen: List<String>, pruefen: () -> Unit, verknuepfen: Boolean
     ): Boolean {
         val antwort = java.util.concurrent.CompletableFuture<Boolean>()
         var dialog: AlertDialog? = null
@@ -2413,14 +2462,14 @@ class MainActivity : Activity() {
                 DokumentDuplikate.Art.MOEGLICH -> R.string.duplicate_possible_title to R.string.duplicate_possible_message
             }
             val infos = buildList {
-                add(getString(hinweis))
+                add(getString(if (verknuepfen) R.string.request_use_existing else hinweis))
                 add(treffer.titel)
                 add(getString(R.string.duplicate_category, kategorieAnzeigename(kategorie.ifBlank { "Allgemein" })))
                 add(getString(R.string.duplicate_folders,
                     mappen.joinToString(", ").ifBlank { getString(R.string.external_import_no_folder) }))
             }
             dialog = AlertDialog.Builder(this).setTitle(titel).setMessage(infos.joinToString("\n\n"))
-                .setPositiveButton(R.string.duplicate_yes) { _, _ -> antwort.complete(true) }
+                .setPositiveButton(if (verknuepfen) R.string.request_use_existing_button else R.string.duplicate_yes) { _, _ -> antwort.complete(true) }
                 .setNegativeButton(R.string.duplicate_no) { _, _ -> antwort.complete(false) }
                 .setNeutralButton(R.string.duplicate_open, null)
                 .setOnDismissListener { antwort.complete(false) }.sitzungDialogAnzeigen()
@@ -4031,7 +4080,7 @@ class MainActivity : Activity() {
                         ) { _, auswahl ->
                             when (auswahl) {
                                 0 -> {
-                                    scannerStarten(ImportZiel(mappenImportKategorie, neueMappe.id, anforderung = true))
+                                    scannerStarten(ImportZiel(mappenImportKategorie, neueMappe.id, anforderung = true), einzelFoto = true)
                                 }
                                 1 -> importDateiWaehlen(ImportZiel(mappenImportKategorie, neueMappe.id, anforderung = true),
                                     arrayOf("application/pdf", "image/jpeg", "image/png"))
@@ -4122,17 +4171,35 @@ class MainActivity : Activity() {
                 pruefen()
                 val index = if (ocrDatei(id).isFile) OcrIndexBestand.validiertenTextLesen(this, id, ocrWarteschlange) else null
                 val text = index ?: dokumentEntschluesseln(id).let { pdf ->
-                    try { OcrHilfe.textAusPdfMitFortschritt(this, pdf) { _, _ -> pruefen() }.text }
-                    finally { pdf.fill(0) }
+                    try {
+                        val erkannt = OcrHilfe.textAusPdfMitFortschritt(this, pdf) { _, _ -> pruefen() }
+                        if (erkannt.text.isNotBlank()) synchronized(OcrIndexBestand) {
+                            pruefen()
+                            if (!ocrDatei(id).isFile && File(filesDir, "dokumente/$id").isFile) {
+                                OcrIndexBestand.speichern(this, id, erkannt.text, ArchivSchluessel.holen(this), ::pruefen)
+                                ocrWarteschlange.abschliessen(id, unvollstaendig = erkannt.unvollstaendig)
+                            }
+                        }
+                        erkannt.text
+                    } finally { pdf.fill(0) }
                 }
                 pruefen()
+                if (text.isBlank()) return@runCatching null
                 Anforderungsschreiben.zuordnen(this, mappeId, id, text, ::pruefen)
             }.getOrNull()
             runOnUiThread {
                 if (!dialog.isShowing || !assistentFenster.erlaubt() || generation != ocrGeneration) return@runOnUiThread
                 dialog.dismiss()
-                if (ergebnis?.checklistenpunkte().isNullOrEmpty()) meldung(getString(R.string.request_no_requirements))
-                mappenMitTextAnzeigen(mappeId)
+                if (ergebnis == null) {
+                    AlertDialog.Builder(this).setMessage(R.string.request_read_failed)
+                        .setPositiveButton(R.string.assistant_retry) { _, _ -> archivAnforderungAnalysieren(id, mappeId) }
+                        .setNegativeButton(android.R.string.cancel) { _, _ -> archivAenderungEinlesen { mappenMitTextAnzeigen(mappeId) } }
+                        .sitzungDialogAnzeigen()
+                } else {
+                    ocrEintragAktualisieren(id)
+                    if (ergebnis.checklistenpunkte().isEmpty()) meldung(getString(R.string.request_no_requirements))
+                    archivAenderungEinlesen { mappenMitTextAnzeigen(mappeId) }
+                }
             }
         }
     }
@@ -4396,8 +4463,48 @@ class MainActivity : Activity() {
 
     // SCANNER
 
+    private fun gueltigeKameraDatei(name: String) = Regex("[0-9a-f-]{36}[.]jpg").matches(name)
+
+    private fun kameraUri(name: String): Uri = FileProvider.getUriForFile(this, "$packageName.fileprovider",
+        File(cacheDir, "kamera/$name"))
+
+    private fun kameraAufraeumen() {
+        val name = kameraDatei ?: return
+        kameraDatei = null
+        revokeUriPermission(kameraUri(name), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        File(cacheDir, "kamera/$name").delete()
+    }
+
+    private fun kameraStarten(ziel: ImportZiel) {
+        kameraAufraeumen()
+        val name = "${UUID.randomUUID()}.jpg"
+        kameraDatei = name
+        importZiel = ziel
+        try {
+            val ordner = File(cacheDir, "kamera").apply { mkdirs() }
+            check(File(ordner, name).createNewFile())
+            val uri = kameraUri(name)
+            importDiagnose("camera.launch")
+            startActivityForResult(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                putExtra(android.provider.MediaStore.EXTRA_OUTPUT, uri)
+                clipData = android.content.ClipData.newRawUri("capture", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            }, IMPORT_FOTO)
+        } catch (_: Exception) {
+            kameraAufraeumen()
+            importZiel = null
+            importDiagnose("camera.launch_failed")
+            meldung(getString(R.string.scan_result_missing))
+        }
+    }
+
     private fun scannerStarten(ziel: ImportZiel, einzelFoto: Boolean = false) {
         if (!entsperrt || externerImport?.aktiv == true) return
+        if (einzelFoto) {
+            kameraStarten(ziel)
+            return
+        }
+        importDiagnose("scanner.request")
         val generation = ocrGeneration
         val optionen =
             GmsDocumentScannerOptions.Builder()
@@ -4436,12 +4543,11 @@ class MainActivity : Activity() {
                 }
             }
             .addOnFailureListener {
-                Toast.makeText(
-                    this,
-                    "Scanner nicht verfügbar. " +
-                    "Bitte Google Play-Dienste prüfen.",
-                    Toast.LENGTH_LONG
-                ).show()
+                importDiagnose("scanner.unavailable")
+                if (entsperrt && appImVordergrund && generation == ocrGeneration) {
+                    meldung(getString(R.string.scanner_camera_fallback))
+                    kameraStarten(ziel)
+                }
             }
     }
 
@@ -4680,7 +4786,12 @@ class MainActivity : Activity() {
 
     private fun importQuelleUebernehmen(requestCode: Int, data: Intent?, ziel: ImportZiel) {
         val quellen = runCatching {
-            if (requestCode == IMPORT_SCAN) {
+            if (requestCode == IMPORT_FOTO) {
+                val name = checkNotNull(kameraDatei)
+                val uri = kameraUri(name)
+                revokeUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                listOf(ExternerImport.Quelle(uri, null, scan = true))
+            } else if (requestCode == IMPORT_SCAN) {
                 val scan = runCatching { GmsDocumentScanningResult.fromActivityResultIntent(data) }.getOrNull()
                 val bilder = scan?.pages.orEmpty().map { it.imageUri }
                 listOf(ExternerImport.scanQuelle(scan?.pdf?.uri, data?.data, bilder, packageName))
@@ -4696,13 +4807,18 @@ class MainActivity : Activity() {
             }
         }.getOrNull()
         externenImportVerwerfen()
-        if (quellen == null) externerImportFehler = if (requestCode == IMPORT_SCAN)
-            R.string.scan_result_missing else R.string.import_source_unavailable
+        if (quellen == null) {
+            importDiagnose("capture.source_missing")
+            if (requestCode == IMPORT_FOTO) kameraAufraeumen()
+            externerImportFehler = if (requestCode == IMPORT_SCAN || requestCode == IMPORT_FOTO)
+                R.string.scan_result_missing else R.string.import_source_unavailable
+        }
         else externerImport = ExterneImportSerie(quellen).apply {
             anhangKategorie = ziel.kategorie
             anhangMappe = ziel.mappe
             checklistenZiel = ziel.takeIf { it.mappe != null }
             anforderung = ziel.anforderung
+            kameraAufnahme = requestCode == IMPORT_FOTO
         }
         // Android may deliver the picker result before the activity has resumed.
         window.decorView.post { externenImportFortsetzen() }
@@ -5467,10 +5583,16 @@ class MainActivity : Activity() {
             return
         }
 
-        if (requestCode == IMPORT_DATEIEN || requestCode == IMPORT_SCAN) {
+        if (requestCode == IMPORT_DATEIEN || requestCode == IMPORT_SCAN || requestCode == IMPORT_FOTO) {
             val ziel = importZiel
             importZiel = null
+            importDiagnose(when {
+                resultCode != RESULT_OK -> "capture.cancelled"
+                ziel == null -> "capture.destination_missing"
+                else -> "capture.result_received"
+            })
             if (resultCode == RESULT_OK && ziel != null) importQuelleUebernehmen(requestCode, data, ziel)
+            else if (requestCode == IMPORT_FOTO) kameraAufraeumen()
             else if (ziel?.anforderung == false) ziel.mappe?.let { id ->
                 window.decorView.post { mappenStartenAnzeigen(id) }
             }

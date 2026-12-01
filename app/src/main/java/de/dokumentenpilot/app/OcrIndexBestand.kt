@@ -5,6 +5,21 @@ import java.io.File
 
 /** Reconciles only index artifacts, using the authoritative local archive catalog. */
 internal object OcrIndexBestand {
+    fun speichern(context: Context, id: String, text: String, key: javax.crypto.SecretKey, pruefen: () -> Unit) {
+        val klartext = text.toByteArray(Charsets.UTF_8)
+        val verschluesselt = try { ArchivKryptografie.verschluesseln(klartext, key) } finally { klartext.fill(0) }
+        val datei = android.util.AtomicFile(OcrHintergrundDienst.ocrDatei(context, id))
+        val ausgabe = datei.startWrite()
+        try {
+            ausgabe.write(verschluesselt)
+            pruefen()
+            datei.finishWrite(ausgabe)
+        } catch (e: Exception) {
+            datei.failWrite(ausgabe)
+            throw e
+        }
+    }
+
     fun dokumenteVorhanden(context: Context, katalog: List<Pair<String, String>>): List<Pair<String, String>> {
         val archiv = File(context.filesDir, "dokumente")
         return katalog.distinctBy { it.first }.filter { (id, _) ->

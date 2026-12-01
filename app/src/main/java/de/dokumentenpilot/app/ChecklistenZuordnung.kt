@@ -22,6 +22,7 @@ internal object ChecklistenZuordnung {
         val artWoerter = suchwoerter(art)
         val namensWoerter = suchwoerter(anforderung.namensFilter.orEmpty())
         val jahr = anforderung.jahr
+        val monate = UnterlagenMonate.erwartet(anforderung)
         return dokumente.distinctBy { it.first }.map { (id, titel) ->
             AssistentFortschritt.abbruchPruefen()
             val text = texte[id].orEmpty()
@@ -35,7 +36,6 @@ internal object ChecklistenZuordnung {
                 !UnterlagenSuche.istAnforderungsschreiben(titel, text) &&
                 artWoerter.all { it in titelSuchtext || it in inhaltsSuchtext }
             val suchtext = "$titelSuchtext $inhaltsSuchtext"
-            val monate = UnterlagenMonate.erwartet(anforderung)
             val zeitraum = when {
                 monate.isNotEmpty() -> UnterlagenMonate.dokument(kanonisch ?: art, titel, text).any { it in monate }
                 anforderung.relativeMonate != null -> false

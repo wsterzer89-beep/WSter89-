@@ -38,4 +38,8 @@
   <string name="request_analyse">Analyze request letter</string>
   <string name="request_no_requirements">No requirements were detected. You can add checklist items manually.</string>
   <string name="scan_result_missing">The scanner returned neither a readable PDF nor image pages.</string>
+  <string name="request_use_existing_button">Use existing document</string>
+  <string name="request_use_existing">This file is already in the archive. Link the existing document?</string>
+  <string name="request_read_failed">The request letter could not be read or analyzed.</string>
+  <string name="scanner_camera_fallback">Document scanner unavailable. The camera can capture one page.</string>
 </resources>

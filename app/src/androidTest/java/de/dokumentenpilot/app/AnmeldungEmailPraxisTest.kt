@@ -175,6 +175,52 @@ class AnmeldungEmailPraxisTest {
     }
 
     @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
+    @Test fun textlosesKamerafotoWirdUeberActivityResultVerschluesseltAbgelegt() {
+        pruefgeraet()
+        val vorher = FamilienArchivDaten.indexLesen(context).map { it.first }.toSet()
+        val kamera = object : android.app.Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): android.app.Instrumentation.ActivityResult? {
+                if (intent.action != android.provider.MediaStore.ACTION_IMAGE_CAPTURE) return null
+                @Suppress("DEPRECATION")
+                val uri = checkNotNull(intent.getParcelableExtra<android.net.Uri>(android.provider.MediaStore.EXTRA_OUTPUT))
+                assertTrue(intent.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0)
+                val bild = android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888)
+                try {
+                    bild.eraseColor(android.graphics.Color.WHITE)
+                    checkNotNull(context.contentResolver.openOutputStream(uri)).use {
+                        check(bild.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it))
+                    }
+                } finally { bild.recycle() }
+                return android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_OK, null)
+            }
+        }
+        instrumentation.addMonitor(kamera)
+        val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            warte("credential before camera") { credentialSichtbar() }
+            pinEingeben()
+            warte("archive opened before camera") { hatText(activity, R.string.home_archive_total, true) }
+            warte("add document") { dialogKnopf(activity, R.string.import_add) }
+            warte("photo action") { sichtbareAnsicht {
+                it is android.widget.Button && it.text.contains(activity.getString(R.string.import_photo)) && it.performClick()
+            } }
+            warte("save image without recognized text") { dialogKnopf(activity, R.string.external_import_save) }
+            warte("photo committed") { FamilienArchivDaten.indexLesen(context).any { it.first !in vorher } }
+            val id = FamilienArchivDaten.indexLesen(context).single { it.first !in vorher }.first
+            val datei = java.io.File(context.filesDir, "dokumente/$id")
+            assertTrue(datei.inputStream().use { it.readNBytes(5).toString(Charsets.US_ASCII) } != "%PDF-")
+            val klartext = FamilienArchivDaten.entschluesseln(context, id)
+            try { assertTrue(klartext.copyOf(5).toString(Charsets.US_ASCII) == "%PDF-") }
+            finally { klartext.fill(0) }
+            assertTrue(java.io.File(context.cacheDir, "kamera").listFiles().orEmpty().isEmpty())
+        } finally {
+            instrumentation.removeMonitor(kamera)
+            instrumentation.runOnMainSync { activity.finish() }
+        }
+    }
+
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
     private fun sichtbareAnsicht(pruefen: (android.view.View) -> Boolean): Boolean {
         var gefunden = false
         instrumentation.runOnMainSync { gefunden = fensterInhalte().any { it.isShown && pruefen(it) } }

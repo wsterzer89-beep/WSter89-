@@ -38,4 +38,8 @@
   <string name="request_analyse">Anforderungsschreiben analysieren</string>
   <string name="request_no_requirements">Es konnten keine Anforderungen erkannt werden. Du kannst Checklistenpunkte manuell hinzufügen.</string>
   <string name="scan_result_missing">Der Scanner hat weder ein lesbares PDF noch Bildseiten zurückgegeben.</string>
+  <string name="request_use_existing_button">Vorhandenes Dokument verwenden</string>
+  <string name="request_use_existing">Die Datei ist bereits im Archiv. Vorhandenes Dokument verknüpfen?</string>
+  <string name="request_read_failed">Das Anforderungsschreiben konnte nicht gelesen oder analysiert werden.</string>
+  <string name="scanner_camera_fallback">Dokumentenscanner nicht verfügbar. Die Kamera kann eine einzelne Seite aufnehmen.</string>
 </resources>

@@ -38,4 +38,8 @@
   <string name="request_analyse">Talep yazısını analiz et</string>
   <string name="request_no_requirements">Gereksinimler bulunamadı. Listeye elle madde ekleyebilirsiniz.</string>
   <string name="scan_result_missing">Tarayıcı okunabilir PDF veya görüntü döndürmedi.</string>
+  <string name="request_use_existing_button">Mevcut belgeyi kullan</string>
+  <string name="request_use_existing">Dosya zaten arşivde. Mevcut belge bağlansın mı?</string>
+  <string name="request_read_failed">Talep yazısı okunamadı veya analiz edilemedi.</string>
+  <string name="scanner_camera_fallback">Belge tarayıcı kullanılamıyor. Kamera bir sayfa çekebilir.</string>
 </resources>

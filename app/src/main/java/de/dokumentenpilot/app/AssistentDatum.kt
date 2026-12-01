@@ -11,15 +11,22 @@ object AssistentDatum {
         "juni" to 6, "jun" to 6,
         "juli" to 7, "jul" to 7,
         "august" to 8, "aug" to 8,
-        "september" to 9, "sep" to 9,
+        "september" to 9, "sept" to 9, "sep" to 9,
         "oktober" to 10, "okt" to 10,
         "november" to 11, "nov" to 11,
         "dezember" to 12, "dez" to 12
     )
 
+    internal fun monatOhneJahr(text: String): Int? =
+        ChecklistenZuordnung.suchwoerter(text).mapNotNull(monate::get).distinct().singleOrNull()
+
     internal fun datumAusText(text: String): Int? {
         val klein = text.lowercase(java.util.Locale.ROOT).replace('_', ' ')
             .replace("ä", "ae").replace("ö", "oe").replace("ü", "ue")
+
+        Regex("""(?<!\d)(20\d{2})(0[1-9]|1[0-2])(?!\d)""").find(klein)?.let {
+            return it.value.toInt()
+        }
 
         val vollesDatum = Regex(
             """\b(0?[1-9]|[12]\d|3[01])[./-](0?[1-9]|1[0-2])[./-](20\d{2})\b"""

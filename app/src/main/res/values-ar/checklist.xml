@@ -38,4 +38,8 @@
   <string name="request_analyse">تحليل خطاب الطلب</string>
   <string name="request_no_requirements">لم يتم اكتشاف متطلبات. يمكنك إضافة عناصر يدويًا.</string>
   <string name="scan_result_missing">لم يعرض الماسح ملف PDF مقروءًا أو صور صفحات.</string>
+  <string name="request_use_existing_button">استخدام المستند الموجود</string>
+  <string name="request_use_existing">الملف موجود بالفعل في الأرشيف. هل تريد ربطه؟</string>
+  <string name="request_read_failed">تعذرت قراءة خطاب الطلب أو تحليله.</string>
+  <string name="scanner_camera_fallback">الماسح غير متاح. يمكن للكاميرا التقاط صفحة واحدة.</string>
 </resources>

@@ -279,11 +279,44 @@ object AssistentSuche {
         if (anfrage in UnterlagenErkennung.gehaltsbegriffe.map(SynonymKatalog::normalisieren)) {
             return UnterlagenSuche.istGehaltsabrechnung(name, ocr)
         }
-        val leerraum = Regex("""\s+""")
-        return listOf(name, ocr).any {
-            UnterlagenErkennung.ocrTextNormalisieren(it).replace(leerraum, " ")
-                .contains(anfrage.replace(leerraum, " "))
+        if (arten.size == 1) {
+            val art = arten.single()
+            val anforderung = UnterlagenErkennung.anforderungenErkennen(suche).singleOrNull()
+            val monate = anforderung?.let(UnterlagenMonate::erwartet).orEmpty()
+            val monatswort = AssistentDatum.monatOhneJahr(suche)
+            val einzeln = AssistentDatum.datumAusText(suche)
+            val steuerjahr = if (art == "Steuerbescheid" || art == "Steuererklärung") anforderung?.jahr else null
+            if (monate.isNotEmpty() || einzeln != null || monatswort != null || steuerjahr != null) {
+                if (!passtZurAnforderung(art, name, ocr)) return false
+                if (steuerjahr != null) return steuerjahr(name, ocr) == steuerjahr
+                val abdeckung = UnterlagenMonate.dokument(art, name, ocr)
+                return when {
+                    monate.isNotEmpty() -> abdeckung.any { it in monate }
+                    einzeln != null -> einzeln in abdeckung
+                    else -> abdeckung.any { it % 100 == monatswort }
+                }
+            }
         }
+        val leerraum = Regex("""\s+""")
+        val index = SynonymKatalog.normalisieren("$name $ocr")
+        if (index.contains(anfrage.replace(leerraum, " "))) return true
+        val woerter = ChecklistenZuordnung.suchwoerter(suche)
+        val indexWoerter = ChecklistenZuordnung.suchwoerter(index).toSet()
+        return woerter.isNotEmpty() && woerter.all { gesucht ->
+            gesucht in indexWoerter || gesucht.length >= 6 && gesucht.all(Char::isLetter) &&
+                indexWoerter.any { kandidat -> einfacheAbweichung(gesucht, kandidat) }
+        }
+    }
+
+    private fun einfacheAbweichung(suche: String, wort: String): Boolean {
+        if (kotlin.math.abs(suche.length - wort.length) > 1 || wort.firstOrNull() != suche.first()) return false
+        val kurz = if (suche.length <= wort.length) suche else wort
+        val lang = if (suche.length <= wort.length) wort else suche
+        val index = kurz.indices.firstOrNull { kurz[it] != lang[it] } ?: return true
+        if (lang.length != kurz.length) return kurz.substring(index) == lang.substring(index + 1)
+        if (kurz.substring(index + 1) == lang.substring(index + 1)) return true
+        return index + 1 < kurz.length && kurz[index] == lang[index + 1] && kurz[index + 1] == lang[index] &&
+            kurz.substring(index + 2) == lang.substring(index + 2)
     }
 
     fun assistentTreffer(

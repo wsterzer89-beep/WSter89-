@@ -38,4 +38,8 @@
   <string name="request_analyse">Przeanalizuj pismo</string>
   <string name="request_no_requirements">Nie wykryto wymagań. Możesz dodać pozycje ręcznie.</string>
   <string name="scan_result_missing">Skaner nie zwrócił czytelnego PDF ani obrazów.</string>
+  <string name="request_use_existing_button">Użyj istniejącego dokumentu</string>
+  <string name="request_use_existing">Plik jest już w archiwum. Powiązać istniejący dokument?</string>
+  <string name="request_read_failed">Nie udało się odczytać ani przeanalizować pisma.</string>
+  <string name="scanner_camera_fallback">Skaner jest niedostępny. Aparat może zarejestrować jedną stronę.</string>
 </resources>

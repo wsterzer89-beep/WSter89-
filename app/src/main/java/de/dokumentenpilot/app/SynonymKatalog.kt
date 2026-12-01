@@ -14,7 +14,7 @@ object SynonymKatalog {
             "gehaltsabrechnung", "gehaltsabrechnungen", "lohnabrechnung",
             "lohnabrechnungen", "verdienstabrechnung", "verdienstabrechnungen",
             "bezügeabrechnung", "bezügeabrechnungen", "bezügemitteilung", "bezügemitteilungen",
-            "lohn- und gehaltsabrechnung", "entgeltabrechnung",
+            "lohn- und gehaltsabrechnung", "brutto-netto-abrechnung", "brutto netto abrechnung", "entgeltabrechnung",
             "entgeltabrechnungen", "entgeltnachweis", "entgeltnachweise",
             "gehaltsnachweis", "gehaltsnachweise", "verdienstnachweis",
             "verdienstnachweise", "lohnnachweis", "lohnnachweise", "lohnzettel",

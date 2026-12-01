@@ -38,4 +38,8 @@
   <string name="request_analyse">Проаналізувати запит</string>
   <string name="request_no_requirements">Вимоги не розпізнано. Додайте пункти вручну.</string>
   <string name="scan_result_missing">Сканер не повернув читабельного PDF або зображень.</string>
+  <string name="request_use_existing_button">Використати наявний документ</string>
+  <string name="request_use_existing">Файл уже є в архіві. Пов’язати наявний документ?</string>
+  <string name="request_read_failed">Не вдалося прочитати або проаналізувати запит.</string>
+  <string name="scanner_camera_fallback">Сканер недоступний. Камера може зняти одну сторінку.</string>
 </resources>

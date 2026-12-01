@@ -231,7 +231,7 @@ class OcrHintergrundDienst : Service() {
                         if (!dokumentIdVorhanden(id)) throw InterruptedException()
                         synchronized(OcrIndexBestand) {
                             pruefen()
-                            if (erkannt.text.isNotBlank()) ocrSpeichern(id, erkannt.text, key) { pruefen() }
+                            if (erkannt.text.isNotBlank()) OcrIndexBestand.speichern(this, id, erkannt.text, key) { pruefen() }
                             val hatText = ocrDatei(this, id).length() > ArchivKryptografie.DATEI_OVERHEAD
                             if (dokumentIdVorhanden(id)) {
                                 queue.abschliessen(id, fehler = erkannt.unvollstaendig && !hatText,
@@ -285,21 +285,6 @@ class OcrHintergrundDienst : Service() {
 
     private fun archivLesen(id: String, key: SecretKey): ByteArray =
         ArchivKryptografie.entschluesseln(File(filesDir, "dokumente/$id").readBytes(), key)
-
-    private fun ocrSpeichern(id: String, text: String, key: SecretKey, pruefen: () -> Unit) {
-        val klartext = text.toByteArray(Charsets.UTF_8)
-        val verschluesselt = try { ArchivKryptografie.verschluesseln(klartext, key) } finally { klartext.fill(0) }
-        val datei = AtomicFile(ocrDatei(this, id))
-        val ausgabe = datei.startWrite()
-        try {
-            ausgabe.write(verschluesselt)
-            pruefen()
-            datei.finishWrite(ausgabe)
-        } catch (e: Exception) {
-            datei.failWrite(ausgabe)
-            throw e
-        }
-    }
 
     private fun anzeigen() {
         val neu = Status(lauf?.takeUnless { it.abgebrochen }?.auftrag?.id, seite, seiten, lease != null)

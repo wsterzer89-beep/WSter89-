@@ -38,4 +38,8 @@
   <string name="request_analyse">Analizar la solicitud</string>
   <string name="request_no_requirements">No se detectaron requisitos. Puedes añadir elementos manualmente.</string>
   <string name="scan_result_missing">El escáner no devolvió un PDF legible ni imágenes.</string>
+  <string name="request_use_existing_button">Usar documento existente</string>
+  <string name="request_use_existing">El archivo ya está en el archivo local. ¿Vincular el documento existente?</string>
+  <string name="request_read_failed">No se pudo leer o analizar la solicitud.</string>
+  <string name="scanner_camera_fallback">Escáner no disponible. La cámara puede capturar una página.</string>
 </resources>

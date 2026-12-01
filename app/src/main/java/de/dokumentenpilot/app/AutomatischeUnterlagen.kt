@@ -51,6 +51,29 @@ internal object AutomatischeUnterlagen {
             }.distinctBy { it.id }
             val monate = UnterlagenMonate.erwartet(punkt)
             val art = SynonymKatalog.kanonischeArt(punkt.dokumentenart) ?: punkt.dokumentenart
+            if (art == "Gehaltsabrechnungen" && punkt.namensFilter.isNullOrBlank()) {
+                val personen = (belegt + verfuegbar.map { it.id }).mapNotNull { id ->
+                    UnterlagenSuche.abrechnungPerson(texte[id].orEmpty())
+                }.distinct()
+                if (personen.size > 1) return@flatMap emptyList()
+            }
+            if (monate.isNotEmpty() && art == "Kontoauszüge") {
+                val ids = belegt + verfuegbar.map { it.id }
+                val konten = ids.mapNotNull { KontoAbdeckung.konto(texte[it].orEmpty()) }.distinct()
+                if (konten.size > 1) return@flatMap emptyList()
+                return@flatMap monate.flatMap { monat ->
+                    val bestehend = belegt.mapNotNull { id ->
+                        KontoAbdeckung.tage(titel[id].orEmpty(), texte[id].orEmpty(), monat)
+                    }
+                    val kandidaten = verfuegbar.filter { it.arten.size == 1 }.mapNotNull { kandidat ->
+                        KontoAbdeckung.tage(kandidat.titel, texte[kandidat.id].orEmpty(), monat)?.let { kandidat to it }
+                    }
+                    kandidaten.filterIndexed { index, (_, bereich) ->
+                        val andere = bestehend + kandidaten.filterIndexed { position, _ -> position != index }.map { it.second }
+                        bereich.any { tag -> andere.none { tag in it } }
+                    }.map { it.first }
+                }.distinctBy { it.id }
+            }
             if (monate.isNotEmpty()) {
                 val bereits = belegt.flatMap { id ->
                     UnterlagenMonate.dokument(art, titel[id].orEmpty(), texte[id].orEmpty())

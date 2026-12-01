@@ -27,6 +27,11 @@ object UnterlagenSuche {
         """\b(?:steuer[ -]?brutto|brutto[ -]?(?:gehalt|verdienst|bezüge)|netto[ -]?(?:gehalt|verdienst|auszahlung|bezug|entgelt))\b"""
     )
 
+    fun abrechnungPerson(text: String): String? =
+        Regex("""(?im)^\s*(?:arbeitnehmer(?:in)?|mitarbeiter(?:in)?|beschaeftigte[rn]?|employee)\s*[:=]\s*([^\r\n]{3,70})""")
+            .findAll(text).map { ChecklistenZuordnung.suchwoerter(it.groupValues[1]).joinToString(" ") }
+            .filter { it.isNotBlank() }.distinct().toList().singleOrNull()
+
     fun istAnforderungsschreiben(dokumentName: String, erkannterText: String): Boolean {
         val name = UnterlagenErkennung.ocrTextNormalisieren(dokumentName).replace('_', ' ')
         val text = UnterlagenErkennung.ocrTextNormalisieren(erkannterText)
