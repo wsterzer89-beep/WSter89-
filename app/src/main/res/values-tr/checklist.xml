@@ -43,4 +43,7 @@
   <string name="request_read_failed">Talep yazısı okunamadı veya analiz edilemedi.</string>
   <string name="scanner_camera_fallback">Belge tarayıcı kullanılamıyor. Kamera bir sayfa çekebilir.</string>
   <string name="checklist_reference_assumed">Dönem mevcut aya göre belirlendi. Lütfen kontrol edin.</string>
+  <string name="scan_diagnosis_title">Tarama tamamlanamadı</string>
+  <string name="scan_diagnosis_message">Rapor başarısız olan adımı gösteriyor.</string>
+  <string name="scan_diagnosis_copy">Tanıyı kopyala</string>
 </resources>

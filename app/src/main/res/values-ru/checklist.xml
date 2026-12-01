@@ -43,4 +43,7 @@
   <string name="request_read_failed">Не удалось прочитать или проанализировать запрос.</string>
   <string name="scanner_camera_fallback">Сканер недоступен. Камера может снять одну страницу.</string>
   <string name="checklist_reference_assumed">Период рассчитан от текущего месяца. Проверьте его.</string>
+  <string name="scan_diagnosis_title">Не удалось завершить сканирование</string>
+  <string name="scan_diagnosis_message">Отчёт указывает этап сбоя.</string>
+  <string name="scan_diagnosis_copy">Копировать диагностику</string>
 </resources>

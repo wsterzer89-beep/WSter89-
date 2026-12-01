@@ -43,4 +43,7 @@
   <string name="request_read_failed">The request letter could not be read or analyzed.</string>
   <string name="scanner_camera_fallback">Document scanner unavailable. The camera can capture one page.</string>
   <string name="checklist_reference_assumed">Period estimated from the current month. Please review.</string>
+  <string name="scan_diagnosis_title">Scan could not be completed</string>
+  <string name="scan_diagnosis_message">The report below identifies the failed stage of the scan.</string>
+  <string name="scan_diagnosis_copy">Copy diagnostics</string>
 </resources>

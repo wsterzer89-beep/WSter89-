@@ -43,4 +43,7 @@
   <string name="request_read_failed">No se pudo leer o analizar la solicitud.</string>
   <string name="scanner_camera_fallback">Escáner no disponible. La cámara puede capturar una página.</string>
   <string name="checklist_reference_assumed">Periodo estimado a partir del mes actual. Revísalo.</string>
+  <string name="scan_diagnosis_title">No se pudo completar el escaneo</string>
+  <string name="scan_diagnosis_message">El informe identifica el paso que falló.</string>
+  <string name="scan_diagnosis_copy">Copiar diagnóstico</string>
 </resources>

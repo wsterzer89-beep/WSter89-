@@ -43,4 +43,7 @@
   <string name="request_read_failed">Das Anforderungsschreiben konnte nicht gelesen oder analysiert werden.</string>
   <string name="scanner_camera_fallback">Dokumentenscanner nicht verfügbar. Die Kamera kann eine einzelne Seite aufnehmen.</string>
   <string name="checklist_reference_assumed">Zeitraum anhand des aktuellen Monats geschätzt. Bitte prüfen.</string>
+  <string name="scan_diagnosis_title">Scan konnte nicht abgeschlossen werden</string>
+  <string name="scan_diagnosis_message">Mit dem Bericht unten lässt sich der fehlgeschlagene Schritt beim Scan eingrenzen.</string>
+  <string name="scan_diagnosis_copy">Diagnose kopieren</string>
 </resources>

@@ -121,23 +121,37 @@ internal object ExternerImport {
     fun laden(
         resolver: ContentResolver, quelle: Quelle, abbruch: CancellationSignal, standardName: String,
         bildZuPdf: (ByteArray) -> ByteArray, scanSeitenZuPdf: ((List<Uri>, CancellationSignal) -> ByteArray)? = null,
+        diagnose: ScanDiagnose? = null,
         pdfVorschau: (ByteArray) -> Bitmap
     ): Datei {
         val grenze = if (quelle.scan) MAX_SCAN_BYTES else MAX_BYTES
-        fun vorbereiten(roh: Rohdatei, mime: String?) =
-            pdfAufbereiten(roh, mime, abbruch, standardName, bildZuPdf, pdfVorschau, grenze)
+        fun vorbereiten(roh: Rohdatei, mime: String?): Datei {
+            diagnose?.phase = ScanDiagnose.Phase.PDF
+            diagnose?.pdf = "fehler"
+            return pdfAufbereiten(roh, mime, abbruch, standardName, bildZuPdf, pdfVorschau, grenze)
+                .also { diagnose?.pdf = "ok" }
+        }
         if (!quelle.scan || quelle.mime != "image/jpeg" || quelle.seiten.isEmpty()) {
             try {
-                return vorbereiten(rohdaten(resolver, quelle, abbruch, grenze), quelle.mime)
+                diagnose?.phase = ScanDiagnose.Phase.URI
+                diagnose?.zugriff = "fehler"
+                val roh = rohdaten(resolver, quelle, abbruch, grenze)
+                diagnose?.zugriff = "ok"
+                return vorbereiten(roh, quelle.mime)
             } catch (fehler: Exception) {
                 abbruch.throwIfCanceled()
                 if (quelle.seiten.isEmpty() || scanSeitenZuPdf == null) throw fehler
             }
         }
         val umwandeln = checkNotNull(scanSeitenZuPdf)
+        diagnose?.phase = ScanDiagnose.Phase.URI
+        diagnose?.zugriff = "fehler"
         val pdf = try { umwandeln(quelle.seiten, abbruch) } catch (_: IllegalArgumentException) {
+            diagnose?.phase = ScanDiagnose.Phase.PDF
+            diagnose?.pdf = "fehler"
             throw Ungueltig(Grund.BESCHAEDIGT)
         }
+        diagnose?.zugriff = "ok"
         return vorbereiten(Rohdatei(null, "application/pdf", pdf), "application/pdf")
     }
 

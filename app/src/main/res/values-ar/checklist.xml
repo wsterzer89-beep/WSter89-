@@ -43,4 +43,7 @@
   <string name="request_read_failed">تعذرت قراءة خطاب الطلب أو تحليله.</string>
   <string name="scanner_camera_fallback">الماسح غير متاح. يمكن للكاميرا التقاط صفحة واحدة.</string>
   <string name="checklist_reference_assumed">تم تقدير الفترة وفقًا للشهر الحالي. يرجى التحقق.</string>
+  <string name="scan_diagnosis_title">تعذر إكمال المسح</string>
+  <string name="scan_diagnosis_message">يحدد التقرير خطوة المسح التي تعذرت.</string>
+  <string name="scan_diagnosis_copy">نسخ التشخيص</string>
 </resources>

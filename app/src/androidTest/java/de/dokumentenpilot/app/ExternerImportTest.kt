@@ -94,7 +94,7 @@ class ExternerImportTest {
             it.toByteArray()
         }
         bitmap.recycle()
-        for (anzahl in 1..2) {
+        for (anzahl in listOf(1, 2, 3, 5)) {
             val pfade = (1..anzahl).map { seite ->
                 TemporaerePdfFreigabe.erstellen(context, "pdf_vorschau", "synthetic-page-$seite.jpg", jpeg.copyOf())
             }
@@ -124,6 +124,24 @@ class ExternerImportTest {
             } finally { pfade.forEach { it.delete() } }
         }
         jpeg.fill(0)
+    }
+
+    @Test fun scanPufferKannEinmalGeoeffnetWerdenUndDiagnoseEnthaeltKeineAusnahmedetails() {
+        val original = ByteArray(150_000) { (it % 127).toByte() }
+        val kopie = original.copyOf()
+        val gepuffert = ScanUebergabe.Versiegelt.erstellen(ExternerImport.Datei("fixture", "Synthetisch", original,
+            android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)))
+        assertTrue(original.all { it == 0.toByte() })
+        val geoeffnet = gepuffert.oeffnen {
+            assertArrayEquals(kopie, it)
+            android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
+        }
+        geoeffnet.freigeben()
+        assertTrue(runCatching { gepuffert.oeffnen { error("must not reopen") } }.isFailure)
+        val diagnose = ScanDiagnose("test", 35, "OK", 3, true).apply { phase = ScanDiagnose.Phase.URI }
+        val bericht = diagnose.bericht(SecurityException("content://private/example"))
+        assertTrue(bericht.contains("DP-SCAN-03") && bericht.contains("SecurityException"))
+        assertFalse(bericht.contains("content://"))
     }
 
     @Test fun emlUndReinerTextWerdenNichtMehrAlsDokumentimportAngeboten() {

@@ -42,6 +42,9 @@ import javax.crypto.SecretKey
 class MainActivity : Activity() {
 
     private companion object {
+        val scannerArbeiter = java.util.concurrent.ThreadPoolExecutor(
+            1, 1, 0L, java.util.concurrent.TimeUnit.MILLISECONDS, java.util.concurrent.ArrayBlockingQueue(1)
+        )
         val externerImportArbeiter = java.util.concurrent.ThreadPoolExecutor(
             1, 1, 0L, java.util.concurrent.TimeUnit.MILLISECONDS, java.util.concurrent.ArrayBlockingQueue(1)
         )
@@ -408,7 +411,12 @@ class MainActivity : Activity() {
         var anforderungId: String? = null
         var kameraAufnahme: Boolean = false
         var anforderung = false
+        var scanDiagnose: ScanDiagnose? = null
     }
+
+    private data class AktiverScan(val ziel: ImportZiel, val quelle: ExternerImport.Quelle, val uebergabe: ScanUebergabe)
+    private var aktiverScan: AktiverScan? = null
+    private var scanFehler: String? = null
 
     private var externerImport: ExterneImportSerie? = null
     private var externerImportDialog: AlertDialog? = null
@@ -474,7 +482,12 @@ class MainActivity : Activity() {
             externerImportFehler = null
             meldung(getString(it))
         }
-        val serie = externerImport ?: return
+        scanFehler?.let {
+            scanFehler = null
+            scanFehlerAnzeigen(it)
+            return
+        }
+        val serie = externerImport ?: run { scanFortsetzen(); return }
         if (serie.aktiv) return
         if (serie.position == serie.quellen.size) {
             externenImportAbschliessen(serie)
@@ -782,12 +795,18 @@ class MainActivity : Activity() {
                         dialog.setCancelable(true)
                         listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)
                             .forEach { dialog.getButton(it).isEnabled = true }
-                        meldung(getString(R.string.import_save_failed_retry))
+                        val diagnose = serie.scanDiagnose
+                        if (diagnose != null) {
+                            diagnose.phase = ScanDiagnose.Phase.ARCHIV
+                            diagnose.archiv = "fehler"
+                            scanFehlerAnzeigen(diagnose.bericht(gespeichert.exceptionOrNull()))
+                        } else meldung(getString(R.string.import_save_failed_retry))
                         return@runOnUiThread
                     } else {
                         val id = gespeichert.getOrNull()
                         if (id == null) serie.doppelt++ else {
                             serie.gespeichert++
+                            serie.scanDiagnose?.archiv = "ok"
                             if (serie.anforderung && !mappenFehler) serie.anforderungId = id
                             else if (!wiederverwendet && !ocrDatei(id).isFile) importOcrEinreihen(id)
                         }
@@ -846,8 +865,12 @@ class MainActivity : Activity() {
         outState.putString("aufnahme_datei", kameraDatei)
     }
 
+    override fun onRetainNonConfigurationInstance(): Any? = aktiverScan
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        aktiverScan = lastNonConfigurationInstance as? AktiverScan
+        aktiverScan?.let(::scanBeobachten)
         importZiel = savedInstanceState?.getBundle("aufnahme_ziel")?.let {
             ImportZiel(it.getString("kategorie"), it.getString("mappe"), it.getString("punkt"), it.getBoolean("anforderung"))
         }
@@ -887,6 +910,8 @@ class MainActivity : Activity() {
         archivAenderungen.unregisterOnSharedPreferenceChangeListener(archivAenderungsListener)
         familienExport?.fill(0)
         familienExport = null
+        if (!isChangingConfigurations) aktiverScan?.uebergabe?.schliessen()
+        aktiverScan = null
         archivArbeiter.shutdownNow()
         duplikatArbeiter.shutdownNow()
         super.onDestroy()
@@ -4506,8 +4531,142 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun scanDiagnose(status: String, seiten: Int? = null, pdf: Boolean? = null) =
+        ScanDiagnose(packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(), Build.VERSION.SDK_INT,
+            status, seiten, pdf)
+
+    private fun scanFehlerAnzeigen(bericht: String, foto: (() -> Unit)? = null) {
+        if (!entsperrt || !appImVordergrund || isDestroyed || isFinishing) return
+        AlertDialog.Builder(this).setTitle(R.string.scan_diagnosis_title)
+            .setMessage(getString(R.string.scan_diagnosis_message) + "\n\n" + bericht)
+            .setPositiveButton(R.string.scan_diagnosis_copy) { _, _ ->
+                getSystemService(android.content.ClipboardManager::class.java)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("DokumentenPilot", bericht))
+            }.setNegativeButton(android.R.string.cancel, null)
+            .apply { if (foto != null) setNeutralButton(R.string.import_photo) { _, _ -> foto() } }
+            .sitzungDialogAnzeigen()
+    }
+
+    private fun scannerErgebnis(resultCode: Int, data: Intent?, ziel: ImportZiel?) {
+        if (resultCode == RESULT_CANCELED) {
+            importDiagnose("scanner.cancelled")
+            return
+        }
+        var seiten: Int? = null
+        var hatPdf: Boolean? = null
+        val ergebnis = runCatching {
+            require(resultCode == RESULT_OK && ziel != null)
+            val scan = GmsDocumentScanningResult.fromActivityResultIntent(data)
+            val pdf = scan?.pdf
+            val bilder = scan?.pages.orEmpty().map { it.imageUri }
+            val clips = data?.clipData?.let { clip ->
+                require(clip.itemCount <= 30)
+                (0 until clip.itemCount).map { checkNotNull(clip.getItemAt(it).uri) }
+            }.orEmpty()
+            seiten = pdf?.pageCount ?: bilder.size.takeIf { it > 0 } ?: clips.size.takeIf { it > 0 }
+            hatPdf = pdf?.uri != null
+            ExternerImport.scanQuelle(pdf?.uri, data?.data, bilder, packageName, clips, pdf?.pageCount)
+        }
+        val diagnose = scanDiagnose(if (resultCode == RESULT_OK) "OK" else "OTHER", seiten, hatPdf)
+        val quelle = ergebnis.getOrNull()
+        if (quelle == null || ziel == null) {
+            scanFehler = diagnose.bericht(ergebnis.exceptionOrNull())
+            window.decorView.post { externenImportFortsetzen() }
+            return
+        }
+        aktiverScan?.uebergabe?.schliessen()
+        val uebergabe = ScanUebergabe(diagnose)
+        val scan = AktiverScan(ziel, quelle, uebergabe)
+        aktiverScan = scan
+        scanBeobachten(scan)
+        val resolver = applicationContext.contentResolver
+        val standard = getString(R.string.external_import_default_name)
+        try {
+            // Read the original URI as soon as the result is delivered, before re-authentication.
+            scannerArbeiter.execute {
+                val erfasst = runCatching {
+                    val datei = ExternerImport.laden(resolver, quelle, uebergabe.signal, standard, ::bildZuPdf,
+                        ::scanSeitenZuPdf, diagnose) { pdf -> importVorschau(pdf, quelle.erwarteteSeiten) }
+                    diagnose.phase = ScanDiagnose.Phase.PUFFER
+                    ScanUebergabe.Versiegelt.erstellen(datei)
+                }
+                erfasst.fold(uebergabe.fertig::complete, uebergabe.fertig::completeExceptionally)
+            }
+        } catch (e: java.util.concurrent.RejectedExecutionException) {
+            diagnose.phase = ScanDiagnose.Phase.PUFFER
+            uebergabe.fertig.completeExceptionally(e)
+        }
+    }
+
+    private fun scanBeobachten(scan: AktiverScan) {
+        scan.uebergabe.fertig.whenComplete { _, _ -> runOnUiThread { scanFortsetzen() } }
+        android.os.Handler(mainLooper).postDelayed({
+            if (aktiverScan !== scan) return@postDelayed
+            aktiverScan = null
+            scan.uebergabe.schliessen()
+            scan.uebergabe.diagnose.phase = ScanDiagnose.Phase.ABGELAUFEN
+            scanFehler = scan.uebergabe.diagnose.bericht(null)
+            externenImportFortsetzen()
+        }, (scan.uebergabe.verfuegbarBis - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0))
+    }
+
+    private fun scanFortsetzen() {
+        val scan = aktiverScan ?: return
+        if (!entsperrt || !appImVordergrund || isFinishing || isDestroyed || externerImport != null ||
+            !scan.uebergabe.fertig.isDone) return
+        aktiverScan = null
+        val diagnose = scan.uebergabe.diagnose
+        val versiegelt = try { scan.uebergabe.fertig.join() }
+        catch (e: java.util.concurrent.CompletionException) {
+            scanFehlerAnzeigen(diagnose.bericht(e.cause ?: e))
+            return
+        }
+        val ziel = scan.ziel
+        val serie = ExterneImportSerie(listOf(scan.quelle)).apply {
+            anhangKategorie = ziel.kategorie
+            anhangMappe = ziel.mappe
+            checklistenZiel = ziel.takeIf { it.mappe != null }
+            anforderung = ziel.anforderung
+            scanDiagnose = diagnose
+            aktiv = true
+            position = 1
+        }
+        externerImport = serie
+        importArbeitAnzeigen(serie)
+        try {
+            scannerArbeiter.execute {
+                val ergebnis = runCatching {
+                    if (serie.signal.isCanceled) throw android.os.OperationCanceledException()
+                    diagnose.phase = ScanDiagnose.Phase.VORSCHAU
+                    versiegelt.oeffnen { importVorschau(it, scan.quelle.erwarteteSeiten) }
+                }
+                versiegelt.schliessen()
+                val datei = ergebnis.getOrNull()
+                val mappen = runCatching { UnterlagenMappen(applicationContext).laden() }.getOrDefault(mutableListOf())
+                runOnUiThread {
+                    if (externerImport !== serie || !entsperrt || !appImVordergrund || isFinishing || isDestroyed) {
+                        datei?.freigeben()
+                    } else {
+                        importArbeitBeenden()
+                        if (datei != null) externenImportAnzeigen(serie, datei,
+                            getString(R.string.external_import_default_name), mappen)
+                        else {
+                            externerImport = null
+                            scanFehlerAnzeigen(diagnose.bericht(ergebnis.exceptionOrNull()))
+                        }
+                    }
+                }
+            }
+        } catch (e: java.util.concurrent.RejectedExecutionException) {
+            versiegelt.schliessen()
+            externerImport = null
+            importArbeitBeenden()
+            scanFehlerAnzeigen(diagnose.bericht(e))
+        }
+    }
+
     private fun scannerStarten(ziel: ImportZiel, einzelFoto: Boolean = false) {
-        if (!entsperrt || externerImport?.aktiv == true) return
+        if (!entsperrt || externerImport?.aktiv == true || aktiverScan != null || importZiel != null) return
         if (einzelFoto) {
             kameraStarten(ziel)
             return
@@ -4541,16 +4700,15 @@ class MainActivity : Activity() {
                     e: IntentSender.SendIntentException
                 ) {
                     importZiel = null
-                    meldung(
-                        "Scanner konnte nicht gestartet werden"
-                    )
+                    val diagnose = scanDiagnose("START_FAILED").apply { phase = ScanDiagnose.Phase.START }
+                    scanFehlerAnzeigen(diagnose.bericht(e)) { kameraStarten(ziel) }
                 }
             }
-            .addOnFailureListener {
+            .addOnFailureListener { fehler ->
                 importDiagnose("scanner.unavailable")
                 if (entsperrt && appImVordergrund && generation == ocrGeneration) {
-                    meldung(getString(R.string.scanner_camera_fallback))
-                    kameraStarten(ziel)
+                    val diagnose = scanDiagnose("GMS_UNAVAILABLE").apply { phase = ScanDiagnose.Phase.START }
+                    scanFehlerAnzeigen(diagnose.bericht(fehler)) { kameraStarten(ziel) }
                 }
             }
     }
@@ -4795,21 +4953,6 @@ class MainActivity : Activity() {
                 val uri = kameraUri(name)
                 revokeUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 listOf(ExternerImport.Quelle(uri, null, scan = true))
-            } else if (requestCode == IMPORT_SCAN) {
-                val scan = runCatching { GmsDocumentScanningResult.fromActivityResultIntent(data) }.getOrNull()
-                val bilder = scan?.pages.orEmpty().map { it.imageUri }
-                val clips = data?.clipData?.let { clip ->
-                    require(clip.itemCount <= 30)
-                    (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
-                }.orEmpty()
-                val quelle = ExternerImport.scanQuelle(scan?.pdf?.uri, data?.data, bilder, packageName,
-                    clips, scan?.pdf?.pageCount)
-                importDiagnose(when {
-                    scan?.pdf?.uri == quelle.uri -> "scanner.pdf_result"
-                    quelle.seiten.isNotEmpty() -> "scanner.page_results"
-                    else -> "scanner.direct_result"
-                })
-                listOf(quelle)
             } else {
                 val clip = data?.clipData
                 val anzahl = clip?.itemCount ?: 0
@@ -4825,7 +4968,7 @@ class MainActivity : Activity() {
         if (quellen == null) {
             importDiagnose("capture.source_missing")
             if (requestCode == IMPORT_FOTO) kameraAufraeumen()
-            externerImportFehler = if (requestCode == IMPORT_SCAN || requestCode == IMPORT_FOTO)
+            externerImportFehler = if (requestCode == IMPORT_FOTO)
                 R.string.scan_result_missing else R.string.import_source_unavailable
         }
         else externerImport = ExterneImportSerie(quellen).apply {
@@ -5598,7 +5741,13 @@ class MainActivity : Activity() {
             return
         }
 
-        if (requestCode == IMPORT_DATEIEN || requestCode == IMPORT_SCAN || requestCode == IMPORT_FOTO) {
+        if (requestCode == IMPORT_SCAN) {
+            val ziel = importZiel
+            importZiel = null
+            scannerErgebnis(resultCode, data, ziel)
+            return
+        }
+        if (requestCode == IMPORT_DATEIEN || requestCode == IMPORT_FOTO) {
             val ziel = importZiel
             importZiel = null
             importDiagnose(when {

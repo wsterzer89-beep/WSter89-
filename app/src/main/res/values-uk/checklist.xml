@@ -43,4 +43,7 @@
   <string name="request_read_failed">Не вдалося прочитати або проаналізувати запит.</string>
   <string name="scanner_camera_fallback">Сканер недоступний. Камера може зняти одну сторінку.</string>
   <string name="checklist_reference_assumed">Період оцінено за поточним місяцем. Перевірте його.</string>
+  <string name="scan_diagnosis_title">Не вдалося завершити сканування</string>
+  <string name="scan_diagnosis_message">Звіт указує етап збою.</string>
+  <string name="scan_diagnosis_copy">Копіювати діагностику</string>
 </resources>

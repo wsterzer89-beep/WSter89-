@@ -43,4 +43,7 @@
   <string name="request_read_failed">La demande n’a pas pu être lue ou analysée.</string>
   <string name="scanner_camera_fallback">Scanner indisponible. La caméra peut capturer une page.</string>
   <string name="checklist_reference_assumed">Période estimée à partir du mois actuel. Vérifiez-la.</string>
+  <string name="scan_diagnosis_title">Impossible de terminer la numérisation</string>
+  <string name="scan_diagnosis_message">Le rapport identifie l’étape en échec.</string>
+  <string name="scan_diagnosis_copy">Copier le diagnostic</string>
 </resources>

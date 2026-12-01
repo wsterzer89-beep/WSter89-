@@ -43,4 +43,7 @@
   <string name="request_read_failed">Nie udało się odczytać ani przeanalizować pisma.</string>
   <string name="scanner_camera_fallback">Skaner jest niedostępny. Aparat może zarejestrować jedną stronę.</string>
   <string name="checklist_reference_assumed">Okres ustalono na podstawie bieżącego miesiąca. Sprawdź go.</string>
+  <string name="scan_diagnosis_title">Nie można ukończyć skanowania</string>
+  <string name="scan_diagnosis_message">Raport wskazuje etap, na którym wystąpił błąd.</string>
+  <string name="scan_diagnosis_copy">Kopiuj diagnostykę</string>
 </resources>

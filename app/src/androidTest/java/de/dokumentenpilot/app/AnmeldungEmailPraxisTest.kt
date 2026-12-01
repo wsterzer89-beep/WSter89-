@@ -275,6 +275,74 @@ class AnmeldungEmailPraxisTest {
     }
 
     @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
+    @Test fun scannerErgebnisWirdVorEntsperrungGesichertUndUeberstehtActivityNeuerstellung() {
+        pruefgeraet()
+        val anmeldung = AppSperre.Anmeldung(automatisch = false)
+        assertTrue(AppSperre.speichern(context, anmeldung))
+        val vorher = FamilienArchivDaten.indexLesen(context).map { it.first }.toSet()
+        var activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val ziel = MainActivity::class.java.getDeclaredField("importZiel").apply { isAccessible = true }
+        val scan = MainActivity::class.java.getDeclaredField("aktiverScan").apply { isAccessible = true }
+        val ergebnis = MainActivity::class.java.getDeclaredMethod("onActivityResult",
+            Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Intent::class.java).apply { isAccessible = true }
+        val ersteller = ziel.type.getDeclaredConstructor(String::class.java, String::class.java, String::class.java,
+            Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+        val uri = android.net.Uri.parse("content://de.dokumentenpilot.app.test.synthetischer-import/scan")
+        try {
+            instrumentation.runOnMainSync {
+                ziel.set(activity, ersteller.newInstance(null, null, null, false))
+                ergebnis.invoke(activity, 103, android.app.Activity.RESULT_CANCELED, null)
+                assertTrue(scan.get(activity) == null)
+                ziel.set(activity, ersteller.newInstance(null, null, null, false))
+                ergebnis.invoke(activity, 103, android.app.Activity.RESULT_OK, Intent().setData(uri))
+            }
+            warte("scanner URI is read while the archive is locked") {
+                val aktiv = scan.get(activity) ?: return@warte false
+                val uebergabe = aktiv.javaClass.getDeclaredField("uebergabe").apply { isAccessible = true }
+                    .get(aktiv) as ScanUebergabe
+                uebergabe.fertig.isDone && !uebergabe.fertig.isCompletedExceptionally
+            }
+            assertTrue(FamilienArchivDaten.indexLesen(context).map { it.first }.toSet() == vorher)
+            val alteAktivitaet = activity
+            instrumentation.runOnMainSync { activity.recreate() }
+            warte("new Activity retains captured input") {
+                var bereit = false
+                instrumentation.runOnMainSync {
+                    val aktuell = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+                        .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)
+                        .filterIsInstance<MainActivity>().singleOrNull()
+                    if (aktuell != null && aktuell !== alteAktivitaet && scan.get(aktuell) != null) {
+                        activity = aktuell
+                        bereit = true
+                    }
+                }
+                bereit
+            }
+            warte("authenticate before reviewing scan") { dialogKnopf(activity, R.string.lock_unlock) }
+            warte("credential after recreating Activity") { credentialSichtbar() }
+            pinEingeben()
+            warte("scanner preview title field") { sichtbareAnsicht {
+                if (it is android.widget.EditText) {
+                    it.setText("Synthetische Scanner-Ablage")
+                    true
+                } else false
+            } }
+            warte("save scanner result") { dialogKnopf(activity, R.string.external_import_save) }
+            warte("scanner committed") {
+                FamilienArchivDaten.indexLesen(context).any { it.first !in vorher && it.second == "Synthetische Scanner-Ablage.pdf" }
+            }
+            val id = FamilienArchivDaten.indexLesen(context).single { it.first !in vorher }.first
+            val pdf = FamilienArchivDaten.entschluesseln(context, id)
+            try { assertTrue(pdf.copyOf(5).toString(Charsets.US_ASCII) == "%PDF-") }
+            finally { pdf.fill(0) }
+        } finally {
+            instrumentation.runOnMainSync { activity.finish() }
+            AppSperre.speichern(context, AppSperre.Anmeldung())
+        }
+    }
+
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
     private fun sichtbareAnsicht(pruefen: (android.view.View) -> Boolean): Boolean {
         var gefunden = false
         instrumentation.runOnMainSync { gefunden = fensterInhalte().any { it.isShown && pruefen(it) } }
