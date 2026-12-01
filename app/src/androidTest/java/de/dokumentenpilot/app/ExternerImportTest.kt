@@ -134,6 +134,27 @@ class ExternerImportTest {
         }
     }
 
+    @Test fun scannerDateiUriGiltAusschliesslichFuerTypisierteSdkErgebnisseImSdkCache() {
+        val cache = context.cacheDir
+        val wurzel = java.io.File(cache, "mlkit_docscan_ui_client").apply { mkdirs() }
+        val pdf = Uri.fromFile(java.io.File(wurzel, "synthetic.pdf"))
+        val bild = Uri.fromFile(java.io.File(wurzel, "synthetic.jpg"))
+        assertTrue(runCatching { ExternerImport.scanQuelle(pdf, null, emptyList(), context.packageName,
+            erwarteteSeiten = 1) }.isFailure)
+        assertEquals(pdf, ExternerImport.scanQuelle(pdf, null, listOf(bild), context.packageName,
+            erwarteteSeiten = 1, gmsCache = cache).uri)
+        assertTrue(runCatching { ExternerImport.scanQuelle(null, pdf, emptyList(), context.packageName,
+            gmsCache = cache) }.isFailure)
+        val fremd = Uri.fromFile(java.io.File(cache, "outside.pdf"))
+        assertTrue(runCatching { ExternerImport.scanQuelle(fremd, null, emptyList(), context.packageName,
+            erwarteteSeiten = 1, gmsCache = cache) }.isFailure)
+        val content = Uri.parse("content://de.dokumentenpilot.app.test.synthetischer-import/pdf")
+        val intent = Intent().setData(content).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        assertTrue(intent.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION == 0)
+        val quelle = ExternerImport.scanQuelle(content, intent.data, emptyList(), context.packageName)
+        assertEquals(content, quelle.uri)
+    }
+
     @Test fun scanPufferKannEinmalGeoeffnetWerdenUndDiagnoseEnthaeltKeineAusnahmedetails() {
         val original = ByteArray(150_000) { (it % 127).toByte() }
         val kopie = original.copyOf()

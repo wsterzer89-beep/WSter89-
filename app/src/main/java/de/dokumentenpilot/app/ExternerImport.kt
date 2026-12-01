@@ -66,7 +66,7 @@ internal object ExternerImport {
 
     data class Rohdatei(val name: String?, val mime: String?, val daten: ByteArray)
 
-    fun rohdaten(resolver: ContentResolver, quelle: Quelle, abbruch: CancellationSignal, grenze: Int = MAX_BYTES): Rohdatei {
+    fun rohdaten(resolver: ContentResolver, quelle: Quelle, abbruch: CancellationSignal, grenze: Int = MAX_BYTES, diagnose: ScanDiagnose? = null): Rohdatei {
         abbruch.throwIfCanceled()
         val angezeigt = if (quelle.scan) null else resolver.query(quelle.uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
             null, null, null, abbruch)?.use { cursor ->
@@ -77,6 +77,7 @@ internal object ExternerImport {
             if (name < 0 || cursor.isNull(name)) null else cursor.getString(name)
         }
         val mime = if (quelle.scan) quelle.mime else resolver.getType(quelle.uri)
+        diagnose?.teil = ScanDiagnose.Teil.OPEN_STREAM
         val daten = checkNotNull(resolver.openAssetFileDescriptor(quelle.uri, "r", abbruch)).use { fd ->
             if (fd.length > grenze) throw Ungueltig(Grund.ZU_GROSS)
             val poll = StructPollfd().apply {
@@ -85,6 +86,7 @@ internal object ExternerImport {
             }
             val bis = SystemClock.elapsedRealtime() + 30_000L
             fd.createInputStream().use { stream ->
+                diagnose?.teil = ScanDiagnose.Teil.COPY_STREAM
                 lesen(stream, abbruch, grenze, vorLesen = {
                     while (true) {
                         abbruch.throwIfCanceled()
@@ -98,23 +100,46 @@ internal object ExternerImport {
         return Rohdatei(angezeigt, mime, daten)
     }
 
+    /** ML Kit beta1 copies result files into this private client cache before returning file URIs. */
+    fun gmsScanDatei(uri: Uri, cache: java.io.File, endungen: Set<String>): Uri? {
+        if (uri.scheme != ContentResolver.SCHEME_FILE || !uri.authority.isNullOrEmpty() ||
+            uri.query != null || uri.fragment != null) return null
+        val pfad = uri.path ?: return null
+        val wurzel = java.io.File(cache.canonicalFile, "mlkit_docscan_ui_client")
+        if (wurzel.canonicalFile != wurzel) return null
+        val datei = java.io.File(pfad)
+        val kanonisch = datei.canonicalFile
+        return uri.takeIf {
+            kanonisch.parentFile == wurzel && datei.name == kanonisch.name &&
+                (datei.parentFile == wurzel || datei.parentFile == java.io.File(cache.absoluteFile, wurzel.name)) &&
+                kanonisch.extension.lowercase(java.util.Locale.ROOT) in endungen
+        }
+    }
+
     fun scanQuelle(pdf: Uri?, direkt: Uri?, seiten: List<Uri>, paket: String,
-                   clips: List<Uri> = emptyList(), erwarteteSeiten: Int? = null): Quelle {
+                   clips: List<Uri> = emptyList(), erwarteteSeiten: Int? = null,
+                   gmsCache: java.io.File? = null, diagnose: ScanDiagnose? = null): Quelle {
         fun erlaubt(uri: Uri) = uri.scheme == ContentResolver.SCHEME_CONTENT &&
             !uri.authority.isNullOrBlank() && uri.authority !in setOf("$paket.fileprovider", "$paket.familienkopie", "$paket.kamera")
-        require(erwarteteSeiten == null || erwarteteSeiten in 1..30)
-        val pdfUri = pdf?.takeIf(::erlaubt)
+        diagnose?.teil = ScanDiagnose.Teil.URI_POLICY
+        if (erwarteteSeiten != null && erwarteteSeiten !in 1..30)
+            throw ScanDiagnose.Fehler(ScanDiagnose.Teil.PAGE_COUNT)
+        fun gmsErlaubt(uri: Uri, endungen: Set<String>): Boolean =
+            erlaubt(uri) || (gmsCache != null && gmsScanDatei(uri, gmsCache, endungen) != null)
+        val pdfUri = pdf?.takeIf { gmsErlaubt(it, setOf("pdf")) }
         val bildQuellen = if (seiten.isNotEmpty()) seiten else clips.takeIf { it.size > 1 }.orEmpty()
-        val bilder = bildQuellen.takeIf { it.size <= 30 && it.all(::erlaubt) &&
-            (erwarteteSeiten == null || it.size == erwarteteSeiten) }.orEmpty()
+        val bilder = bildQuellen.takeIf { it.size <= 30 && it.all { uri ->
+            if (seiten.isEmpty()) erlaubt(uri) else gmsErlaubt(uri, setOf("jpg", "jpeg", "png"))
+        } && (erwarteteSeiten == null || it.size == erwarteteSeiten) }.orEmpty()
         if (pdfUri != null) return Quelle(pdfUri, "application/pdf", true, bilder, erwarteteSeiten)
         if (bilder.isNotEmpty()) {
             val direktUri = direkt?.takeIf(::erlaubt)
             return if (direktUri != null) Quelle(direktUri, "application/pdf", true, bilder, bilder.size)
                 else Quelle(bilder.first(), "image/jpeg", true, bilder, bilder.size)
         }
-        require(bildQuellen.isEmpty())
-        val uri = requireNotNull((direkt ?: clips.singleOrNull())?.takeIf(::erlaubt))
+        if (bildQuellen.isNotEmpty()) throw ScanDiagnose.Fehler(ScanDiagnose.Teil.PAGE_POLICY)
+        val uri = (direkt ?: clips.singleOrNull())?.takeIf(::erlaubt)
+            ?: throw ScanDiagnose.Fehler(if (pdf == null) ScanDiagnose.Teil.NO_SOURCE else ScanDiagnose.Teil.URI_POLICY)
         return Quelle(uri, null, scan = true, erwarteteSeiten = erwarteteSeiten)
     }
 
@@ -127,6 +152,7 @@ internal object ExternerImport {
         val grenze = if (quelle.scan) MAX_SCAN_BYTES else MAX_BYTES
         fun vorbereiten(roh: Rohdatei, mime: String?): Datei {
             diagnose?.phase = ScanDiagnose.Phase.PDF
+            diagnose?.teil = ScanDiagnose.Teil.PDF_VALIDATION
             diagnose?.pdf = "fehler"
             return pdfAufbereiten(roh, mime, abbruch, standardName, bildZuPdf, pdfVorschau, grenze)
                 .also { diagnose?.pdf = "ok" }
@@ -135,7 +161,7 @@ internal object ExternerImport {
             try {
                 diagnose?.phase = ScanDiagnose.Phase.URI
                 diagnose?.zugriff = "fehler"
-                val roh = rohdaten(resolver, quelle, abbruch, grenze)
+                val roh = rohdaten(resolver, quelle, abbruch, grenze, diagnose)
                 diagnose?.zugriff = "ok"
                 return vorbereiten(roh, quelle.mime)
             } catch (fehler: Exception) {
@@ -148,6 +174,7 @@ internal object ExternerImport {
         diagnose?.zugriff = "fehler"
         val pdf = try { umwandeln(quelle.seiten, abbruch) } catch (_: IllegalArgumentException) {
             diagnose?.phase = ScanDiagnose.Phase.PDF
+            diagnose?.teil = ScanDiagnose.Teil.PDF_VALIDATION
             diagnose?.pdf = "fehler"
             throw Ungueltig(Grund.BESCHAEDIGT)
         }

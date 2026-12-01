@@ -80,14 +80,31 @@ internal class ScanDiagnose(
     private val version: String,
     private val api: Int,
     private val status: String,
-    private val seiten: Int?,
-    private val pdfUri: Boolean?
+    @Volatile var seiten: Int?,
+    @Volatile var pdfUri: Boolean?
 ) {
     enum class Phase(val code: String) {
         START("01"), RESULTAT("02"), URI("03"), PDF("04"), PUFFER("05"),
         VORSCHAU("06"), ARCHIV("07"), ABGELAUFEN("08")
     }
 
+    enum class Teil(val code: String, val hinweis: String) {
+        TARGET("02A", "Scanner-Rückgabe ohne gültiges Importziel"),
+        RESULT_OBJECT("02B", "Scanner-Ergebnisobjekt konnte nicht gelesen werden"),
+        PDF_URI("02C", "PDF-Angaben konnten nicht gelesen werden"),
+        PAGE_URIS("02D", "Seitenangaben konnten nicht gelesen werden"),
+        URI_POLICY("02E", "Scanner-URI außerhalb der zulässigen Quellen"),
+        PAGE_COUNT("02F", "Scanner meldet eine unzulässige Seitenzahl"),
+        PAGE_POLICY("02G", "Seitenliste unvollständig oder nicht zulässig"),
+        NO_SOURCE("02H", "Scanner hat keine nutzbare Quelle geliefert"),
+        OPEN_STREAM("03A", "Quelldatei konnte nicht geöffnet werden"),
+        COPY_STREAM("03B", "Datei konnte nicht vollständig gelesen werden"),
+        PDF_VALIDATION("04A", "Format, PDF oder Seitenzahl konnten nicht bestätigt werden"),
+        ARCHIVE_WRITE("07A", "Verschlüsselte Archivablage fehlgeschlagen")
+    }
+    class Fehler(val teil: Teil) : IllegalArgumentException()
+
+    @Volatile var teil: Teil? = null
     @Volatile var phase = Phase.RESULTAT
     @Volatile var zugriff = "offen"
     @Volatile var pdf = "offen"
@@ -104,6 +121,18 @@ internal class ScanDiagnose(
         appendLine("Dateizugriff=$zugriff")
         appendLine("PDF-Prüfung=$pdf")
         appendLine("Archivspeicherung=$archiv")
-        append("Exception=${fehler?.javaClass?.simpleName ?: "keine"}")
+        val ursache = fehler?.cause ?: fehler
+        val sub = (fehler as? Fehler)?.teil ?: teil
+        appendLine("Untercode=${sub?.code ?: phase.code}")
+        appendLine("Exception=${ursache?.javaClass?.simpleName ?: "keine"}")
+        appendLine("Hinweis=${sub?.hinweis ?: phase.name}")
+        // Stack frame metadata only. Exception or cause messages can contain URIs and paths.
+        ursache?.stackTrace?.asSequence()?.filter {
+            it.className.startsWith("de.dokumentenpilot.app.") ||
+                it.className.startsWith("com.google.mlkit.") ||
+                it.className.startsWith("android.content.ContentResolver")
+        }?.take(6)?.forEach {
+            appendLine("Frame=${it.className}.${it.methodName}:${it.lineNumber}")
+        }
     }
 }

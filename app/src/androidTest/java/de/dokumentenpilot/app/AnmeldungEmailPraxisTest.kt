@@ -288,14 +288,31 @@ class AnmeldungEmailPraxisTest {
             Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Intent::class.java).apply { isAccessible = true }
         val ersteller = ziel.type.getDeclaredConstructor(String::class.java, String::class.java, String::class.java,
             Boolean::class.javaPrimitiveType).apply { isAccessible = true }
-        val uri = android.net.Uri.parse("content://de.dokumentenpilot.app.test.synthetischer-import/pdf")
+        val wurzel = java.io.File(context.cacheDir, "mlkit_docscan_ui_client").apply { mkdirs() }
+        val testdatei = java.io.File(wurzel, "synthetic-1.pdf")
+        val dokument = android.graphics.pdf.PdfDocument()
+        try {
+            val seite = dokument.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(142, 106, 1).create())
+            seite.canvas.drawColor(android.graphics.Color.WHITE)
+            dokument.finishPage(seite)
+            testdatei.outputStream().use(dokument::writeTo)
+        } finally { dokument.close() }
+        val uri = android.net.Uri.fromFile(testdatei)
+        val sdkErgebnis = com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult::class.java
+        val factory = sdkErgebnis.declaredMethods.single {
+            java.lang.reflect.Modifier.isStatic(it.modifiers) && it.returnType == sdkErgebnis &&
+                it.parameterTypes.contentEquals(arrayOf(List::class.java, android.net.Uri::class.java, Int::class.javaPrimitiveType))
+        }.apply { isAccessible = true }
+        val result = factory.invoke(null, emptyList<android.net.Uri>(), uri, 1) as android.os.Parcelable
+        val scannerIntent = Intent().putExtra("extra_scanning_result", result)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         try {
             instrumentation.runOnMainSync {
                 ziel.set(activity, ersteller.newInstance(null, null, null, false))
                 ergebnis.invoke(activity, 103, android.app.Activity.RESULT_CANCELED, null)
                 assertTrue(scan.get(activity) == null)
                 ziel.set(activity, ersteller.newInstance(null, null, null, false))
-                ergebnis.invoke(activity, 103, android.app.Activity.RESULT_OK, Intent().setData(uri))
+                ergebnis.invoke(activity, 103, android.app.Activity.RESULT_OK, scannerIntent)
             }
             warte("scanner URI is read while the archive is locked") {
                 val aktiv = scan.get(activity) ?: return@warte false
@@ -337,9 +354,12 @@ class AnmeldungEmailPraxisTest {
             warte("archive summary after scanner save") { dialogKnopf(activity, android.R.string.ok) }
             val id = FamilienArchivDaten.indexLesen(context).single { it.first !in vorher }.first
             val pdf = FamilienArchivDaten.entschluesseln(context, id)
-            try { assertTrue(pdf.copyOf(5).toString(Charsets.US_ASCII) == "%PDF-") }
-            finally { pdf.fill(0) }
+            try {
+                assertTrue(pdf.copyOf(5).toString(Charsets.US_ASCII) == "%PDF-")
+                assertTrue(pdf.contentEquals(testdatei.readBytes()))
+            } finally { pdf.fill(0) }
         } finally {
+            testdatei.delete()
             instrumentation.runOnMainSync { activity.finish() }
             AppSperre.speichern(context, AppSperre.Anmeldung())
         }
