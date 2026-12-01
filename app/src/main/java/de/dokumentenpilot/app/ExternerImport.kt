@@ -22,7 +22,7 @@ internal object ExternerImport {
     private const val MAX_SCAN_BYTES = 64 * 1024 * 1024
 
     enum class Grund { FORMAT, BESCHAEDIGT, ZU_GROSS }
-    class Ungueltig(val grund: Grund) : IllegalArgumentException()
+    class Ungueltig(val grund: Grund, ursache: Throwable? = null) : IllegalArgumentException(null, ursache)
 
     data class Quelle(val uri: Uri, val mime: String?, val scan: Boolean = false, val seiten: List<Uri> = emptyList(), val erwarteteSeiten: Int? = null)
 

@@ -64,6 +64,23 @@ public class SynthetischeImportQuelle extends ContentProvider {
         }
     }
 
+    @Override public android.os.Bundle call(String method, String arg, android.os.Bundle extras) {
+        Uri fixture = Uri.parse("content://de.dokumentenpilot.app.test.synthetischer-privatimport/pdf");
+        if ("grantSyntheticPdf".equals(method)) {
+            getContext().grantUriPermission("de.dokumentenpilot.app", fixture,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } else if ("revokeSyntheticPdf".equals(method)) {
+            getContext().revokeUriPermission("de.dokumentenpilot.app", fixture,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } else {
+            return super.call(method, arg, extras);
+        }
+        return android.os.Bundle.EMPTY;
+    }
+
+    /** Test APK only, uses the synthetic fixture but is inaccessible without a grant. */
+    public static class Privat extends SynthetischeImportQuelle {}
+
     @Override public String getType(Uri uri) {
         return "/scan".equals(uri.getPath()) ? "application/x-generated" : "application/pdf";
     }

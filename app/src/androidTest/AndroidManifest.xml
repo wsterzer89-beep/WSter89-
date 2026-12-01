@@ -3,5 +3,9 @@
         <provider android:name="de.dokumentenpilot.app.SynthetischeImportQuelle"
             android:authorities="de.dokumentenpilot.app.test.synthetischer-import"
             android:exported="true" />
+        <provider android:name="de.dokumentenpilot.app.SynthetischeImportQuelle$Privat"
+            android:authorities="de.dokumentenpilot.app.test.synthetischer-privatimport"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

@@ -155,6 +155,25 @@ class ExternerImportTest {
         assertEquals(content, quelle.uri)
     }
 
+    @Test fun scannerContentUriLaesstSichMitNurTemporaererLesefreigabeUebernehmen() {
+        val dispatcher = Uri.parse("content://de.dokumentenpilot.app.test.synthetischer-import")
+        val uri = Uri.parse("content://de.dokumentenpilot.app.test.synthetischer-privatimport/pdf")
+        val resolver = context.contentResolver
+        assertTrue(runCatching { resolver.openInputStream(uri)?.close() }.isFailure)
+        resolver.call(dispatcher, "grantSyntheticPdf", null, null)
+        try {
+            val quelle = ExternerImport.scanQuelle(uri, null, emptyList(), context.packageName)
+            val datei = ExternerImport.laden(resolver, quelle, CancellationSignal(), "Synthetischer Scan",
+                { error("Expected PDF") }) { bytes ->
+                assertTrue(bytes.copyOf(5).toString(Charsets.US_ASCII) == "%PDF-")
+                android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
+            }
+            datei.freigeben()
+            assertFalse(resolver.persistedUriPermissions.any { it.uri == uri })
+        } finally { resolver.call(dispatcher, "revokeSyntheticPdf", null, null) }
+        assertTrue(runCatching { resolver.openInputStream(uri)?.close() }.isFailure)
+    }
+
     @Test fun scanPufferKannEinmalGeoeffnetWerdenUndDiagnoseEnthaeltKeineAusnahmedetails() {
         val original = ByteArray(150_000) { (it % 127).toByte() }
         val kopie = original.copyOf()
