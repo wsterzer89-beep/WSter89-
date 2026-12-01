@@ -1,0 +1,5 @@
+<resources>
+    <string name="archiv_suche_laeuft">جارٍ البحث في الأرشيف…</string>
+    <string name="archiv_suche_abgebrochen">أُلغي البحث</string>
+    <string name="archiv_suche_unvollstaendig">البحث غير مكتمل · %1$d نتيجة</string>
+</resources>

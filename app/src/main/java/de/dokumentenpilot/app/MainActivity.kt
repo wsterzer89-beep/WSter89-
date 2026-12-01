@@ -913,6 +913,8 @@ class MainActivity : Activity() {
         familienExport = null
         if (!isChangingConfigurations) aktiverScan?.uebergabe?.schliessen()
         aktiverScan = null
+        archivSucheAbbrechen()
+        archivSuchArbeiter.shutdownNow()
         archivArbeiter.shutdownNow()
         duplikatArbeiter.shutdownNow()
         super.onDestroy()
@@ -964,6 +966,11 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        archivSucheAbbrechen()
+        if (::archivSuchAnzeige.isInitialized && archivSuchAnzeige.visibility == View.VISIBLE) {
+            archivSuchAnzeige.visibility = View.GONE
+            anzahlAnzeige.setText(R.string.archiv_suche_abgebrochen)
+        }
         if (!pinAnmeldungLaeuft && biometrieAnmeldung == null && !archivVorbereitung)
             automatischeAnmeldungVersucht = false
         appImVordergrund = false
@@ -999,6 +1006,7 @@ class MainActivity : Activity() {
     }
 
     private fun sperrbildschirmAnzeigen() {
+        archivSucheAbbrechen()
         val dunkel = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
         val hintergrundFarbe = if (dunkel) 0xFF081A32.toInt() else 0xFFF0F7FA.toInt()
@@ -4237,6 +4245,7 @@ class MainActivity : Activity() {
 
     private fun startseiteAnzeigen() {
         if (!entsperrt) return
+        archivSucheAbbrechen()
         if (familienSeite && familienPilot == null) {
             familienEmpfangBeenden()
             familienSeite = false
@@ -4845,6 +4854,24 @@ class MainActivity : Activity() {
         }
 
         layout.addView(anzahlAnzeige)
+        archivSuchAnzeige = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+            visibility = View.GONE
+        }
+        layout.addView(archivSuchAnzeige, LinearLayout.LayoutParams(-1, dp(4)))
+        suche.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                archivSucheAbbrechen()
+                dokumentenListe.adapter = null
+                if (s.isNullOrBlank()) listeAktualisieren() else {
+                    archivSuchAnzeige.visibility = View.VISIBLE
+                    anzahlAnzeige.setText(R.string.archiv_suche_laeuft)
+                    sperrHandler.postDelayed(archivSuchAuftrag, 300L)
+                }
+            }
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
 
         dokumentenListe = android.widget.ListView(this).apply {
             divider = null
@@ -5515,14 +5542,24 @@ class MainActivity : Activity() {
     // DOKUMENTENLISTE MIT OCR-SUCHE
 
     private var archivSuchGeneration = 0
-    private var archivSuchThread: Thread? = null
+    private val archivSuchArbeiter = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private var archivSuchArbeit: java.util.concurrent.Future<*>? = null
+    private val archivSuchAuftrag = Runnable { listeAktualisieren() }
+    private lateinit var archivSuchAnzeige: android.widget.ProgressBar
+
+    private fun archivSucheAbbrechen() {
+        ++archivSuchGeneration
+        sperrHandler.removeCallbacks(archivSuchAuftrag)
+        archivSuchArbeit?.cancel(true)
+        archivSuchArbeit = null
+    }
 
     private fun listeAktualisieren() {
-        if (!entsperrt || startseiteAktiv || !::dokumentenListe.isInitialized ||
+        if (!entsperrt || !appImVordergrund || startseiteAktiv || !::dokumentenListe.isInitialized ||
             !::anzahlAnzeige.isInitialized || !::suche.isInitialized) return
 
-        val generation = ++archivSuchGeneration
-        archivSuchThread?.interrupt()
+        archivSucheAbbrechen()
+        val generation = archivSuchGeneration
         val liste = dokumentenListe
         val suchtext = suche.text.toString().trim()
         val kandidaten = dokumente.filter {
@@ -5531,44 +5568,78 @@ class MainActivity : Activity() {
                 (aktiveKategorie == "Alle Kategorien" || kategorie == aktiveKategorie)
         }
         if (suchtext.isEmpty()) {
-            archivSuchThread = null
+            archivSuchAnzeige.visibility = View.GONE
             archivErgebnisAnzeigen(kandidaten)
             return
         }
-        if (kandidaten.any { (id, _) -> id in ocrBekannteIds && id !in ocrTexte }) {
-            anzahlAnzeige.setText(R.string.ocr_loading)
-            ocrBeiBedarf(kandidaten.map { it.first }) {
-                if (generation == archivSuchGeneration && dokumentenListe === liste) listeAktualisieren()
-            }
-            return
-        }
         val texte = ocrTexte.toMap()
+        val indexIds = ocrBekannteIds.toSet()
         val sicherheitsGeneration = ocrGeneration
-        anzahlAnzeige.text = getString(R.string.home_search_hint)
-        archivSuchThread = Thread {
+        val context = applicationContext
+        fun aktuell() = generation == archivSuchGeneration && sicherheitsGeneration == ocrGeneration &&
+            entsperrt && appImVordergrund && !startseiteAktiv && !isFinishing && !isDestroyed &&
+            dokumentenListe === liste && liste.isAttachedToWindow
+
+        archivSuchAnzeige.visibility = View.VISIBLE
+        anzahlAnzeige.setText(R.string.archiv_suche_laeuft)
+        archivSuchArbeit = archivSuchArbeiter.submit {
             val ergebnis = runCatching {
-                kandidaten.filter {
-                    if (Thread.currentThread().isInterrupted) throw InterruptedException()
-                    ArchivAnzeige.passt(true, it.second, texte[it.first].orEmpty(), suchtext)
+                val anfrage = AssistentSuche.Suchanfrage(suchtext)
+                val titelTreffer = kandidaten.filter {
+                    AssistentFortschritt.abbruchPruefen()
+                    anfrage.titelPasst(it.second)
+                }
+                if (titelTreffer.isNotEmpty()) runOnUiThread {
+                    if (aktuell()) archivErgebnisAnzeigen(titelTreffer, sucheLaeuft = true)
+                }
+                val titelIds = titelTreffer.mapTo(hashSetOf()) { it.first }
+                val gelesen = mutableMapOf<String, String>()
+                val nichtLesbar = mutableSetOf<String>()
+                var zuletztGemeldet = android.os.SystemClock.elapsedRealtime()
+                val weitere = kandidaten.filterIndexed { position, (id, titel) ->
+                    AssistentFortschritt.abbruchPruefen()
+                    val passt = if (id in titelIds) false else {
+                        val text = texte[id] ?: if (id in indexIds) {
+                            OcrIndexBestand.validiertenTextLesen(context, id, ocrWarteschlange)
+                                ?.also { gelesen[id] = it } ?: "".also { nichtLesbar.add(id) }
+                        } else ""
+                        anfrage.restPasst(titel, text)
+                    }
+                    val jetzt = android.os.SystemClock.elapsedRealtime()
+                    if (jetzt - zuletztGemeldet >= 180L) {
+                        zuletztGemeldet = jetzt
+                        runOnUiThread {
+                            if (aktuell()) anzahlAnzeige.text = getString(R.string.archiv_suche_laeuft) + "\n" +
+                                getString(R.string.assistant_documents_checked, position + 1, kandidaten.size)
+                        }
+                    }
+                    passt
+                }
+                Triple(titelTreffer + weitere, gelesen, nichtLesbar)
+            }
+            if (!Thread.currentThread().isInterrupted) runOnUiThread {
+                if (!aktuell()) return@runOnUiThread
+                archivSuchArbeit = null
+                archivSuchAnzeige.visibility = View.GONE
+                ergebnis.onSuccess { (treffer, gelesen, nichtLesbar) ->
+                    gelesen.forEach { (id, text) -> if (id in ocrBekannteIds) ocrTexte.putIfAbsent(id, text) }
+                    archivErgebnisAnzeigen(treffer)
+                    if (nichtLesbar.isNotEmpty()) {
+                        ocrBekannteIds.removeAll(nichtLesbar)
+                        nichtLesbar.forEach(::ocrZeilenstatusAktualisieren)
+                        ocrStatusAktualisieren()
+                        anzahlAnzeige.text = getString(R.string.archiv_suche_unvollstaendig, treffer.size)
+                    }
+                }.onFailure {
+                    anzahlAnzeige.setText(R.string.assistant_work_failed)
                 }
             }
-            runOnUiThread {
-                if (generation != archivSuchGeneration || sicherheitsGeneration != ocrGeneration ||
-                    !entsperrt || !appImVordergrund || startseiteAktiv ||
-                    isFinishing || isDestroyed || dokumentenListe !== liste) return@runOnUiThread
-                archivSuchThread = null
-                ergebnis.onSuccess { archivErgebnisAnzeigen(it) }
-                    .onFailure {
-                        liste.adapter = null
-                        anzahlAnzeige.text = getString(R.string.home_search_hint)
-                        meldung(getString(R.string.ui_text_045))
-                    }
-            }
-        }.also { it.start() }
+        }
     }
 
-    private fun archivErgebnisAnzeigen(sichtbareDokumente: List<Pair<String, String>>) {
-        anzahlAnzeige.text = if (sichtbareDokumente.isEmpty()) getString(R.string.ui_text_038)
+    private fun archivErgebnisAnzeigen(sichtbareDokumente: List<Pair<String, String>>, sucheLaeuft: Boolean = false) {
+        anzahlAnzeige.text = if (sucheLaeuft) getString(R.string.archiv_suche_laeuft)
+            else if (sichtbareDokumente.isEmpty()) getString(R.string.ui_text_038)
             else getString(R.string.ocr_visible_documents, sichtbareDokumente.size)
         val familienUmfang = familienFreigabeUmfang()
         val ausgewaehlt = aktiveKategorie.takeUnless { it == "Alle Kategorien" }

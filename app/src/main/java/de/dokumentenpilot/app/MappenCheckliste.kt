@@ -3,12 +3,12 @@ package de.dokumentenpilot.app
 internal class MappenCheckliste(mappe: UnterlagenMappe, dokumente: List<Pair<String, String>>, texte: Map<String, String> = emptyMap()) {
     data class Punkt(val anforderung: UnterlagenAnforderung, val dokumente: List<Pair<String, String>>,
         val fehlendeMonate: Set<Int>, val nachweiseProPerson: Map<String, Set<Int>> = emptyMap(),
-        val unterschiedlicheMonate: Int? = null) {
+        val unterschiedlicheMonate: Int? = null, val zweiRentenNachweise: Boolean = false) {
         val benoetigt = (anforderung.anzahl ?: 1).coerceAtLeast(1)
         val monatsAbdeckung = UnterlagenMonate.erwartet(anforderung).size.takeIf { it > 0 }
             ?.minus(fehlendeMonate.size)
         val erfuellt = when {
-            anforderung.mehrerePersonen -> nachweiseProPerson.size == 2 &&
+            anforderung.mehrerePersonen -> zweiRentenNachweise || nachweiseProPerson.size == 2 &&
                 nachweiseProPerson.values.all { monate ->
                     val erwartet = UnterlagenMonate.erwartet(anforderung)
                     if (erwartet.isNotEmpty()) monate.containsAll(erwartet)
@@ -61,7 +61,9 @@ internal class MappenCheckliste(mappe: UnterlagenMappe, dokumente: List<Pair<Str
                 UnterlagenMonate.dokument(art, titel, texte[id].orEmpty())
             }.toSet().size
         } else null
-        Punkt(punkt, zugeordnet, monate - abgedeckt, nachweiseProPerson, gemesseneMonate)
+        val zweiRentenNachweise = punkt.mehrerePersonen && art in setOf("Renteninformation", "Rentenbescheid") &&
+            AssistentSuche.aktuelleRentenProPerson(zugeordnet, texte, art).size == 2
+        Punkt(punkt, zugeordnet, monate - abgedeckt, nachweiseProPerson, gemesseneMonate, zweiRentenNachweise)
     }
     private val zugeordnet = punkte.flatMap { it.dokumente }.map { it.first }.toHashSet()
     val weitere = mappeDokumente.filterNot { it.first in zugeordnet }

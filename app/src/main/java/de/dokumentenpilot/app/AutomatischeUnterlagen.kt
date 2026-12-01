@@ -51,6 +51,16 @@ internal object AutomatischeUnterlagen {
             }.distinctBy { it.id }
             val monate = UnterlagenMonate.erwartet(punkt)
             val art = SynonymKatalog.kanonischeArt(punkt.dokumentenart) ?: punkt.dokumentenart
+            val rentenArt = art in setOf("Renteninformation", "Rentenbescheid")
+            if (punkt.mehrerePersonen && rentenArt) {
+                val belege = belegt.mapNotNull { id -> titel[id]?.let { id to it } } +
+                    verfuegbar.filter { it.arten.size == 1 }.map { it.id to it.titel }
+                val ids = AssistentSuche.aktuelleRentenProPerson(belege, texte, art).mapTo(hashSetOf()) { it.first }
+                return@flatMap verfuegbar.filter { it.id in ids }
+            }
+            if ((rentenArt || art == "Energieausweis") && punkt.anzahl == null && !punkt.neuesteZuerst &&
+                punkt.namensFilter == null && punkt.jahr == null && punkt.relativeMonate == null && monate.isEmpty()
+            ) return@flatMap verfuegbar.filter { it.arten.size == 1 }
             if (punkt.mehrerePersonen) {
                 if (art !in setOf("Gehaltsabrechnungen", "Einkommensnachweis")) return@flatMap emptyList()
                 val personen = (belegt + verfuegbar.map { it.id }).mapNotNull { id ->

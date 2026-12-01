@@ -46,6 +46,35 @@ object AssistentSuche {
         return "${monat}|${iban ?: "unbekannt"}|${auszug ?: "unbekannt"}"
     }
 
+    private val rentenPerson = Regex("""(?im)^\s*(?:versicherte person|versicherte[rn]?|name)\s*[:=]\s*([\p{L}][\p{L} .'-]{2,65})$""")
+    private val titelPerson = Regex("""^[\p{L}][\p{L} .'-]{2,65}$""")
+
+    internal fun aktuelleRentenProPerson(
+        dokumente: List<Pair<String, String>>, texte: Map<String, String>, art: String
+    ): List<Pair<String, String>> {
+        val nachPerson = dokumente.mapNotNull { dokument ->
+            val text = texte[dokument.first].orEmpty()
+            val name = suchtext(dokument.second)
+            val alias = SynonymKatalog.fundstellen(name).firstOrNull { it.first == art }?.second
+            val namensRest = alias?.let { name.substring(it.last + 1).replace(jahrImTitel, "").trim() }
+            val person = rentenPerson.find(text)?.groupValues?.get(1)
+                ?: namensRest?.takeIf(titelPerson::matches) ?: return@mapNotNull null
+            val datum = rentenDatum(dokument.second, text)
+            Triple(suchtext(person), datum, dokument)
+        }.groupBy { it.first }
+        if (nachPerson.size > 2) return emptyList()
+        return nachPerson.values.mapNotNull { belege ->
+            if (belege.size == 1) return@mapNotNull belege.single().third
+            if (belege.any { it.second == null }) return@mapNotNull null
+            val neuestes = belege.maxOf { checkNotNull(it.second) }
+            belege.singleOrNull { it.second == neuestes }?.third
+        }
+    }
+
+    private fun rentenDatum(titel: String, text: String): Int? =
+        AssistentDatum.dokumentMonat(titel, text)
+            ?: jahrImTitel.findAll(titel).map { it.value.toInt() }.distinct().toList().singleOrNull()?.times(100)
+
     fun unterlagenZusammenstellen(
         dokumente: List<Pair<String, String>>,
         ocrTexte: Map<String, String>,
@@ -59,6 +88,8 @@ object AssistentSuche {
         val verwendeteIds = mutableSetOf<String>()
 
         val eindeutigeDokumente = dokumente.distinctBy { it.first }
+        val merkmale = mutableMapOf<String, DokumentKlassifikation.Merkmale>()
+        val klassifikation = mutableMapOf<Pair<String, String>, Boolean>()
         for (anforderung in anforderungen) {
             val art = SynonymKatalog.kanonischeArt(anforderung.dokumentenart) ?: anforderung.dokumentenart
             val namensWoerter = anforderung.namensFilter?.let(ChecklistenZuordnung::suchwoerter)
@@ -75,7 +106,11 @@ object AssistentSuche {
                         UnterlagenSuche.istAnforderungsschreiben(dokument.second, ocr)
                     }
                     if (istAnforderung) return@filter false
-                    val passt = passtZurAnforderung(art, dokument.second, ocr)
+                    val passt = klassifikation.getOrPut(dokument.first to art) {
+                        merkmale.getOrPut(dokument.first) {
+                            DokumentKlassifikation.Merkmale(dokument.second, ocr)
+                        }.passt(art)
+                    }
                     if (!passt) return@filter false
 
                     val passtZumJahr = if (anforderung.jahr == null) {
@@ -129,6 +164,7 @@ object AssistentSuche {
                 return when (art) {
                     "Gehaltsabrechnungen" -> AssistentDatum.abrechnungsmonat(dokument.second, ocr)
                     "Kontoauszüge" -> AssistentDatum.kontoauszugsmonat(dokument.second, ocr)
+                    "Renteninformation", "Rentenbescheid" -> rentenDatum(dokument.second, ocr)
                     else -> AssistentDatum.dokumentMonat(dokument.second, ocr)
                 }
             }
@@ -150,13 +186,15 @@ object AssistentSuche {
                 if (mitMonat.isEmpty() && !istGehaltsabrechnung) sortiert else mitMonat
             } else sortiert
 
-            val begrenzt = anforderung.anzahl?.let {
+            val nachPerson = if (anforderung.mehrerePersonen && art in setOf("Renteninformation", "Rentenbescheid"))
+                aktuelleRentenProPerson(ausgewaehlt, ocrTexte, art) else null
+            val begrenzt = nachPerson?.let { belege ->
+                anforderung.anzahl?.let { belege.take(it.coerceAtLeast(0)) } ?: belege
+            } ?: anforderung.anzahl?.let {
                 ausgewaehlt.take(it.coerceAtLeast(0))
-            } ?: if (istMonatsdokument || anforderung.monatVon != null) {
-                ausgewaehlt
-            } else {
+            } ?: if (neuesteZuerst && !istMonatsdokument && anforderung.monatVon == null) {
                 ausgewaehlt.take(1)
-            }
+            } else ausgewaehlt
 
             for (dokument in begrenzt) {
                 abbruchPruefen()
@@ -256,46 +294,58 @@ object AssistentSuche {
     fun passtZurAnforderung(art: String, name: String, ocr: String): Boolean =
         DokumentKlassifikation.passt(art, name, ocr)
 
-    fun ocrSuchePasst(name: String, ocr: String, suche: String): Boolean {
-        val anfrage = UnterlagenErkennung.ocrTextNormalisieren(suche)
-        if (anfrage.isBlank()) return false
-        val arten = SynonymKatalog.erkannteArten(suche)
-        if (arten.size == 1 && SynonymKatalog.passt(arten.single(), suche) &&
-            SynonymKatalog.synonyme(suche).size > 1
-        ) {
-            return passtZurAnforderung(arten.single(), name, ocr)
+    fun ocrSuchePasst(name: String, ocr: String, suche: String): Boolean =
+        Suchanfrage(suche).passt(name, ocr)
+
+    internal class Suchanfrage(suche: String) {
+        private val anfrage = suchtext(suche)
+        private val woerter = ChecklistenZuordnung.suchwoerter(anfrage)
+        private val art = SynonymKatalog.erkannteArten(suche).singleOrNull()
+        private val nurArt = art != null && SynonymKatalog.kanonischeArt(suche) == art
+        private val anforderung = if (art != null && !nurArt)
+            UnterlagenErkennung.anforderungenErkennen(suche).singleOrNull() else null
+        private val monate = anforderung?.let(UnterlagenMonate::erwartet).orEmpty()
+        private val einzelmonat = if (anforderung != null) AssistentDatum.datumAusText(suche) else null
+        private val monatswort = if (anforderung != null) AssistentDatum.monatOhneJahr(suche) else null
+        private val jahr = anforderung?.jahr?.takeIf { art == "Steuerbescheid" || art == "Steuererklärung" }
+
+        fun titelPasst(name: String): Boolean = anfrage.isNotEmpty() && anfrage in suchtext(name)
+
+        fun passt(name: String, ocr: String): Boolean {
+            if (anfrage.isEmpty()) return false
+            if (titelPasst(name)) return true
+            return restPasst(name, ocr)
         }
-        if (anfrage in UnterlagenErkennung.gehaltsbegriffe.map(SynonymKatalog::normalisieren)) {
-            return UnterlagenSuche.istGehaltsabrechnung(name, ocr)
-        }
-        if (arten.size == 1) {
-            val art = arten.single()
-            val anforderung = UnterlagenErkennung.anforderungenErkennen(suche).singleOrNull()
-            val monate = anforderung?.let(UnterlagenMonate::erwartet).orEmpty()
-            val monatswort = AssistentDatum.monatOhneJahr(suche)
-            val einzeln = AssistentDatum.datumAusText(suche)
-            val steuerjahr = if (art == "Steuerbescheid" || art == "Steuererklärung") anforderung?.jahr else null
-            if (monate.isNotEmpty() || einzeln != null || monatswort != null || steuerjahr != null) {
-                if (!passtZurAnforderung(art, name, ocr)) return false
-                if (steuerjahr != null) return steuerjahr(name, ocr) == steuerjahr
-                val abdeckung = UnterlagenMonate.dokument(art, name, ocr)
-                return when {
-                    monate.isNotEmpty() -> abdeckung.any { it in monate }
-                    einzeln != null -> einzeln in abdeckung
-                    else -> abdeckung.any { it % 100 == monatswort }
+
+        fun restPasst(name: String, ocr: String): Boolean {
+            if (art != null) {
+                if (nurArt) return passtZurAnforderung(art, name, ocr)
+                if (monate.isNotEmpty() || einzelmonat != null || monatswort != null || jahr != null) {
+                    if (!passtZurAnforderung(art, name, ocr)) return false
+                    if (jahr != null) return steuerjahr(name, ocr) == jahr
+                    val abdeckung = UnterlagenMonate.dokument(art, name, ocr)
+                    return when {
+                        monate.isNotEmpty() -> abdeckung.any { it in monate }
+                        einzelmonat != null -> einzelmonat in abdeckung
+                        else -> abdeckung.any { it % 100 == monatswort }
+                    }
                 }
             }
-        }
-        val leerraum = Regex("""\s+""")
-        val index = SynonymKatalog.normalisieren("$name $ocr")
-        if (index.contains(anfrage.replace(leerraum, " "))) return true
-        val woerter = ChecklistenZuordnung.suchwoerter(suche)
-        val indexWoerter = ChecklistenZuordnung.suchwoerter(index).toSet()
-        return woerter.isNotEmpty() && woerter.all { gesucht ->
-            gesucht in indexWoerter || gesucht.length >= 6 && gesucht.all(Char::isLetter) &&
-                indexWoerter.any { kandidat -> einfacheAbweichung(gesucht, kandidat) }
+            val index = "${suchtext(name)} ${suchtext(ocr)}"
+            if (anfrage in index) return true
+            val indexWoerter = ChecklistenZuordnung.suchwoerter(index).toSet()
+            return woerter.isNotEmpty() && woerter.all { gesucht ->
+                gesucht in indexWoerter || gesucht.length >= 6 && gesucht.all(Char::isLetter) &&
+                    indexWoerter.any { kandidat -> einfacheAbweichung(gesucht, kandidat) }
+            }
         }
     }
+
+    private val dateiendung = Regex("""(?i)\.(?:pdf|jpe?g|png)$""")
+    private val titelTrenner = Regex("""[\s_-]+""")
+    private fun suchtext(text: String): String = SynonymKatalog.normalisieren(
+        java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFC)
+    ).replace(dateiendung, "").replace(titelTrenner, " ").trim()
 
     private fun einfacheAbweichung(suche: String, wort: String): Boolean {
         if (kotlin.math.abs(suche.length - wort.length) > 1 || wort.firstOrNull() != suche.first()) return false

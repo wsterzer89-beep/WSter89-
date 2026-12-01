@@ -16,6 +16,61 @@ class AnmeldungEmailPraxisTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
 
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
+    @Test fun archivSucheZeigtFortschrittUndNurAktuelleTiteltreffer() {
+        pruefgeraet()
+        val katalog = FamilienArchivDaten.indexLesen(context)
+        val ordner = java.io.File(context.filesDir, "dokumente")
+        val quelle = ordner.resolve(katalog.first().first)
+        val zusatz = listOf("Renteninformation Testperson A", "Renteninformation Testperson B",
+            "Energieausweis Wohnhaus").map { titel ->
+            val id = java.util.UUID.randomUUID().toString() + ".dp"
+            quelle.copyTo(ordner.resolve(id))
+            id to titel
+        }
+        FamilienArchivDaten.indexSpeichern(context, katalog + zusatz)
+        val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            warte("credential dialog before archive search") { credentialSichtbar() }
+            pinEingeben()
+            warte("archive opened before search") { hatText(activity, R.string.home_archive_total, true) }
+            fun eingabe() = inhalt(activity.window.decorView).filterIsInstance<android.widget.EditText>().first()
+            instrumentation.runOnMainSync {
+                eingabe().setText("Renteninformation Testperson")
+                eingabe().onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH)
+            }
+            fun treffer() = inhalt(activity.window.decorView).filterIsInstance<android.widget.ListView>()
+                .firstOrNull()?.adapter?.let { adapter ->
+                    (0 until adapter.count).map { adapter.getItem(it) }.toSet()
+                }.orEmpty()
+            warte("two unindexed pension titles found") {
+                var bereit = false
+                instrumentation.runOnMainSync { bereit = treffer() == zusatz.take(2).toSet() }
+                bereit
+            }
+            instrumentation.runOnMainSync {
+                eingabe().setText("Renteninformation")
+                eingabe().setText("Kein synthetischer Treffer")
+                eingabe().setText("Energieausweis Wohnhaus")
+                assertTrue(inhalt(activity.window.decorView).filterIsInstance<android.widget.ProgressBar>().any { it.isShown })
+                assertTrue(treffer().isEmpty())
+            }
+            warte("only the latest search result is visible") {
+                var bereit = false
+                instrumentation.runOnMainSync {
+                    bereit = treffer() == setOf(zusatz.last()) &&
+                        inhalt(activity.window.decorView).filterIsInstance<android.widget.ProgressBar>().none { it.isShown }
+                }
+                bereit
+            }
+        } finally {
+            instrumentation.runOnMainSync { activity.finish() }
+            FamilienArchivDaten.indexSpeichern(context, katalog)
+            zusatz.forEach { ordner.resolve(it.first).delete() }
+        }
+    }
+
     @Test fun automatischeGeraeteanmeldungUndRueckkehrAusAndererApp() {
         pruefgeraet()
         val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
@@ -385,13 +440,14 @@ class AnmeldungEmailPraxisTest {
 
     @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
     private fun fensterInhalte(): Sequence<android.view.View> {
-        fun inhalt(view: android.view.View): Sequence<android.view.View> = sequence {
-            yield(view)
-            if (view is android.view.ViewGroup)
-                for (i in 0 until view.childCount) yieldAll(inhalt(view.getChildAt(i)))
-        }
         return android.view.inspector.WindowInspector.getGlobalWindowViews().asSequence()
             .filter { it.hasWindowFocus() }.flatMap(::inhalt)
+    }
+
+    private fun inhalt(view: android.view.View): Sequence<android.view.View> = sequence {
+        yield(view)
+        if (view is android.view.ViewGroup)
+            for (i in 0 until view.childCount) yieldAll(inhalt(view.getChildAt(i)))
     }
 
     private fun pruefgeraet() {

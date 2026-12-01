@@ -80,6 +80,7 @@ object UnterlagenErkennung {
     private val jahrZahl = Regex("""20\d{2}""")
     private val jahresRelativ = Regex("""\b(?:des\s+)?(?:letzten|vorigen|vergangenen)\s+jahres\b""")
     private val monatMitRelativjahr = Regex("""^\s*(?:fuer\s+|vom?\s+)?([\p{L}.]+)\s+(?:des\s+)?(?:letzten|vorigen|vergangenen)\s+jahres\b""")
+    private val personNachArt = Regex("""^\s*(?:fuer|von)\s+([\p{L}][\p{L} .'-]{1,65})$""")
     private val beidePersonen = Regex("""\b(?:von ihnen beiden|von beiden personen|(?:fuer |fur )?beide[n]? (?:antragsteller|personen))\b""")
 
     internal fun schreibenErkennen(text: String, ersatzBezug: java.time.YearMonth): List<UnterlagenAnforderung> {
@@ -153,7 +154,7 @@ object UnterlagenErkennung {
                 } else null
             val zeitraum = ausdruecklich
                 ?: if (bezug != null && relativ != null) UnterlagenMonate.letzte(relativ, bezug) else null
-            val aktuell = Regex("""\b(?:aktuellste[nrms]?|letzte[nrms]?|neueste[nrms]?|latest|most recent)\b""")
+            val aktuell = Regex("""\b(?:aktuelle[nrms]?|aktuellste[nrms]?|letzte[nrms]?|neueste[nrms]?|latest|most recent)\b""")
                 .let { it.containsMatchIn(davor.takeLast(28)) || it.containsMatchIn(danach.take(32)) }
             val kalenderjahr = jahresTreffer?.groups?.get("jahr")?.value?.toIntOrNull()
                 ?: Regex("""^\s*[:(-]?\s*(20\d{2})\b""").find(danach)?.groupValues?.get(1)?.toIntOrNull()
@@ -174,7 +175,12 @@ object UnterlagenErkennung {
                 monatVon = zeitraum?.first,
                 monatBis = zeitraum?.last,
                 namensFilter = Regex("""\b(?:person|arbeitgeber|kontoinhaber|arbeitnehmer|bank|kreditgeber|vertragsinhaber)\s*[:=]\s*["„]([^"“”]{2,100})["“”]""")
-                    .findAll(danach).map { it.groupValues[1].trim() }.joinToString(" ").ifBlank { null },
+                    .findAll(danach).map { it.groupValues[1].trim() }.joinToString(" ").ifBlank {
+                        if (art in setOf("Renteninformation", "Rentenbescheid") &&
+                            !beidePersonen.containsMatchIn(danach)) {
+                            personNachArt.matchEntire(danach.trim())?.groupValues?.get(1)?.trim()
+                        } else null
+                    },
                 mehrerePersonen = beidePersonen.containsMatchIn(davor + " " + danach),
                 pflicht = !Regex("""\b(?:optional|gegebenenfalls|ggf|falls|sofern|bei bedarf|folgt spaeter|if applicable)\b""")
                     .containsMatchIn(davor.takeLast(28) + " " + danach.take(75))

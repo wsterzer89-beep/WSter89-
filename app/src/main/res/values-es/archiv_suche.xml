@@ -1,0 +1,5 @@
+<resources>
+    <string name="archiv_suche_laeuft">Buscando en el archivo…</string>
+    <string name="archiv_suche_abgebrochen">Búsqueda cancelada</string>
+    <string name="archiv_suche_unvollstaendig">Búsqueda incompleta · %1$d resultados</string>
+</resources>
