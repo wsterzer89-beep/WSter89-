@@ -4173,15 +4173,19 @@ class MainActivity : Activity() {
                 throw InterruptedException() }
             val ergebnis = runCatching {
                 pruefen()
-                val index = if (ocrDatei(id).isFile) OcrIndexBestand.validiertenTextLesen(this, id, ocrWarteschlange) else null
+                val index = if (ocrDatei(id).isFile && !ocrWarteschlange.unvollstaendig(id))
+                    OcrIndexBestand.validiertenTextLesen(this, id, ocrWarteschlange) else null
                 val text = index ?: dokumentEntschluesseln(id).let { pdf ->
                     try {
                         val erkannt = OcrHilfe.textAusPdfMitFortschritt(this, pdf) { _, _ -> pruefen() }
+                        // A partial request cannot establish the complete list of required documents.
+                        if (erkannt.unvollstaendig) return@runCatching null
                         if (erkannt.text.isNotBlank()) synchronized(OcrIndexBestand) {
                             pruefen()
-                            if (!ocrDatei(id).isFile && File(filesDir, "dokumente/$id").isFile) {
+                            if ((!ocrDatei(id).isFile || ocrWarteschlange.unvollstaendig(id)) &&
+                                File(filesDir, "dokumente/$id").isFile) {
                                 OcrIndexBestand.speichern(this, id, erkannt.text, ArchivSchluessel.holen(this), ::pruefen)
-                                ocrWarteschlange.abschliessen(id, unvollstaendig = erkannt.unvollstaendig)
+                                ocrWarteschlange.abschliessen(id)
                             }
                         }
                         erkannt.text
