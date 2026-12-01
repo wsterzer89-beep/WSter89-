@@ -78,7 +78,7 @@ internal class ScanUebergabe(val diagnose: ScanDiagnose) {
 
 internal class ScanDiagnose(
     private val version: String,
-    private val android: Int,
+    private val api: Int,
     private val status: String,
     private val seiten: Int?,
     private val pdfUri: Boolean?
@@ -97,7 +97,7 @@ internal class ScanDiagnose(
         appendLine("DP-SCAN-${phase.code}")
         appendLine("Schritt=${phase.name}")
         appendLine("App=$version")
-        appendLine("Android-API=$android")
+        appendLine("Android=${android.os.Build.VERSION.RELEASE} (API $api)")
         appendLine("Ergebnis=$status")
         appendLine("Seiten=${seiten ?: "unbekannt"}")
         appendLine("PDF-URI=${pdfUri ?: "unbekannt"}")

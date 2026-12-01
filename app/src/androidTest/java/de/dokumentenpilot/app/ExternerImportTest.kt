@@ -87,16 +87,22 @@ class ExternerImportTest {
     }
 
     @Test fun unlesbaresScannerPdfFaelltAufEinOderMehrereJpegSeitenZurueck() {
-        val bitmap = android.graphics.Bitmap.createBitmap(100, 100, android.graphics.Bitmap.Config.ARGB_8888)
-        bitmap.eraseColor(android.graphics.Color.WHITE)
-        val jpeg = java.io.ByteArrayOutputStream().use {
-            bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it)
-            it.toByteArray()
-        }
-        bitmap.recycle()
         for (anzahl in listOf(1, 2, 3, 5)) {
             val pfade = (1..anzahl).map { seite ->
-                TemporaerePdfFreigabe.erstellen(context, "pdf_vorschau", "synthetic-page-$seite.jpg", jpeg.copyOf())
+                val bitmap = android.graphics.Bitmap.createBitmap(100 + seite, 80, android.graphics.Bitmap.Config.ARGB_8888)
+                bitmap.eraseColor(android.graphics.Color.WHITE)
+                val jpeg = java.io.ByteArrayOutputStream().use {
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it)
+                    it.toByteArray()
+                }
+                bitmap.recycle()
+                TemporaerePdfFreigabe.erstellen(context, "pdf_vorschau", "synthetic-page-$seite.jpg", jpeg)
+                    .also { pfad ->
+                        if (seite == 1) android.media.ExifInterface(pfad.path).apply {
+                            setAttribute(android.media.ExifInterface.TAG_ORIENTATION, "6")
+                            saveAttributes()
+                        }
+                    }
             }
             try {
                 val bilder = pfade.map { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it) }
@@ -104,7 +110,7 @@ class ExternerImportTest {
                     scan = true, seiten = bilder)
                 val datei = ExternerImport.laden(context.contentResolver, quelle, CancellationSignal(), "Synthetischer Scan",
                     { error("Scanner pages use one combined PDF") }, { seiten, signal ->
-                        ScanPdf.erstellen(seiten.size, loeschen = true) { index ->
+                        ScanPdf.erstellen(seiten.size, loeschen = true, exif = true) { index ->
                             ExternerImport.rohdaten(context.contentResolver,
                                 ExternerImport.Quelle(seiten[index], "image/jpeg", scan = true), signal).daten
                         }
@@ -115,7 +121,10 @@ class ExternerImportTest {
                         android.graphics.pdf.PdfRenderer(android.os.ParcelFileDescriptor.open(datei,
                             android.os.ParcelFileDescriptor.MODE_READ_ONLY)).use { renderer ->
                             assertEquals(anzahl, renderer.pageCount)
-                            renderer.openPage(0).close()
+                            for (position in 0 until anzahl) renderer.openPage(position).use {
+                                assertEquals(if (position == 0) 80 else 101 + position, it.width)
+                                assertEquals(if (position == 0) 101 else 80, it.height)
+                            }
                         }
                     } finally { datei.delete() }
                     android.graphics.Bitmap.createBitmap(2, 2, android.graphics.Bitmap.Config.ARGB_8888)
@@ -123,7 +132,6 @@ class ExternerImportTest {
                 datei.freigeben()
             } finally { pfade.forEach { it.delete() } }
         }
-        jpeg.fill(0)
     }
 
     @Test fun scanPufferKannEinmalGeoeffnetWerdenUndDiagnoseEnthaeltKeineAusnahmedetails() {

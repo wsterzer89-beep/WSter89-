@@ -4556,16 +4556,18 @@ class MainActivity : Activity() {
         var hatPdf: Boolean? = null
         val ergebnis = runCatching {
             require(resultCode == RESULT_OK && ziel != null)
-            val scan = GmsDocumentScanningResult.fromActivityResultIntent(data)
+            val parsed = runCatching { GmsDocumentScanningResult.fromActivityResultIntent(data) }
+            val scan = parsed.getOrNull()
             val pdf = scan?.pdf
             val bilder = scan?.pages.orEmpty().map { it.imageUri }
-            val clips = data?.clipData?.let { clip ->
+            val clips = data?.clipData?.takeIf { pdf == null && bilder.isEmpty() }?.let { clip ->
                 require(clip.itemCount <= 30)
                 (0 until clip.itemCount).map { checkNotNull(clip.getItemAt(it).uri) }
             }.orEmpty()
             seiten = pdf?.pageCount ?: bilder.size.takeIf { it > 0 } ?: clips.size.takeIf { it > 0 }
             hatPdf = pdf?.uri != null
-            ExternerImport.scanQuelle(pdf?.uri, data?.data, bilder, packageName, clips, pdf?.pageCount)
+            try { ExternerImport.scanQuelle(pdf?.uri, data?.data, bilder, packageName, clips, pdf?.pageCount) }
+            catch (e: Exception) { throw parsed.exceptionOrNull() ?: e }
         }
         val diagnose = scanDiagnose(if (resultCode == RESULT_OK) "OK" else "OTHER", seiten, hatPdf)
         val quelle = ergebnis.getOrNull()
@@ -4585,8 +4587,8 @@ class MainActivity : Activity() {
             // Read the original URI as soon as the result is delivered, before re-authentication.
             scannerArbeiter.execute {
                 val erfasst = runCatching {
-                    val datei = ExternerImport.laden(resolver, quelle, uebergabe.signal, standard, ::bildZuPdf,
-                        ::scanSeitenZuPdf, diagnose) { pdf -> importVorschau(pdf, quelle.erwarteteSeiten) }
+                    val datei = ExternerImport.laden(resolver, quelle, uebergabe.signal, standard,
+                        { daten -> ScanPdf.erstellen(1, exif = true) { daten } }, ::scanSeitenZuPdf, diagnose) { pdf -> importVorschau(pdf, quelle.erwarteteSeiten) }
                     diagnose.phase = ScanDiagnose.Phase.PUFFER
                     ScanUebergabe.Versiegelt.erstellen(datei)
                 }
@@ -5039,7 +5041,7 @@ class MainActivity : Activity() {
     private fun bildZuPdf(daten: ByteArray): ByteArray = ScanPdf.erstellen(1) { daten }
 
     private fun scanSeitenZuPdf(uris: List<Uri>, signal: android.os.CancellationSignal): ByteArray =
-        ScanPdf.erstellen(uris.size, loeschen = true) { index ->
+        ScanPdf.erstellen(uris.size, loeschen = true, exif = true) { index ->
             signal.throwIfCanceled()
             ExternerImport.rohdaten(contentResolver, ExternerImport.Quelle(uris[index], "image/jpeg", scan = true),
                 signal, ExternerImport.MAX_BYTES).daten
