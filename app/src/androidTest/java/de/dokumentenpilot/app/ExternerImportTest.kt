@@ -75,6 +75,46 @@ class ExternerImportTest {
         }.isFailure)
     }
 
+    @Test fun unlesbaresScannerPdfFaelltAufEinOderMehrereJpegSeitenZurueck() {
+        val bitmap = android.graphics.Bitmap.createBitmap(100, 100, android.graphics.Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(android.graphics.Color.WHITE)
+        val jpeg = java.io.ByteArrayOutputStream().use {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it)
+            it.toByteArray()
+        }
+        bitmap.recycle()
+        for (anzahl in 1..2) {
+            val pfade = (1..anzahl).map { seite ->
+                TemporaerePdfFreigabe.erstellen(context, "pdf_vorschau", "synthetic-page-$seite.jpg", jpeg.copyOf())
+            }
+            try {
+                val bilder = pfade.map { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it) }
+                val quelle = ExternerImport.Quelle(Uri.parse("content://synthetic-missing/pdf"), "application/pdf",
+                    scan = true, seiten = bilder)
+                val datei = ExternerImport.laden(context.contentResolver, quelle, CancellationSignal(), "Synthetischer Scan",
+                    { error("Scanner pages use one combined PDF") }, { seiten, signal ->
+                        ScanPdf.erstellen(seiten.size, loeschen = true) { index ->
+                            ExternerImport.rohdaten(context.contentResolver,
+                                ExternerImport.Quelle(seiten[index], "image/jpeg", scan = true), signal).daten
+                        }
+                    }) { pdf ->
+                    val datei = java.io.File.createTempFile("synthetic-pages", ".pdf", context.cacheDir)
+                    try {
+                        datei.writeBytes(pdf)
+                        android.graphics.pdf.PdfRenderer(android.os.ParcelFileDescriptor.open(datei,
+                            android.os.ParcelFileDescriptor.MODE_READ_ONLY)).use { renderer ->
+                            assertEquals(anzahl, renderer.pageCount)
+                            renderer.openPage(0).close()
+                        }
+                    } finally { datei.delete() }
+                    android.graphics.Bitmap.createBitmap(2, 2, android.graphics.Bitmap.Config.ARGB_8888)
+                }
+                datei.freigeben()
+            } finally { pfade.forEach { it.delete() } }
+        }
+        jpeg.fill(0)
+    }
+
     @Test fun emlUndReinerTextWerdenNichtMehrAlsDokumentimportAngeboten() {
         for (typ in listOf("message/rfc822", "text/plain")) {
             val senden = Intent(Intent.ACTION_SEND).setType(typ).setPackage(context.packageName)

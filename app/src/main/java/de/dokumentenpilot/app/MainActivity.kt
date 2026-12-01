@@ -34,9 +34,6 @@ import androidx.core.content.FileProvider
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
-import android.graphics.BitmapFactory
-import android.graphics.pdf.PdfDocument
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.KeyStore
 import java.util.UUID
@@ -4765,62 +4762,14 @@ class MainActivity : Activity() {
     private fun datenEntschluesseln(daten: ByteArray): ByteArray =
         ArchivKryptografie.entschluesseln(daten, schluesselHolen(erzeugenErlaubt = false))
 
-    private fun bildZuPdf(daten: ByteArray): ByteArray = pdfAusBildern(1) { daten }
+    private fun bildZuPdf(daten: ByteArray): ByteArray = ScanPdf.erstellen(1) { daten }
 
     private fun scanSeitenZuPdf(uris: List<Uri>, signal: android.os.CancellationSignal): ByteArray =
-        pdfAusBildern(uris.size, loeschen = true) { index ->
+        ScanPdf.erstellen(uris.size, loeschen = true) { index ->
             signal.throwIfCanceled()
             ExternerImport.rohdaten(contentResolver, ExternerImport.Quelle(uris[index], "image/jpeg", scan = true),
                 signal, ExternerImport.MAX_BYTES).daten
         }
-
-    private fun pdfAusBildern(anzahl: Int, loeschen: Boolean = false, lesen: (Int) -> ByteArray): ByteArray {
-        val pdf = PdfDocument()
-        try {
-            for (index in 0 until anzahl) {
-                val daten = lesen(index)
-                try { bildSeite(pdf, index + 1, daten) } finally { if (loeschen) daten.fill(0) }
-            }
-            return ByteArrayOutputStream().use { pdf.writeTo(it); it.toByteArray() }
-        } finally { pdf.close() }
-    }
-
-    private fun bildSeite(pdf: PdfDocument, nummer: Int, daten: ByteArray) {
-        // Read dimensions first to avoid allocating a full camera-resolution bitmap.
-        val grenzen = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(daten, 0, daten.size, grenzen)
-        require(grenzen.outWidth in 1..20000 && grenzen.outHeight in 1..20000 &&
-            grenzen.outWidth.toLong() * grenzen.outHeight <= 60_000_000 &&
-            grenzen.outMimeType in setOf("image/jpeg", "image/png")) { "Bild nicht lesbar" }
-        var sample = 1
-        while (maxOf(grenzen.outWidth, grenzen.outHeight) / sample >= 3200) {
-            sample *= 2
-        }
-        val optionen = BitmapFactory.Options().apply { inSampleSize = sample }
-        val bitmap = BitmapFactory.decodeByteArray(
-            daten, 0, daten.size, optionen
-        ) ?: throw IllegalArgumentException("Bild nicht lesbar")
-
-        val maxSeite = 1600f
-        val faktor = minOf(
-            maxSeite / bitmap.width,
-            maxSeite / bitmap.height,
-            1f
-        )
-        val breite = (bitmap.width * faktor).toInt().coerceAtLeast(1)
-        val hoehe = (bitmap.height * faktor).toInt().coerceAtLeast(1)
-
-        try {
-            val seite = pdf.startPage(
-                PdfDocument.PageInfo.Builder(breite, hoehe, nummer).create()
-            )
-            val ziel = android.graphics.Rect(
-                0, 0, breite, hoehe
-            )
-            seite.canvas.drawBitmap(bitmap, null, ziel, null)
-            pdf.finishPage(seite)
-        } finally { bitmap.recycle() }
-    }
 
     private fun dokumenteLaden() {
         val geladen = FamilienArchivDaten.indexLesen(this)
@@ -4906,7 +4855,7 @@ class MainActivity : Activity() {
     private fun ocrDatei(id: String): File = OcrHintergrundDienst.ocrDatei(this, id)
 
     private fun importOcrEinreihen(id: String, mappe: String? = null) {
-        if (!ocrDatei(id).isFile) ocrWarteschlange.einreihen(listOf(OcrWarteschlange.Auftrag(id, mappe, false)))
+        if (!ocrDatei(id).isFile) ocrWarteschlange.einreihen(listOf(OcrWarteschlange.Auftrag(id, mappe, mappe != null)))
         ocrNaechstenStarten()
     }
 
