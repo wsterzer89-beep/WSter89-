@@ -288,7 +288,7 @@ class AnmeldungEmailPraxisTest {
             Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Intent::class.java).apply { isAccessible = true }
         val ersteller = ziel.type.getDeclaredConstructor(String::class.java, String::class.java, String::class.java,
             Boolean::class.javaPrimitiveType).apply { isAccessible = true }
-        val uri = android.net.Uri.parse("content://de.dokumentenpilot.app.test.synthetischer-import/scan")
+        val uri = android.net.Uri.parse("content://de.dokumentenpilot.app.test.synthetischer-import/pdf")
         try {
             instrumentation.runOnMainSync {
                 ziel.set(activity, ersteller.newInstance(null, null, null, false))
@@ -323,15 +323,18 @@ class AnmeldungEmailPraxisTest {
             warte("credential after recreating Activity") { credentialSichtbar() }
             pinEingeben()
             warte("scanner preview title field") { sichtbareAnsicht {
-                if (it is android.widget.EditText) {
+                if (it is android.widget.EditText && it.hint == activity.getString(R.string.external_import_name)) {
                     it.setText("Synthetische Scanner-Ablage")
                     true
                 } else false
             } }
             warte("save scanner result") { dialogKnopf(activity, R.string.external_import_save) }
-            warte("scanner committed") {
+            warte("scanner committed after any duplicate confirmation") {
+                // The same synthetic PDF is also used in the earlier Android share regression.
+                dialogKnopf(activity, R.string.duplicate_yes)
                 FamilienArchivDaten.indexLesen(context).any { it.first !in vorher && it.second == "Synthetische Scanner-Ablage.pdf" }
             }
+            warte("archive summary after scanner save") { dialogKnopf(activity, android.R.string.ok) }
             val id = FamilienArchivDaten.indexLesen(context).single { it.first !in vorher }.first
             val pdf = FamilienArchivDaten.entschluesseln(context, id)
             try { assertTrue(pdf.copyOf(5).toString(Charsets.US_ASCII) == "%PDF-") }
