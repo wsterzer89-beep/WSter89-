@@ -199,7 +199,8 @@ class AnmeldungEmailPraxisTest {
             if (view is android.view.ViewGroup)
                 for (i in 0 until view.childCount) yieldAll(inhalt(view.getChildAt(i)))
         }
-        return android.view.inspector.WindowInspector.getGlobalWindowViews().asSequence().flatMap(::inhalt)
+        return android.view.inspector.WindowInspector.getGlobalWindowViews().asSequence()
+            .filter { it.hasWindowFocus() }.flatMap(::inhalt)
     }
 
     private fun pruefgeraet() {
