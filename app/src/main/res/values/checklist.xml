@@ -16,4 +16,19 @@
   <string name="checklist_description">Beschreibung (optional)</string>
   <string name="checklist_count">Benötigte Anzahl</string>
   <string name="checklist_position">Position in der Checkliste</string>
+  <string name="checklist_progress">%1$d von %2$d Checklistenpunkten erfüllt · %3$d %%</string>
+  <string name="checklist_auto_assemble">Unterlagen automatisch zusammenstellen</string>
+  <string name="checklist_complete">Erfüllt</string>
+  <string name="checklist_partial">Teilweise erfüllt</string>
+  <string name="checklist_missing">Unterlage fehlt</string>
+  <string name="checklist_document_count">%1$d von %2$d Dokumenten vorhanden</string>
+  <string name="checklist_other">Weitere Unterlagen (%1$d)</string>
+  <string name="checklist_more_actions">Weitere Aktionen</string>
+  <string name="checklist_collapse">Einklappen</string>
+  <string name="checklist_expand">Ausklappen</string>
+  <string name="checklist_shared_with">Geteilt mit</string>
+  <string name="checklist_share_family">Mit Familie freigeben</string>
+  <string name="checklist_archive_description">Vorhandene Dokumente mit dieser Mappe verknüpfen.</string>
+  <string name="checklist_original_in_archive">Das Original bleibt im Archiv.</string>
+  <string name="checklist_auto_linked">%1$d Dokumente zugeordnet</string>
 </resources>

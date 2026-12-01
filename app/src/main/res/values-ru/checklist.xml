@@ -16,4 +16,19 @@
   <string name="checklist_description">Описание (необязательно)</string>
   <string name="checklist_count">Требуемое количество</string>
   <string name="checklist_position">Позиция в списке</string>
+  <string name="checklist_progress">Выполнено %1$d из %2$d пунктов · %3$d %%</string>
+  <string name="checklist_auto_assemble">Собрать документы автоматически</string>
+  <string name="checklist_complete">Выполнено</string>
+  <string name="checklist_partial">Частично выполнено</string>
+  <string name="checklist_missing">Документ отсутствует</string>
+  <string name="checklist_document_count">Доступно %1$d из %2$d документов</string>
+  <string name="checklist_other">Другие документы (%1$d)</string>
+  <string name="checklist_more_actions">Другие действия</string>
+  <string name="checklist_collapse">Свернуть</string>
+  <string name="checklist_expand">Развернуть</string>
+  <string name="checklist_shared_with">Доступ предоставлен</string>
+  <string name="checklist_share_family">Поделиться с семьёй</string>
+  <string name="checklist_archive_description">Свяжите существующие документы с этой папкой.</string>
+  <string name="checklist_original_in_archive">Оригинал останется в архиве.</string>
+  <string name="checklist_auto_linked">Связано документов: %1$d</string>
 </resources>

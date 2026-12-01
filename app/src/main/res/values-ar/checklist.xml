@@ -16,4 +16,19 @@
   <string name="checklist_description">الوصف (اختياري)</string>
   <string name="checklist_count">العدد المطلوب</string>
   <string name="checklist_position">الموضع في القائمة</string>
+  <string name="checklist_progress">اكتمل %1$d من %2$d من عناصر القائمة · %3$d%%</string>
+  <string name="checklist_auto_assemble">تجميع المستندات تلقائيًا</string>
+  <string name="checklist_complete">مكتمل</string>
+  <string name="checklist_partial">مكتمل جزئيًا</string>
+  <string name="checklist_missing">المستند غير متوفر</string>
+  <string name="checklist_document_count">يتوفر %1$d من %2$d من المستندات</string>
+  <string name="checklist_other">مستندات أخرى (%1$d)</string>
+  <string name="checklist_more_actions">إجراءات أخرى</string>
+  <string name="checklist_collapse">طي</string>
+  <string name="checklist_expand">توسيع</string>
+  <string name="checklist_shared_with">تمت المشاركة مع</string>
+  <string name="checklist_share_family">مشاركة مع العائلة</string>
+  <string name="checklist_archive_description">ربط المستندات الموجودة بهذا المجلد.</string>
+  <string name="checklist_original_in_archive">يبقى الأصل في الأرشيف.</string>
+  <string name="checklist_auto_linked">المستندات المرتبطة: %1$d</string>
 </resources>

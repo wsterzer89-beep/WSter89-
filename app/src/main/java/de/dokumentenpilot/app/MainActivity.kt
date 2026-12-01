@@ -619,7 +619,7 @@ class MainActivity : Activity() {
                 (serie.letzterFehler?.let { "\n\n" + getString(it) } ?: ""))
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 serie.checklistenZiel?.mappe?.let { id ->
-                    if (entsperrt && appImVordergrund) mappenStartenAnzeigen(id)
+                    if (entsperrt && appImVordergrund) archivAenderungEinlesen { mappenStartenAnzeigen(id) }
                 }
             }.create().apply {
                 externerImportDialog = this
@@ -1764,10 +1764,9 @@ class MainActivity : Activity() {
         ).anzeigen()
     }
 
-    private fun mappenStarten() {
-        if (!entsperrt) return
-        ocrBeiBedarf(dokumente.map { it.first }) { mappenStartenAnzeigen() }
-    }
+    private val mappenDarstellung = mutableMapOf<String, MappenOberflaeche.MappenDarstellung>()
+
+    private fun mappenStarten() = mappenStartenAnzeigen()
 
     private fun mappenStartenAnzeigen(mappeId: String? = null) {
         if (!entsperrt || !appImVordergrund) return
@@ -1788,7 +1787,13 @@ class MainActivity : Activity() {
             geteiltMit = { id, zurueck -> familienGeteiltMit(FamilienBerechtigungen.Bereich.MAPPE, id, zurueck = zurueck) },
             fenster = assistentFenster,
             ocrStarten = assistentOcrAktion(),
-            importieren = { mappe, punkt -> importMenue(mappe = mappe, punkt = punkt) }
+            importieren = { mappe, punkt, archiv, zurueck ->
+                importMenue(mappe = mappe, punkt = punkt, ausArchiv = archiv, zurueck = zurueck)
+            },
+            ocrStatus = ::mappenOcrText,
+            dokumentExtras = ::zusaetzlicheDokumentAktionen,
+            texteLaden = ::ocrBeiBedarf,
+            darstellung = mappenDarstellung
         ).anzeigen(mappeId)
     }
 
@@ -4522,7 +4527,7 @@ class MainActivity : Activity() {
 
     private data class ImportOption(val symbol: String, val titel: Int, val beschreibung: Int, val aktion: () -> Unit)
 
-    private fun importAuswahl(titel: Int, optionen: List<ImportOption>) {
+    private fun importAuswahl(titel: Int, optionen: List<ImportOption>, zurueck: () -> Unit = {}) {
         if (!entsperrt || !appImVordergrund || externerImport?.aktiv == true) return
         val inhalt = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -4530,7 +4535,8 @@ class MainActivity : Activity() {
         }
         val dialog = AlertDialog.Builder(this).setTitle(titel)
             .setView(ScrollView(this).apply { addView(inhalt) })
-            .setNegativeButton(android.R.string.cancel, null).create()
+            .setNegativeButton(android.R.string.cancel) { _, _ -> zurueck() }
+            .setOnCancelListener { zurueck() }.create()
         for (option in optionen) {
             inhalt.addView(dunkelblauerButton(option.symbol + "  " + getString(option.titel) + "\n" +
                 getString(option.beschreibung)) {
@@ -4546,18 +4552,23 @@ class MainActivity : Activity() {
         dialog.sitzungDialogAnzeigen()
     }
 
-    private fun importMenue(kategorie: String? = null, mappe: String? = null, punkt: String? = null) {
+    private fun importMenue(
+        kategorie: String? = null, mappe: String? = null, punkt: String? = null,
+        ausArchiv: (() -> Unit)? = null, zurueck: () -> Unit = {}
+    ) {
         val ziel = ImportZiel(kategorie, mappe, punkt)
-        importAuswahl(R.string.import_add, listOf(
-            ImportOption("▤", R.string.import_scan, R.string.import_scan_description) { scannerStarten(ziel) },
-            ImportOption("▧", R.string.import_file, R.string.import_file_description) {
+        importAuswahl(R.string.import_add, buildList {
+            if (ausArchiv != null) add(ImportOption("▤", R.string.import_from_archive,
+                R.string.checklist_archive_description, ausArchiv))
+            add(ImportOption("▤", R.string.import_scan, R.string.import_scan_description) { scannerStarten(ziel) })
+            add(ImportOption("▧", R.string.import_file, R.string.import_file_description) {
                 importDateiWaehlen(ziel, arrayOf("application/pdf", "image/jpeg", "image/png"))
-            },
-            ImportOption("📷", R.string.import_photo, R.string.import_photo_description) { scannerStarten(ziel, einzelFoto = true) },
-            ImportOption("▣", R.string.import_gallery, R.string.import_gallery_description) {
+            })
+            add(ImportOption("📷", R.string.import_photo, R.string.import_photo_description) { scannerStarten(ziel, einzelFoto = true) })
+            add(ImportOption("▣", R.string.import_gallery, R.string.import_gallery_description) {
                 importDateiWaehlen(ziel, arrayOf("image/jpeg", "image/png"), "image/*")
-            }
-        ))
+            })
+        }, zurueck)
     }
 
     private fun importDateiWaehlen(ziel: ImportZiel, mime: Array<String>, basis: String = "*/*", mehrfach: Boolean = true) {
@@ -4597,7 +4608,7 @@ class MainActivity : Activity() {
         else externerImport = ExterneImportSerie(quellen).apply {
             anhangKategorie = ziel.kategorie
             anhangMappe = ziel.mappe
-            checklistenZiel = ziel.takeIf { it.punkt != null }
+            checklistenZiel = ziel.takeIf { it.mappe != null && !it.anforderung }
             anforderung = ziel.anforderung
         }
         // Android may deliver the picker result before the activity has resumed.
@@ -4709,7 +4720,7 @@ class MainActivity : Activity() {
         archivDateitransaktionenWiederherstellen(geladen)
     }
 
-    private fun archivAenderungEinlesen() {
+    private fun archivAenderungEinlesen(fertig: () -> Unit = {}) {
         val generation = ocrGeneration
         val revision = ++archivRevision
         archivArbeiter.execute {
@@ -4721,6 +4732,7 @@ class MainActivity : Activity() {
                     kategorieCache.clear()
                     kategorieCache.putAll(neu.second)
                     if (startseiteAktiv && !familienSeite) startseiteAnzeigen() else listeAktualisieren()
+                    fertig()
                 }
             }
         }
@@ -4803,7 +4815,25 @@ class MainActivity : Activity() {
         if (!startseiteAktiv && ::suche.isInitialized && suche.text.isNotBlank()) listeAktualisieren()
     }
 
+    private val sichtbareMappenOcrTexte = mutableMapOf<TextView, String>()
+
+    private fun mappenOcrText(id: String) = dokumentOcrStatus(id).apply {
+        addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) {
+                sichtbareMappenOcrTexte[this@apply] = id
+                dokumentOcrStatusAnwenden(id, this@apply)
+            }
+
+            override fun onViewDetachedFromWindow(view: View) {
+                sichtbareMappenOcrTexte.remove(this@apply)
+            }
+        })
+    }
+
     private fun ocrZeilenstatusAktualisieren(id: String) {
+        sichtbareMappenOcrTexte.forEach { (ansicht, dokumentId) ->
+            if (dokumentId == id) dokumentOcrStatusAnwenden(id, ansicht)
+        }
         if (startseiteAktiv || !::dokumentenListe.isInitialized) return
         for (position in 0 until dokumentenListe.childCount) {
             val zeile = dokumentenListe.getChildAt(position)
@@ -5243,16 +5273,8 @@ class MainActivity : Activity() {
                     val optionen = buildList<Pair<String, () -> Unit>> {
                         add(getString(R.string.ui_text_012) to { dokumentOeffnen(id) })
                         add(getString(R.string.ui_text_013) to { dokumentUmbenennen(id) })
-                        add(getString(R.string.ui_text_014) to { dokumentTeilen(id) })
                         add(getString(R.string.ui_text_015) to { kategorieAendern(id) })
-                        if (importNotizen.vorhanden(id)) add(getString(R.string.import_notes) to { importNotizAnzeigen(id) })
-                        if (emailVerbindungen.vorhanden(id))
-                            add(getString(R.string.email_related) to { emailDetailsAnzeigen(id) })
-                        if ((id !in ocrBekannteIds || ocrWarteschlange.unvollstaendig(id)) && !ocrIndexLaedt &&
-                            ocrAnstehend[id]?.manuell != true &&
-                            OcrHintergrundDienst.status.id != id && ocrModus != OcrWarteschlange.Modus.AUS) {
-                            add(getString(R.string.ocr_analyze_one) to { ocrManuellEinreihen(listOf(id)) })
-                        }
+                        zusaetzlicheDokumentAktionen(id).forEach { (label, aktion) -> add(getString(label) to aktion) }
                         if (familienArchivTestVerfuegbar) {
                             val label = if (geteilt) R.string.document_shared_with else R.string.document_share_family
                             add(getString(label) to {
@@ -5284,6 +5306,17 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun zusaetzlicheDokumentAktionen(id: String): List<Pair<Int, () -> Unit>> = buildList {
+        add(R.string.ui_text_014 to { dokumentTeilen(id) })
+        if (importNotizen.vorhanden(id)) add(R.string.import_notes to { importNotizAnzeigen(id) })
+        if (emailVerbindungen.vorhanden(id)) add(R.string.email_related to { emailDetailsAnzeigen(id) })
+        if ((id !in ocrBekannteIds || ocrWarteschlange.unvollstaendig(id)) && !ocrIndexLaedt &&
+            ocrAnstehend[id]?.manuell != true && OcrHintergrundDienst.status.id != id &&
+            ocrModus != OcrWarteschlange.Modus.AUS) {
+            add(R.string.ocr_analyze_one to { ocrManuellEinreihen(listOf(id)) })
+        }
+    }
+
     private fun dokumentListenTitel(titel: String) = TextView(this).apply {
         text = titel
         textSize = 16f
@@ -5302,10 +5335,12 @@ class MainActivity : Activity() {
         dokumentOcrStatusAnwenden(id, this)
     }
 
-    private fun dokumentOcrStatusAnwenden(id: String, ansicht: TextView) {
-        val status = DokumentListenStatus.ocr(id in ocrBekannteIds, ocrWarteschlange.unvollstaendig(id),
+    private fun dokumentOcrZustand(id: String) = DokumentListenStatus.ocr(id in ocrBekannteIds, ocrWarteschlange.unvollstaendig(id),
             false, OcrHintergrundDienst.status.id == id, ocrWarteschlange.fehlgeschlagen(id),
             ocrWarteschlange.modus == OcrWarteschlange.Modus.AUS, ocrWarteschlange.keinText(id))
+
+    private fun dokumentOcrStatusAnwenden(id: String, ansicht: TextView) {
+        val status = dokumentOcrZustand(id)
         ansicht.setText(status.label)
         ansicht.setTextColor(status.farbe(dunklerModus))
     }

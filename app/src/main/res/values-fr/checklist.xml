@@ -16,4 +16,19 @@
   <string name="checklist_description">Description (facultative)</string>
   <string name="checklist_count">Quantité requise</string>
   <string name="checklist_position">Position dans la liste</string>
+  <string name="checklist_progress">%1$d éléments sur %2$d terminés · %3$d %%</string>
+  <string name="checklist_auto_assemble">Rassembler les documents automatiquement</string>
+  <string name="checklist_complete">Complet</string>
+  <string name="checklist_partial">Partiellement complet</string>
+  <string name="checklist_missing">Document manquant</string>
+  <string name="checklist_document_count">%1$d documents sur %2$d disponibles</string>
+  <string name="checklist_other">Autres documents (%1$d)</string>
+  <string name="checklist_more_actions">Autres actions</string>
+  <string name="checklist_collapse">Réduire</string>
+  <string name="checklist_expand">Développer</string>
+  <string name="checklist_shared_with">Partagé avec</string>
+  <string name="checklist_share_family">Partager avec la famille</string>
+  <string name="checklist_archive_description">Associer des documents existants à ce dossier.</string>
+  <string name="checklist_original_in_archive">L’original reste dans les archives.</string>
+  <string name="checklist_auto_linked">%1$d documents associés</string>
 </resources>

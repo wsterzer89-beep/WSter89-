@@ -95,6 +95,93 @@ class AnmeldungEmailPraxisTest {
     }
 
     @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
+    @Test fun mappenChecklisteGruppiertNachweiseUndSpeichertEindeutigeTreffer() {
+        pruefgeraet()
+        val katalog = FamilienArchivDaten.indexLesen(context)
+        val erster = checkNotNull(katalog.firstOrNull()).first
+        val ordner = java.io.File(context.filesDir, "dokumente")
+        fun testDokument(titel: String): Pair<String, String> {
+            val id = java.util.UUID.randomUUID().toString() + ".dp"
+            ordner.resolve(erster).copyTo(ordner.resolve(id))
+            return id to titel
+        }
+        val zweiter = testDokument("Synthetischer zweiter Nachweis.pdf")
+        val steuer = testDokument("Lea Beispiel Steuerbescheid 2024.pdf")
+        val weitere = testDokument("Synthetische sonstige Anlage.pdf")
+        val titel = "Synthetische Checklistenmappe"
+        val punkt = UnterlagenAnforderung("Synthetischer Nachweis", 2, false)
+        val anforderung = UnterlagenAnforderung("Steuerbescheid", 1, false, jahr = 2024, namensFilter = "Lea Beispiel")
+        val verwaltung = UnterlagenMappen(context)
+        val vorher = verwaltung.laden()
+        val mappe = verwaltung.neueMappe(titel)
+        val neu = listOf(zweiter, steuer, weitere)
+        mappe.punktSpeichern(punkt, 0)
+        mappe.punktSpeichern(anforderung, 1)
+        mappe.nachweisHinzufuegen(punkt.schluessel, erster)
+        mappe.nachweisHinzufuegen(punkt.schluessel, zweiter.first)
+        mappe.dokumentIds.add(weitere.first)
+        FamilienArchivDaten.indexSpeichern(context, katalog + neu)
+        verwaltung.speichern((vorher + mappe).toMutableList())
+        val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            fun textSichtbar(wert: String) = sichtbareAnsicht {
+                it is android.widget.TextView && it.text.toString() == wert
+            }
+            fun klicken(wert: String) = sichtbareAnsicht {
+                if (it !is android.widget.TextView || !it.text.toString().startsWith(wert)) false
+                else if (it.performClick()) true
+                else (it.parent as? android.widget.ListView)?.let { liste ->
+                    val position = liste.getPositionForView(it)
+                    position >= 0 && liste.performItemClick(it, position, liste.getItemIdAtPosition(position))
+                } == true
+            }
+            fun falten(label: Int) = sichtbareAnsicht {
+                it.contentDescription == activity.getString(label) && it.performClick()
+            }
+            warte("credential dialog before folder") { credentialSichtbar() }
+            pinEingeben()
+            warte("archive opened before folder") { hatText(activity, R.string.home_archive_total, true) }
+            warte("open folders") { klicken(activity.getString(R.string.home_folders)) }
+            warte("open synthetic folder") { klicken("📁 $titel") }
+            warte("grouped title and evidence") {
+                textSichtbar(punkt.anzeigeTitel) && textSichtbar(zweiter.second) && !textSichtbar(weitere.second)
+            }
+            warte("collapse document group") { falten(R.string.checklist_collapse) }
+            warte("collapsed group only shows count") {
+                textSichtbar(activity.getString(R.string.checklist_document_count, 2, 2)) && !textSichtbar(zweiter.second)
+            }
+            warte("point add document button") { dialogKnopf(activity, R.string.import_add) }
+            warte("archive, scan, file, photo and gallery sources") {
+                val quellen = listOf(R.string.import_from_archive, R.string.import_scan, R.string.import_file,
+                    R.string.import_photo, R.string.import_gallery)
+                quellen.all { res -> sichtbareAnsicht {
+                    it is android.widget.Button && it.text.contains(activity.getString(res))
+                } }
+            }
+            warte("return to the checklist") { dialogKnopf(activity, android.R.string.cancel) }
+            assertTrue(!textSichtbar(zweiter.second))
+            warte("automatic assignment action") { dialogKnopf(activity, R.string.checklist_auto_assemble) }
+            warte("unique tax assessment was linked") {
+                verwaltung.laden().first { it.id == mappe.id }.manuelleNachweise[anforderung.schluessel] == listOf(steuer.first)
+            }
+            assertTrue(FamilienArchivDaten.indexLesen(context).toSet() == (katalog + neu).toSet())
+        } finally {
+            instrumentation.runOnMainSync { activity.finish() }
+            verwaltung.speichern(vorher)
+            FamilienArchivDaten.indexSpeichern(context, katalog)
+            neu.forEach { ordner.resolve(it.first).delete() }
+        }
+    }
+
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
+    private fun sichtbareAnsicht(pruefen: (android.view.View) -> Boolean): Boolean {
+        var gefunden = false
+        instrumentation.runOnMainSync { gefunden = fensterInhalte().any { it.isShown && pruefen(it) } }
+        return gefunden
+    }
+
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
     private fun dialogKnopf(activity: android.app.Activity, text: Int): Boolean {
         var geklickt = false
         instrumentation.runOnMainSync {

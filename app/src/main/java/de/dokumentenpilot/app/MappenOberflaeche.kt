@@ -2,7 +2,22 @@ package de.dokumentenpilot.app
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.BaseAdapter
+import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.PopupMenu
+import android.widget.ProgressBar
+import android.widget.TextView
 import android.widget.Toast
 
 internal class MappenOberflaeche(
@@ -20,7 +35,11 @@ internal class MappenOberflaeche(
     private val geteiltMit: (String, () -> Unit) -> Unit = { _, _ -> },
     private val fenster: AssistentFenster,
     private val ocrStarten: ((List<String>) -> Unit)?,
-    private val importieren: (String, String?) -> Unit = { _, _ -> }
+    private val importieren: (String, String?, () -> Unit, () -> Unit) -> Unit,
+    private val ocrStatus: (String) -> TextView,
+    private val dokumentExtras: (String) -> List<Pair<Int, () -> Unit>>,
+    private val texteLaden: (List<String>, () -> Unit) -> Unit,
+    private val darstellung: MutableMap<String, MappenDarstellung>
 ) {
     private val verwaltung = UnterlagenMappen(activity)
     private fun archivDokumente() = MappenImportRegeln.nachweise(dokumente, kategorieVon)
@@ -65,108 +84,264 @@ internal class MappenOberflaeche(
             .sicherZeigen()
     }
 
-    private fun mappeOeffnen(mappe: UnterlagenMappe) {
-        val ids = mappe.dokumentIds.toSet()
-        val inhalt = dokumente.filter { it.first in ids }.distinctBy { it.first }
-            .sortedByDescending { kategorieVon(it.first) == MappenImportRegeln.KATEGORIE }
+    internal class MappenDarstellung {
+        val eingeklappt = mutableSetOf<String>()
+        var weitereOffen = false
+        var position = 0
+        var offset = 0
+    }
 
-        val anforderungen = mappe.checklistenpunkte()
-        val inhaltNachId = inhalt.associateBy { it.first }
-        val zugeordnet = anforderungen.flatMap { mappe.manuelleNachweise[it.schluessel].orEmpty() }.toSet()
-        val zeilen = buildList<Pair<String, () -> Unit>> {
-            inhalt.filterNot { it.first in zugeordnet }.forEach { dokument ->
-                val symbol = if (kategorieVon(dokument.first) == MappenImportRegeln.KATEGORIE) "📋" else "📄"
-                add("$symbol ${dokument.second}" to { dokumentAktionen(mappe, dokument) })
-            }
-            for (punkt in anforderungen) {
-                val belege = mappe.manuelleNachweise[punkt.schluessel].orEmpty().distinct()
-                    .filter { mappe.nachweisErlaubt(punkt.schluessel, it) }.mapNotNull(inhaltNachId::get)
-                val anzahl = punkt.anzahl ?: 1
-                val status = if (belege.size >= anzahl) "✓" else "○"
-                val art = activity.getString(if (punkt.pflicht) R.string.checklist_required else R.string.checklist_optional)
-                add("$status ${punkt.anzeigeTitel} · ${belege.size}/$anzahl · $art" to { punktAktionen(mappe, punkt) })
-                belege.forEach { dokument ->
-                    add("    📄 ${dokument.second}" to { nachweisAktionen(mappe, punkt, dokument) })
+    private val nacht = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+        Configuration.UI_MODE_NIGHT_YES
+    private val textfarbe = if (nacht) 0xFFE5F4FF.toInt() else 0xFF0B2645.toInt()
+    private val akzent = if (nacht) 0xFF6DE7D6.toInt() else 0xFF097B70.toInt()
+    private val flaeche = if (nacht) 0xFF192F43.toInt() else 0xFFF0F6FA.toInt()
+    private fun dp(wert: Int) = (wert * activity.resources.displayMetrics.density).toInt()
+
+    private fun spalte() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private fun zeile() = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
+    private fun text(wert: CharSequence, groesse: Float = 16f, fett: Boolean = false) = TextView(activity).apply {
+        text = wert
+        textSize = groesse
+        setTextColor(textfarbe)
+        if (fett) setTypeface(null, Typeface.BOLD)
+    }
+    private fun aktion(label: Int, klick: () -> Unit) = Button(activity, null, android.R.attr.borderlessButtonStyle).apply {
+        setText(label)
+        setTextColor(akzent)
+        isAllCaps = false
+        minHeight = dp(48)
+        setOnClickListener { if (zugriffErlaubt()) klick() }
+    }
+    private fun mehr(
+        aktionen: List<Pair<Int, () -> Unit>>, extras: () -> List<Pair<Int, () -> Unit>> = { emptyList() }
+    ) = Button(activity, null, android.R.attr.borderlessButtonStyle).apply {
+        text = "⋮"
+        textSize = 23f
+        contentDescription = activity.getString(R.string.checklist_more_actions)
+        layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+        minWidth = 0
+        minimumWidth = 0
+        setPadding(0, 0, 0, 0)
+        setOnClickListener {
+            if (!zugriffErlaubt()) return@setOnClickListener
+            val alleAktionen = aktionen + extras()
+            PopupMenu(activity, this).apply {
+                alleAktionen.forEachIndexed { index, (label, _) -> menu.add(0, index, index, label) }
+                setOnMenuItemClickListener { item ->
+                    if (zugriffErlaubt()) alleAktionen[item.itemId].second()
+                    true
                 }
-            }
-            add(activity.getString(R.string.checklist_add_item) to { punktBearbeiten(mappe, null) })
+            }.show()
         }
-        val adapter = android.widget.ArrayAdapter(activity, android.R.layout.simple_list_item_1, zeilen.map { it.first })
-        AlertDialog.Builder(activity)
-            .setTitle(mappe.name)
-            .setAdapter(adapter) { _, position ->
-                if (!zugriffErlaubt()) return@setAdapter
-                zeilen[position].second()
+    }
+
+    private fun mappeOeffnen(mappe: UnterlagenMappe) {
+        if (!zugriffErlaubt()) return
+        val checkliste = MappenCheckliste(mappe, dokumente)
+        val zustand = darstellung.getOrPut(mappe.id) { MappenDarstellung() }
+        val inhalt = spalte()
+        val kopf = spalte().apply { setPadding(dp(16), dp(4), dp(16), dp(4)) }
+        val fortschritt = activity.getString(R.string.checklist_progress, checkliste.erfuellt,
+            checkliste.punkte.size, checkliste.prozent)
+        kopf.addView(text(fortschritt, 14f, true))
+        kopf.addView(ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = checkliste.prozent
+            progressTintList = ColorStateList.valueOf(akzent)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(-1, dp(12)))
+
+        val liste = ListView(activity).apply {
+            divider = null
+            setPadding(dp(12), 0, dp(12), 0)
+            clipToPadding = false
+        }
+        val dialog = AlertDialog.Builder(activity).setTitle(mappe.name).setView(inhalt)
+            .setNegativeButton(R.string.ui_text_002) { _, _ -> anzeigen() }.create()
+        fun wechseln(block: () -> Unit) {
+            dialog.dismiss()
+            block()
+        }
+        val werkzeuge = zeile()
+        werkzeuge.addView(aktion(R.string.checklist_auto_assemble) {
+            wechseln {
+                mitTexten(mappe, archivDokumente().map { it.first }) { passendeDokumenteSuchen(mappe) }
             }
-            .setPositiveButton(activity.getString(R.string.ui_text_007)) { _, _ ->
-                AlertDialog.Builder(activity).setTitle(R.string.import_add)
-                    .setItems(arrayOf(activity.getString(R.string.import_add), activity.getString(R.string.import_from_archive))) { _, index ->
-                        if (!zugriffErlaubt()) return@setItems
-                        if (index == 0) importieren(mappe.id, null) else dokumenteHinzufuegen(mappe)
-                    }.setNegativeButton(android.R.string.cancel, null).sicherZeigen()
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        werkzeuge.addView(mehr(buildList {
+            add(R.string.import_add to { wechseln { importieren(mappe.id, null, { dokumenteHinzufuegen(mappe) }, { mappeOeffnen(mappe) }) } })
+            add(R.string.ui_text_057 to { wechseln { mappeTeilen(mappe) } })
+            add(R.string.ui_text_050 to { wechseln { mappenAktionen(mappe) } })
+            if (familienfreigabeVorhanden(mappe.id)) {
+                add(R.string.checklist_shared_with to { wechseln { geteiltMit(mappe.id) { mappeOeffnen(mappe) } } })
+            } else familienfreigabe?.let { freigeben ->
+                add(R.string.checklist_share_family to { wechseln { freigeben(mappe.id) } })
             }
-            .setNeutralButton(activity.getString(R.string.ui_text_009)) { _, _ ->
-                AlertDialog.Builder(activity)
-                    .setTitle(activity.getString(R.string.ui_text_050))
-                    .setItems(
-                        (listOf("🔎 Passende Unterlagen suchen", "📤 Unterlagen versenden", "⚙️ Mappe verwalten") +
-                            listOfNotNull(familienfreigabe?.let {
-                                if (familienfreigabeVorhanden(mappe.id)) "♧ Geteilt mit" else "Mit Familie freigeben"
-                            })).toTypedArray()
-                    ) { _, position ->
-                        if (position == 0) {
-                            passendeDokumenteSuchen(mappe)
-                        } else if (position == 1) {
-                            mappeTeilen(mappe)
-                        } else if (position == 2) {
-                            mappenAktionen(mappe)
-                        } else if (zugriffErlaubt()) {
-                            if (familienfreigabeVorhanden(mappe.id)) geteiltMit(mappe.id) { mappeOeffnen(mappe) }
-                            else familienfreigabe?.invoke(mappe.id)
-                        }
+        }))
+        kopf.addView(werkzeuge)
+        liste.addHeaderView(kopf, null, false)
+        val ende = spalte()
+        ende.addView(aktion(R.string.checklist_add_item) { wechseln { punktBearbeiten(mappe, null) } })
+        liste.addFooterView(ende, null, false)
+        inhalt.addView(liste, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val zeilen = mutableListOf<() -> View>()
+        val adapter = object : BaseAdapter() {
+            override fun getCount() = zeilen.size
+            override fun getItem(position: Int) = zeilen[position]
+            override fun getItemId(position: Int) = position.toLong()
+            override fun areAllItemsEnabled() = false
+            override fun isEnabled(position: Int) = false
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup) = zeilen[position]()
+        }
+        fun dokumentZeile(dokument: Pair<String, String>, aktionen: List<Pair<Int, () -> Unit>>): View {
+            val (id, titel) = dokument
+            return zeile().apply {
+                val titelbereich = zeile().apply {
+                    minimumHeight = dp(48)
+                    setPadding(dp(8), dp(4), dp(4), dp(4))
+                    addView(ImageView(activity).apply {
+                        setImageResource(R.drawable.ic_checklist_document)
+                        imageTintList = ColorStateList.valueOf(akzent)
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    }, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(10) })
+                    addView(spalte().apply {
+                        addView(text(titel, 15f, true))
+                        addView(ocrStatus(id))
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
+                    val klick = android.util.TypedValue()
+                    if (activity.theme.resolveAttribute(android.R.attr.selectableItemBackground, klick, true))
+                        setBackgroundResource(klick.resourceId)
+                    setOnClickListener { if (zugriffErlaubt()) dokumentOeffnen(id) }
+                }
+                addView(titelbereich, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(mehr(aktionen) { dokumentExtras(id) }.apply {
+                    contentDescription = activity.getString(R.string.document_actions_for, titel)
+                })
+            }
+        }
+        fun nachweisHinzufuegen(punkt: UnterlagenAnforderung) {
+            wechseln { importieren(mappe.id, punkt.schluessel, { nachweisAnzeigen(mappe, punkt) }, { mappeOeffnen(mappe) }) }
+        }
+        fun neuZeichnen() {
+            zeilen.clear()
+            for (eintrag in checkliste.punkte) {
+                val punkt = eintrag.anforderung
+                val faltbar = eintrag.dokumente.size > 1
+                val offen = !faltbar || punkt.schluessel !in zustand.eingeklappt
+                zeilen.add {
+                    val status = when {
+                        eintrag.erfuellt -> R.string.checklist_complete
+                        eintrag.dokumente.isNotEmpty() -> R.string.checklist_partial
+                        !punkt.pflicht -> R.string.checklist_optional
+                        else -> R.string.checklist_missing
                     }
-                    .sicherZeigen()
+                    val statusfarbe = when (status) {
+                        R.string.checklist_complete -> DokumentListenStatus.Ocr.VERFUEGBAR.farbe(nacht)
+                        R.string.checklist_partial, R.string.checklist_missing -> DokumentListenStatus.Ocr.TEILWEISE.farbe(nacht)
+                        else -> DokumentListenStatus.Ocr.AUSSTEHEND.farbe(nacht)
+                    }
+                    val symbol = when (status) {
+                        R.string.checklist_complete -> "✓"
+                        R.string.checklist_partial -> "◐"
+                        R.string.checklist_missing -> "!"
+                        else -> "○"
+                    }
+                    spalte().apply {
+                        setPadding(dp(8), dp(4), dp(2), dp(4))
+                        background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(flaeche) }
+                        addView(zeile().apply {
+                            addView(spalte().apply {
+                                minimumHeight = dp(48)
+                                gravity = Gravity.CENTER_VERTICAL
+                                addView(text(punkt.anzeigeTitel, 16f, true))
+                                val label = activity.getString(status)
+                                val art = if (!punkt.pflicht && status != R.string.checklist_optional)
+                                    " · " + activity.getString(R.string.checklist_optional) else ""
+                                addView(text("$symbol $label$art", 13f).apply { setTextColor(statusfarbe) })
+                                if (eintrag.benoetigt > 1 || faltbar)
+                                    addView(text(activity.getString(R.string.checklist_document_count,
+                                        eintrag.dokumente.size, eintrag.benoetigt), 13f))
+                                punkt.beschreibung?.takeIf { offen }?.let { addView(text(it, 13f)) }
+                            }, LinearLayout.LayoutParams(0, -2, 1f))
+                            if (faltbar) addView(faltknopf(offen) {
+                                if (offen) zustand.eingeklappt.add(punkt.schluessel)
+                                else zustand.eingeklappt.remove(punkt.schluessel)
+                                neuZeichnen()
+                            })
+                            addView(mehr(listOf(
+                                R.string.import_add to { nachweisHinzufuegen(punkt) },
+                                R.string.checklist_edit_item to { wechseln { punktBearbeiten(mappe, punkt) } },
+                                R.string.checklist_remove_item to { wechseln { punktEntfernen(mappe, punkt) } }
+                            )))
+                        })
+                        if (!eintrag.erfuellt) addView(aktion(R.string.import_add) { nachweisHinzufuegen(punkt) })
+                    }
+                }
+                if (offen) eintrag.dokumente.forEach { dokument ->
+                    zeilen.add {
+                        dokumentZeile(dokument, listOf(
+                            R.string.ui_text_012 to { dokumentOeffnen(dokument.first) },
+                            R.string.checklist_replace to { wechseln { nachweisAnzeigen(mappe, punkt, dokument.first) } },
+                            R.string.checklist_remove to { wechseln {
+                                mappeAendern(mappe.id) { it.nachweisEntfernen(punkt.schluessel, dokument.first) }
+                            } }
+                        ))
+                    }
+                }
+                zeilen.add { View(activity).apply { layoutParams = android.widget.AbsListView.LayoutParams(-1, dp(6)) } }
             }
-            .setNegativeButton(activity.getString(R.string.ui_text_002)) { _, _ ->
-                anzeigen()
+            if (checkliste.weitere.isNotEmpty()) {
+                zeilen.add {
+                    zeile().apply {
+                        addView(text(activity.getString(R.string.checklist_other, checkliste.weitere.size), 16f, true)
+                            .apply { setPadding(dp(8), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
+                        addView(faltknopf(zustand.weitereOffen) {
+                            zustand.weitereOffen = !zustand.weitereOffen
+                            neuZeichnen()
+                        })
+                    }
+                }
+                if (zustand.weitereOffen) checkliste.weitere.forEach { dokument ->
+                    zeilen.add { dokumentZeile(dokument, listOf(
+                        R.string.ui_text_012 to { dokumentOeffnen(dokument.first) },
+                        R.string.ui_text_052 to { wechseln { dokumentAusMappeEntfernen(mappe, dokument.first) } }
+                    )) }
+                }
             }
-            .sicherZeigen()
+            adapter.notifyDataSetChanged()
+        }
+
+        liste.adapter = adapter
+        neuZeichnen()
+        dialog.setOnDismissListener {
+            zustand.position = liste.firstVisiblePosition
+            zustand.offset = liste.getChildAt(0)?.top ?: 0
+        }
+        dialog.sicherZeigen()
+        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+            (activity.resources.displayMetrics.heightPixels * 0.88f).toInt())
+        liste.setSelectionFromTop(zustand.position.coerceAtMost(liste.count - 1), zustand.offset)
     }
 
-    private fun punktAktionen(mappe: UnterlagenMappe, punkt: UnterlagenAnforderung) {
-        val aktionen = listOf(R.string.import_from_archive, R.string.import_add, R.string.checklist_edit_item, R.string.checklist_remove_item)
-        val beschreibung = punkt.beschreibung?.let { "$it\n\n" }.orEmpty()
-        AlertDialog.Builder(activity).setTitle(punkt.anzeigeTitel)
-            .setItems(aktionen.map { activity.getString(it) }.toTypedArray()) { _, auswahl ->
-                if (!zugriffErlaubt()) return@setItems
-                when (auswahl) {
-                    0 -> nachweisAnzeigen(mappe, punkt)
-                    1 -> importieren(mappe.id, punkt.schluessel)
-                    2 -> punktBearbeiten(mappe, punkt)
-                    3 -> AlertDialog.Builder(activity).setTitle(R.string.checklist_remove_item)
-                        .setMessage(R.string.checklist_keep_original)
-                        .setPositiveButton(R.string.checklist_remove_item) { _, _ ->
-                            mappeAendern(mappe.id) { it.punktEntfernen(punkt) }
-                        }.setNegativeButton(android.R.string.cancel) { _, _ -> mappeOeffnen(mappe) }.sicherZeigen()
-                }
-            }.setNegativeButton(android.R.string.cancel) { _, _ -> mappeOeffnen(mappe) }
-            .apply { if (beschreibung.isNotBlank()) setTitle(punkt.anzeigeTitel + "\n" + beschreibung.trimEnd()) }
-            .sicherZeigen()
+    private fun faltknopf(offen: Boolean, toggle: () -> Unit) = aktion(
+        if (offen) R.string.checklist_collapse else R.string.checklist_expand, toggle
+    ).apply {
+        contentDescription = text
+        text = if (offen) "⌃" else "⌄"
+        textSize = 21f
+        layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+        minWidth = 0
+        minimumWidth = 0
+        setPadding(0, 0, 0, 0)
     }
 
-    private fun nachweisAktionen(mappe: UnterlagenMappe, punkt: UnterlagenAnforderung, dokument: Pair<String, String>) {
-        val aktionen = listOf(R.string.ui_text_012, R.string.checklist_replace, R.string.import_from_archive,
-            R.string.import_add, R.string.checklist_remove)
-        AlertDialog.Builder(activity).setTitle(dokument.second)
-            .setItems(aktionen.map { activity.getString(it) }.toTypedArray()) { _, auswahl ->
-                if (!zugriffErlaubt()) return@setItems
-                when (auswahl) {
-                    0 -> { mappeOeffnen(mappe); dokumentOeffnen(dokument.first) }
-                    1 -> nachweisAnzeigen(mappe, punkt, dokument.first)
-                    2 -> nachweisAnzeigen(mappe, punkt)
-                    3 -> importieren(mappe.id, punkt.schluessel)
-                    4 -> mappeAendern(mappe.id) { it.nachweisEntfernen(punkt.schluessel, dokument.first) }
-                }
+    private fun punktEntfernen(mappe: UnterlagenMappe, punkt: UnterlagenAnforderung) {
+        AlertDialog.Builder(activity).setTitle(R.string.checklist_remove_item)
+            .setMessage(R.string.checklist_keep_original)
+            .setPositiveButton(R.string.checklist_remove_item) { _, _ ->
+                mappeAendern(mappe.id) { it.punktEntfernen(punkt) }
             }.setNegativeButton(android.R.string.cancel) { _, _ -> mappeOeffnen(mappe) }.sicherZeigen()
     }
 
@@ -236,6 +411,30 @@ internal class MappenOberflaeche(
     private fun nachweisAnzeigen(mappe: UnterlagenMappe, anforderung: UnterlagenAnforderung, ersetzen: String? = null) {
         if (!zugriffErlaubt()) return
         val dokumente = archivDokumente()
+        mitTexten(mappe, dokumente.map { it.first }) {
+            nachweisKandidatenAnzeigen(mappe, anforderung, ersetzen, dokumente)
+        }
+    }
+
+    private fun mitTexten(mappe: UnterlagenMappe, ids: List<String>, aktion: () -> Unit) {
+        val anzeige = AssistentArbeitsanzeige(activity)
+        anzeige.phase(R.string.ocr_loading)
+        val dialog = AlertDialog.Builder(activity).setTitle(mappe.name).setView(anzeige.layout)
+            .setNegativeButton(android.R.string.cancel) { _, _ -> mappeOeffnen(mappe) }
+            .setOnCancelListener { mappeOeffnen(mappe) }.sicherZeigen()
+        texteLaden(ids) {
+            if (dialog.isShowing && zugriffErlaubt()) {
+                dialog.dismiss()
+                aktion()
+            }
+        }
+    }
+
+    private fun nachweisKandidatenAnzeigen(
+        mappe: UnterlagenMappe, anforderung: UnterlagenAnforderung, ersetzen: String?,
+        dokumente: List<Pair<String, String>>
+    ) {
+        if (!zugriffErlaubt()) return
         val texte = ocrTexte.toMap()
         val art = anforderung.schluessel
         val bestaetigt = mappe.manuelleNachweise[art].orEmpty().toSet()
@@ -372,41 +571,19 @@ internal class MappenOberflaeche(
         }
     }
 
-    private fun dokumentAktionen(
-        mappe: UnterlagenMappe,
-        dokument: Pair<String, String>
-    ) {
+    private fun dokumentAusMappeEntfernen(mappe: UnterlagenMappe, id: String) {
         AlertDialog.Builder(activity)
-            .setTitle(dokument.second)
-            .setItems(
-                arrayOf("📄 Öffnen", "🗑️ Aus Mappe entfernen")
-            ) { _, auswahl ->
-                if (auswahl == 0) {
-                    dokumentOeffnen(dokument.first)
-                } else {
-                    AlertDialog.Builder(activity)
-                        .setTitle(activity.getString(R.string.ui_text_052))
-                        .setMessage(
-                            "Das Original bleibt im DokumentenPilot-Archiv."
-                        )
-                        .setPositiveButton(activity.getString(R.string.ui_text_008)) { _, _ ->
-                            mappe.dokumentIds.remove(dokument.first)
-                            mappe.manuelleNachweise.values.forEach { it.removeAll { id -> id == dokument.first } }
-                            mappe.ausgeschlosseneNachweise.values.forEach { it.removeAll { id -> id == dokument.first } }
-                            speichern(mappe)
-                            mappeOeffnen(mappe)
-                        }
-                        .setNegativeButton(activity.getString(R.string.ui_text_000), null)
-                        .sicherZeigen()
+            .setTitle(R.string.ui_text_052)
+            .setMessage(R.string.checklist_original_in_archive)
+            .setPositiveButton(R.string.ui_text_008) { _, _ ->
+                mappeAendern(mappe.id) { aktuell ->
+                    aktuell.dokumentIds.removeAll { it == id }
+                    aktuell.manuelleNachweise.values.forEach { it.removeAll { nachweis -> nachweis == id } }
                 }
             }
-            .setNegativeButton(activity.getString(R.string.ui_text_002)) { _, _ ->
-                mappeOeffnen(mappe)
-            }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> mappeOeffnen(mappe) }
             .sicherZeigen()
     }
-
-
 
     private fun passendeDokumenteSuchen(mappe: UnterlagenMappe) {
         if (!zugriffErlaubt()) return
@@ -419,7 +596,8 @@ internal class MappenOberflaeche(
         val dialog = AlertDialog.Builder(activity)
             .setTitle(R.string.ui_text_053)
             .setView(anzeige.layout)
-            .setNegativeButton(R.string.assistant_stop_work, null)
+            .setNegativeButton(R.string.assistant_stop_work) { _, _ -> mappeOeffnen(mappe) }
+            .setOnCancelListener { mappeOeffnen(mappe) }
             .setPositiveButton(R.string.assistant_open_results, null)
             .setNeutralButton(R.string.assistant_index_now, null)
             .create()
@@ -459,7 +637,35 @@ internal class MappenOberflaeche(
                     anzeige.fertig(if (treffer.isEmpty()) {
                         if (fehlend.isEmpty()) R.string.assistant_not_found else R.string.assistant_no_verified_hit
                     } else R.string.assistant_analysis_done)
-                    weiter.setOnClickListener { dialog.dismiss(); suchErgebnisAnzeigen(mappe, treffer, fehlend.size) }
+                    val ids = kandidaten.map { it.first }.toSet()
+                    if (AutomatischeUnterlagen.eindeutigeZuordnungen(mappe, treffer, ids).isNotEmpty()) {
+                        val automatisch = mutableSetOf<String>()
+                        runCatching {
+                            verwaltung.aendern(mappe.id) { aktuell ->
+                                val auswahl = AutomatischeUnterlagen.eindeutigeZuordnungen(aktuell, treffer, ids)
+                                AutomatischeUnterlagen.uebernehmen(aktuell, auswahl, ids)
+                                automatisch.addAll(auswahl.map { it.id })
+                            }
+                        }.onSuccess { aktuell ->
+                            dialog.dismiss()
+                            if (aktuell == null) {
+                                anzeigen()
+                            } else {
+                                if (automatisch.isNotEmpty()) Toast.makeText(activity,
+                                    activity.getString(R.string.checklist_auto_linked, automatisch.size),
+                                    Toast.LENGTH_SHORT).sicherZeigen()
+                                val weitere = treffer.filterNot { it.id in automatisch }
+                                if (weitere.isEmpty()) mappeOeffnen(aktuell)
+                                else suchErgebnisAnzeigen(aktuell, weitere, fehlend.size)
+                            }
+                        }.onFailure {
+                            anzeige.fertig(R.string.assistant_work_failed)
+                            weiter.setText(R.string.assistant_retry)
+                            weiter.setOnClickListener { dialog.dismiss(); passendeDokumenteSuchen(mappe) }
+                        }
+                    } else {
+                        weiter.setOnClickListener { dialog.dismiss(); suchErgebnisAnzeigen(mappe, treffer, fehlend.size) }
+                    }
                     if (fehlend.isNotEmpty() && ocrStarten != null) {
                         ocr.visibility = android.view.View.VISIBLE
                         ocr.setOnClickListener {
@@ -490,14 +696,22 @@ internal class MappenOberflaeche(
             return
         }
 
-        val markiert = BooleanArray(treffer.size)
+        val punkte = mappe.checklistenpunkte().associateBy { it.schluessel }
+        val moeglichkeiten = treffer.flatMap { vorschlag ->
+            vorschlag.arten.filter { it in punkte && vorschlag.id !in mappe.manuelleNachweise[it].orEmpty() }
+                .map { art -> vorschlag.copy(arten = setOf(art)) }
+        }
+        if (moeglichkeiten.isEmpty()) {
+            mappeOeffnen(mappe)
+            return
+        }
+        val markiert = BooleanArray(moeglichkeiten.size)
 
         AlertDialog.Builder(activity)
             .setTitle(activity.getString(R.string.ui_text_053))
             .setMultiChoiceItems(
-                treffer.map { vorschlag ->
-                    val details = if (vorschlag.arten.size == 1) mappe.checklistenpunkte().firstOrNull { it.schluessel == vorschlag.arten.single() }?.anzeigeTitel.orEmpty()
-                        else activity.getString(R.string.assistant_uncertain_label)
+                moeglichkeiten.map { vorschlag ->
+                    val details = punkte.getValue(vorschlag.arten.single()).anzeigeTitel
                     val ort = if (vorschlag.inMappe) " · " + activity.getString(R.string.checklist_in_folder) else ""
                     "${vorschlag.titel}\n$details$ort"
                 }.toTypedArray(),
@@ -507,7 +721,7 @@ internal class MappenOberflaeche(
             }
             .setPositiveButton(activity.getString(R.string.ui_text_054)) { _, _ ->
                 if (!zugriffErlaubt()) return@setPositiveButton
-                val auswahl = treffer.filterIndexed { index, _ -> markiert[index] }
+                val auswahl = moeglichkeiten.filterIndexed { index, _ -> markiert[index] }
                 if (auswahl.isEmpty()) {
                     mappeOeffnen(mappe)
                     return@setPositiveButton

@@ -28,9 +28,28 @@ internal object AutomatischeUnterlagen {
         }.sortedByDescending { it.inMappe }
     }
 
+    fun eindeutigeZuordnungen(
+        mappe: UnterlagenMappe, vorschlaege: List<Vorschlag>, vorhandeneIds: Set<String>
+    ): List<Vorschlag> {
+        val jePunkt = vorschlaege.filter { it.id in vorhandeneIds }
+            .flatMap { vorschlag -> vorschlag.arten.map { it to vorschlag } }
+            .groupBy({ it.first }, { it.second })
+        return mappe.checklistenpunkte().flatMap { punkt ->
+            val belegt = mappe.manuelleNachweise[punkt.schluessel].orEmpty().filter {
+                it in vorhandeneIds && mappe.nachweisErlaubt(punkt.schluessel, it)
+            }.toSet()
+            val freiePlaetze = ((punkt.anzahl ?: 1) - belegt.size).coerceAtLeast(0)
+            val verfuegbar = jePunkt[punkt.schluessel].orEmpty().filter {
+                it.id !in belegt && mappe.nachweisErlaubt(punkt.schluessel, it.id)
+            }.distinctBy { it.id }
+            // Competing documents and candidates spanning several checklist items need a user choice.
+            if (verfuegbar.size <= freiePlaetze) verfuegbar.filter { it.arten.size == 1 } else emptyList()
+        }
+    }
+
     fun uebernehmen(mappe: UnterlagenMappe, auswahl: List<Vorschlag>, vorhandeneIds: Set<String>) {
         val aktuelleArten = mappe.checklistenpunkte().map { it.schluessel }.toSet()
-        for (vorschlag in auswahl.distinctBy { it.id }) {
+        for (vorschlag in auswahl.distinctBy { it.id to it.arten }) {
             if (vorschlag.id !in vorhandeneIds) continue
             val arten = vorschlag.arten.filter { it in aktuelleArten && mappe.nachweisErlaubt(it, vorschlag.id) }
             if (arten.isEmpty()) continue

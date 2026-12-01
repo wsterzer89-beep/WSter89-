@@ -16,4 +16,19 @@
   <string name="checklist_description">Açıklama (isteğe bağlı)</string>
   <string name="checklist_count">Gerekli adet</string>
   <string name="checklist_position">Listedeki sıra</string>
+  <string name="checklist_progress">%2$d maddenin %1$d tanesi tamamlandı · %%%3$d</string>
+  <string name="checklist_auto_assemble">Belgeleri otomatik topla</string>
+  <string name="checklist_complete">Tamamlandı</string>
+  <string name="checklist_partial">Kısmen tamamlandı</string>
+  <string name="checklist_missing">Belge eksik</string>
+  <string name="checklist_document_count">%2$d belgenin %1$d tanesi mevcut</string>
+  <string name="checklist_other">Diğer belgeler (%1$d)</string>
+  <string name="checklist_more_actions">Diğer işlemler</string>
+  <string name="checklist_collapse">Daralt</string>
+  <string name="checklist_expand">Genişlet</string>
+  <string name="checklist_shared_with">Paylaşılan kişiler</string>
+  <string name="checklist_share_family">Aileyle paylaş</string>
+  <string name="checklist_archive_description">Mevcut belgeleri bu klasöre bağlayın.</string>
+  <string name="checklist_original_in_archive">Orijinal arşivde kalır.</string>
+  <string name="checklist_auto_linked">Bağlanan belge: %1$d</string>
 </resources>
