@@ -35,7 +35,7 @@ internal class MappenOberflaeche(
     private val geteiltMit: (String, () -> Unit) -> Unit = { _, _ -> },
     private val fenster: AssistentFenster,
     private val ocrStarten: ((List<String>) -> Unit)?,
-    private val importieren: (String, String?, () -> Unit, () -> Unit) -> Unit,
+    private val importieren: (UnterlagenMappe, String?, () -> Unit, () -> Unit) -> Unit,
     private val ocrStatus: (String) -> TextView,
     private val dokumentExtras: (String) -> List<Pair<Int, () -> Unit>>,
     private val texteLaden: (List<String>, () -> Unit) -> Unit,
@@ -178,7 +178,7 @@ internal class MappenOberflaeche(
             }
         }, LinearLayout.LayoutParams(0, -2, 1f))
         werkzeuge.addView(mehr(buildList {
-            add(R.string.import_add to { wechseln { importieren(mappe.id, null, { dokumenteHinzufuegen(mappe) }, { mappeOeffnen(mappe) }) } })
+            add(R.string.import_add to { wechseln { importieren(mappe, null, { dokumenteHinzufuegen(mappe) }, { mappeOeffnen(mappe) }) } })
             add(R.string.ui_text_057 to { wechseln { mappeTeilen(mappe) } })
             add(R.string.ui_text_050 to { wechseln { mappenAktionen(mappe) } })
             if (familienfreigabeVorhanden(mappe.id)) {
@@ -230,7 +230,7 @@ internal class MappenOberflaeche(
             }
         }
         fun nachweisHinzufuegen(punkt: UnterlagenAnforderung) {
-            wechseln { importieren(mappe.id, punkt.schluessel, { nachweisAnzeigen(mappe, punkt) }, { mappeOeffnen(mappe) }) }
+            wechseln { importieren(mappe, punkt.schluessel, { nachweisAnzeigen(mappe, punkt) }, { mappeOeffnen(mappe) }) }
         }
         fun neuZeichnen() {
             zeilen.clear()
@@ -639,49 +639,36 @@ internal class MappenOberflaeche(
             val ergebnis = runCatching {
                 fortschritt.phase(R.string.assistant_required)
                 val anforderungen = mappe.checklistenpunkte()
-                fortschritt.phase(R.string.assistant_existing)
-                kandidaten.forEach {
-                    AssistentFortschritt.abbruchPruefen()
-                    fortschritt.dokument(it)
-                }
                 fortschritt.phase(R.string.assistant_assign)
-                val zugeordnet = AutomatischeUnterlagen.vorschlagen(kandidaten, gesichert, mappe,
+                val treffer = AutomatischeUnterlagen.vorschlagen(kandidaten, gesichert, mappe,
                     anforderungen, fortschritt::kandidat)
                 fortschritt.phase(R.string.assistant_list)
-                zugeordnet
+                val titel = kandidaten.toMap()
+                val ids = titel.keys
+                val auswahl = AutomatischeUnterlagen.eindeutigeZuordnungen(mappe, treffer, ids, titel, gesichert)
+                var anzahl = 0
+                val aktualisiert = if (auswahl.isEmpty()) null else verwaltung.aendern(mappe.id) { aktuell ->
+                    AssistentFortschritt.abbruchPruefen()
+                    val bestaetigt = if (aktuell == mappe) auswahl else
+                        AutomatischeUnterlagen.eindeutigeZuordnungen(aktuell, treffer, ids, titel, gesichert)
+                    AutomatischeUnterlagen.uebernehmen(aktuell, bestaetigt, ids)
+                    anzahl = bestaetigt.distinctBy { it.id }.size
+                }
+                Triple(treffer.isNotEmpty(), aktualisiert, anzahl)
             }
             activity.runOnUiThread {
                 if (!dialog.isShowing || !zugriffErlaubt()) return@runOnUiThread
                 dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText(android.R.string.cancel)
                 weiter.visibility = android.view.View.VISIBLE
-                ergebnis.fold(onSuccess = { treffer ->
-                    anzeige.fertig(if (treffer.isEmpty()) {
+                ergebnis.fold(onSuccess = { (hatTreffer, aktualisiert, anzahl) ->
+                    anzeige.fertig(if (!hatTreffer) {
                         if (fehlend.isEmpty()) R.string.assistant_not_found else R.string.assistant_no_verified_hit
                     } else R.string.assistant_analysis_done)
-                    val ids = kandidaten.map { it.first }.toSet()
-                    if (AutomatischeUnterlagen.eindeutigeZuordnungen(mappe, treffer, ids, kandidaten.toMap(), gesichert).isNotEmpty()) {
-                        val automatisch = mutableSetOf<String>()
-                        runCatching {
-                            verwaltung.aendern(mappe.id) { aktuell ->
-                                val auswahl = AutomatischeUnterlagen.eindeutigeZuordnungen(aktuell, treffer, ids, kandidaten.toMap(), gesichert)
-                                AutomatischeUnterlagen.uebernehmen(aktuell, auswahl, ids)
-                                automatisch.addAll(auswahl.map { it.id })
-                            }
-                        }.onSuccess { aktuell ->
-                            dialog.dismiss()
-                            if (aktuell == null) {
-                                anzeigen()
-                            } else {
-                                if (automatisch.isNotEmpty()) Toast.makeText(activity,
-                                    activity.getString(R.string.checklist_auto_linked, automatisch.size),
-                                    Toast.LENGTH_SHORT).sicherZeigen()
-                                mappeOeffnen(aktuell)
-                            }
-                        }.onFailure {
-                            anzeige.fertig(R.string.assistant_work_failed)
-                            weiter.setText(R.string.assistant_retry)
-                            weiter.setOnClickListener { dialog.dismiss(); passendeDokumenteSuchen(mappe) }
-                        }
+                    if (aktualisiert != null) {
+                        dialog.dismiss()
+                        if (anzahl > 0) Toast.makeText(activity,
+                            activity.getString(R.string.checklist_auto_linked, anzahl), Toast.LENGTH_SHORT).sicherZeigen()
+                        mappeOeffnen(aktualisiert)
                     } else {
                         weiter.setOnClickListener { dialog.dismiss(); mappeOeffnen(mappe) }
                     }

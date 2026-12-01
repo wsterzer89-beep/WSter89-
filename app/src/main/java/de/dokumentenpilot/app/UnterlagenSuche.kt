@@ -50,13 +50,13 @@ object UnterlagenSuche {
         }
     }
 
-    fun istGehaltsabrechnung(dokumentName: String, erkannterText: String): Boolean {
-        if (istAnforderungsschreiben(dokumentName, erkannterText)) return false
+    fun istGehaltsabrechnung(dokumentName: String, erkannterText: String, pruefeAnforderung: Boolean = true): Boolean {
+        if (pruefeAnforderung && istAnforderungsschreiben(dokumentName, erkannterText)) return false
 
         val text = UnterlagenErkennung.ocrTextNormalisieren(erkannterText)
         val name = UnterlagenErkennung.ocrTextNormalisieren(dokumentName)
         if (SynonymKatalog.passt("Gehaltsabrechnungen", name) ||
-            SynonymKatalog.passt("Gehaltsabrechnungen", text)) {
+            SynonymKatalog.passt("Gehaltsabrechnungen", text.lineSequence().take(6).joinToString(" "))) {
             return true
         }
 

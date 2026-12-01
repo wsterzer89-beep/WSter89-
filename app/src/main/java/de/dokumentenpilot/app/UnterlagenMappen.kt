@@ -13,7 +13,8 @@ data class UnterlagenMappe(
     val anforderungen: MutableList<UnterlagenAnforderung> = mutableListOf(),
     val manuelleNachweise: MutableMap<String, MutableList<String>> = mutableMapOf(),
     val ausgeschlosseneNachweise: MutableMap<String, MutableList<String>> = mutableMapOf(),
-    val entferntePunkte: MutableSet<String> = mutableSetOf()
+    val entferntePunkte: MutableSet<String> = mutableSetOf(),
+    val anforderungsmappe: Boolean = false
 ) {
     fun checklistenpunkte(): List<UnterlagenAnforderung> {
         val punkte = anforderungen + angeforderteUnterlagen.map { UnterlagenAnforderung(it, null, false) }
@@ -132,6 +133,7 @@ class UnterlagenMappen(private val context: Context) {
                             id = eintrag.optString("id").takeIf { !eintrag.isNull("id") && it.isNotBlank() },
                             titel = eintrag.optString("titel").takeIf { !eintrag.isNull("titel") && it.isNotBlank() },
                             beschreibung = eintrag.optString("beschreibung").takeIf { !eintrag.isNull("beschreibung") && it.isNotBlank() },
+                            mehrerePersonen = eintrag.optBoolean("mehrerePersonen"),
                             pflicht = eintrag.optBoolean("pflicht", true),
                             relativeMonate = eintrag.optInt("relativeMonate").takeIf { it in 1..24 },
                             ersatzBezugsdatum = eintrag.optBoolean("ersatzBezugsdatum")
@@ -163,6 +165,7 @@ class UnterlagenMappen(private val context: Context) {
                     anforderungen = anforderungen,
                     manuelleNachweise = manuell,
                     ausgeschlosseneNachweise = ausgeschlossen,
+                    anforderungsmappe = obj.optBoolean("anforderungsmappe"),
                     entferntePunkte = obj.optJSONArray("entferntePunkte")?.let { array ->
                         (0 until array.length()).map { array.optString(it) }.filter { it.isNotBlank() }.toMutableSet()
                     } ?: mutableSetOf()
@@ -182,6 +185,7 @@ class UnterlagenMappen(private val context: Context) {
             obj.put("name", mappe.name)
             obj.put("dokumentIds", JSONArray(mappe.dokumentIds))
             obj.put("angeforderteUnterlagen", JSONArray(mappe.angeforderteUnterlagen))
+            obj.put("anforderungsmappe", mappe.anforderungsmappe)
             obj.put("entferntePunkte", JSONArray(mappe.entferntePunkte))
             obj.put("anforderungen", JSONArray().apply {
                 mappe.anforderungen.forEach { anforderung ->
@@ -196,6 +200,7 @@ class UnterlagenMappen(private val context: Context) {
                         put("id", anforderung.id ?: JSONObject.NULL)
                         put("titel", anforderung.titel ?: JSONObject.NULL)
                         put("beschreibung", anforderung.beschreibung ?: JSONObject.NULL)
+                        put("mehrerePersonen", anforderung.mehrerePersonen)
                         put("pflicht", anforderung.pflicht)
                         put("relativeMonate", anforderung.relativeMonate ?: JSONObject.NULL)
                         put("ersatzBezugsdatum", anforderung.ersatzBezugsdatum)

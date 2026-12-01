@@ -428,18 +428,26 @@ object SynonymKatalog {
             "فاتورة الكهرباء")
     )
 
+    private val ocrNull = Regex("""(?<=\p{L})0(?=\p{L})""")
+    private val ocrEins = Regex("""(?<=\p{L})1(?=\p{L})""")
+    private val ocrSilbentrennung = Regex("""(?<=\p{L})-\h*\R\s*(?=\p{L})""")
+    private val ocrGetrennteAbrechnung = Regex("""(?<=\p{L})\s+\R\s*(?=abrechnung(?![\p{L}\p{N}]))""")
+    private val ocrGetrennteKomposita = Regex("""(?<=\p{L})[ _-]+(?=(?:abrechnung(?:en)?|vereinbarung(?:en)?|vertraege?|vertraegen?|vertraege|vertrag|auszuege?|auszug|bescheide?|bescheid|nachweise?|nachweis)(?![\p{L}\p{N}]))""")
+    private val komposita = Regex("""(?<=\p{L})[ _-]+(?=(?:abrechnung(?:en)?|vereinbarung(?:en)?|vertraege?|vertrag|auszuege?|auszug|bescheide?|bescheid|nachweise?|nachweis)(?![\p{L}\p{N}]))""")
+    private val leerraum = Regex("""\s+""")
+
     /** OCR-Zeilenumbrüche, Umlautvarianten und getrennte Komposita normalisieren. */
     fun normalisieren(text: String): String =
         text.lowercase(java.util.Locale.ROOT)
             .replace("\u00ad", "")
-            .replace(Regex("""(?<=\p{L})0(?=\p{L})"""), "o")
-            .replace(Regex("""(?<=\p{L})1(?=\p{L})"""), "l")
-            .replace(Regex("""(?<=\p{L})-\h*\R\s*(?=\p{L})"""), "")
-            .replace(Regex("""(?<=\p{L})\s+\R\s*(?=abrechnung(?![\p{L}\p{N}]))"""), "")
-            .replace(Regex("""(?<=\p{L})[ _-]+(?=(?:abrechnung(?:en)?|vereinbarung(?:en)?|vertraege?|vertraegen?|vertraege|vertrag|auszuege?|auszug|bescheide?|bescheid|nachweise?|nachweis)(?![\p{L}\p{N}]))"""), "")
+            .replace(ocrNull, "o")
+            .replace(ocrEins, "l")
+            .replace(ocrSilbentrennung, "")
+            .replace(ocrGetrennteAbrechnung, "")
+            .replace(ocrGetrennteKomposita, "")
             .replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
-            .replace(Regex("""(?<=\p{L})[ _-]+(?=(?:abrechnung(?:en)?|vereinbarung(?:en)?|vertraege?|vertrag|auszuege?|auszug|bescheide?|bescheid|nachweise?|nachweis)(?![\p{L}\p{N}]))"""), "")
-            .replace(Regex("""\s+"""), " ")
+            .replace(komposita, "")
+            .replace(leerraum, " ")
             .trim()
 
     private fun muster(begriff: String): Regex {
@@ -459,9 +467,12 @@ object SynonymKatalog {
         kanonischeBegriffe[normalisieren(bezeichnung).replace(Regex("[_-]+"), " ")]
 
     fun passt(art: String, text: String): Boolean {
-        val normal = normalisieren(text)
+        return passtNormalisiert(art, normalisieren(text))
+    }
+
+    internal fun passtNormalisiert(art: String, normal: String): Boolean {
         val treffer = musterNachArt[art].orEmpty().any { it.containsMatchIn(normal) }
-        return treffer && (art != "Notarieller Kaufvertrag" || fundstellen(text).any { it.first == art })
+        return treffer && (art != "Notarieller Kaufvertrag" || fundstellen(normal).any { it.first == art })
     }
 
     fun fundstellen(text: String): List<Pair<String, IntRange>> {

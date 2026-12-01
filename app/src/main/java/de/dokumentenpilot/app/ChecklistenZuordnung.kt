@@ -12,10 +12,36 @@ internal object ChecklistenZuordnung {
     fun suchwoerter(text: String) = Suchtexte.normal(text).split(trennzeichen)
         .filter { it.isNotBlank() && it !in ignorieren }
 
+    internal class Dokument(val id: String, val titel: String, val text: String) {
+        val suchtext by lazy(LazyThreadSafetyMode.NONE) { Suchtexte.normal("$titel $text") }
+        val woerter by lazy(LazyThreadSafetyMode.NONE) { suchwoerter(suchtext).toSet() }
+        val anforderung by lazy(LazyThreadSafetyMode.NONE) {
+            UnterlagenSuche.istAnforderungsschreiben(titel, text)
+        }
+        val steuerjahr by lazy(LazyThreadSafetyMode.NONE) { AssistentSuche.steuerjahr(titel, text) }
+        private val merkmale = DokumentKlassifikation.Merkmale(titel, text)
+        private val arten = mutableMapOf<String, Boolean>()
+        private val zeitraeume = mutableMapOf<String, Set<Int>>()
+
+        fun passt(art: String) = arten.getOrPut(art) {
+            !anforderung && merkmale.passt(art)
+        }
+
+        fun monate(art: String) = zeitraeume.getOrPut(art) { UnterlagenMonate.dokument(art, titel, text) }
+    }
+
     fun kandidaten(
         dokumente: List<Pair<String, String>>, texte: Map<String, String>,
         anforderung: UnterlagenAnforderung, inMappe: Set<String>, ausgeschlossen: Set<String>,
         bestaetigt: Set<String>
+    ): List<Kandidat> = kandidaten(profil(dokumente, texte), anforderung, inMappe, ausgeschlossen, bestaetigt)
+
+    fun profil(dokumente: List<Pair<String, String>>, texte: Map<String, String>) =
+        dokumente.distinctBy { it.first }.map { (id, titel) -> Dokument(id, titel, texte[id].orEmpty()) }
+
+    fun kandidaten(
+        dokumente: List<Dokument>, anforderung: UnterlagenAnforderung, inMappe: Set<String>,
+        ausgeschlossen: Set<String>, bestaetigt: Set<String>, nurVorschlaege: Boolean = false
     ): List<Kandidat> {
         val art = anforderung.dokumentenart
         val kanonisch = SynonymKatalog.kanonischeArt(art)
@@ -23,39 +49,36 @@ internal object ChecklistenZuordnung {
         val namensWoerter = suchwoerter(anforderung.namensFilter.orEmpty())
         val jahr = anforderung.jahr
         val monate = UnterlagenMonate.erwartet(anforderung)
-        return dokumente.distinctBy { it.first }.map { (id, titel) ->
+        val ergebnis = dokumente.mapNotNull { dokument ->
             AssistentFortschritt.abbruchPruefen()
-            val text = texte[id].orEmpty()
-            val titelSuchtext = Suchtexte.normal(titel)
-            val inhaltsSuchtext = Suchtexte.normal(text)
-            val passt = if (kanonisch != null) {
-                AssistentSuche.passtZurAnforderung(kanonisch, titel, text) ||
-                    (artWoerter == listOf("versicherungsunterlagen") &&
-                        AssistentSuche.passtZurAnforderung("Versicherungsvertrag", titel, text))
-            } else artWoerter.isNotEmpty() &&
-                !UnterlagenSuche.istAnforderungsschreiben(titel, text) &&
-                artWoerter.all { it in titelSuchtext || it in inhaltsSuchtext }
-            val suchtext = "$titelSuchtext $inhaltsSuchtext"
-            val zeitraum = when {
-                monate.isNotEmpty() -> UnterlagenMonate.dokument(kanonisch ?: art, titel, text).any { it in monate }
+            val passt = dokument.id !in ausgeschlossen &&
+                if (kanonisch != null) {
+                    dokument.passt(kanonisch) || (artWoerter == listOf("versicherungsunterlagen") &&
+                        dokument.passt("Versicherungsvertrag"))
+                } else artWoerter.isNotEmpty() && !dokument.anforderung &&
+                    artWoerter.all { it in dokument.suchtext }
+            val vorschlag = passt && when {
+                monate.isNotEmpty() -> dokument.monate(kanonisch ?: art).any { it in monate }
                 anforderung.relativeMonate != null -> false
                 else -> anforderung.monatVon == null && anforderung.monatBis == null
-            }
-            val jahrPasst = when {
+            } && when {
                 jahr == null -> true
-                kanonisch == "Steuerbescheid" || kanonisch == "Steuererklärung" ->
-                    AssistentSuche.steuerjahr(titel, text) == jahr
+                kanonisch in setOf("Steuerbescheid", "Steuererklärung", "Lohnsteuerbescheinigung") -> dokument.steuerjahr == jahr
                 kanonisch in setOf("Gehaltsabrechnungen", "Kontoauszüge", "Einkommensnachweis") ->
-                    UnterlagenMonate.dokument(kanonisch ?: art, titel, text).any { it / 100 == jahr }
-                else -> jahr.toString() in suchwoerter(suchtext)
-            }
-            val namePasst = namensWoerter.isEmpty() || suchwoerter(suchtext).containsAll(namensWoerter)
-            Kandidat(id, titel, id in inMappe, id !in ausgeschlossen && passt && zeitraum && jahrPasst &&
-                namePasst, suchtext)
-        }.sortedWith(compareByDescending<Kandidat> { it.id in bestaetigt }
-            .thenByDescending { it.vorschlag }
-            .thenByDescending { it.inMappe }
-            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.titel })
+                    dokument.monate(kanonisch ?: art).any { it / 100 == jahr }
+                else -> jahr.toString() in dokument.woerter
+            } && (namensWoerter.isEmpty() || dokument.woerter.containsAll(namensWoerter))
+            if (nurVorschlaege && !vorschlag) null else Kandidat(
+                dokument.id, dokument.titel, dokument.id in inMappe, vorschlag,
+                if (nurVorschlaege) "" else dokument.suchtext
+            )
+        }
+        return if (nurVorschlaege) ergebnis else ergebnis.sortedWith(
+            compareByDescending<Kandidat> { it.id in bestaetigt }
+                .thenByDescending { it.vorschlag }
+                .thenByDescending { it.inMappe }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.titel }
+        )
     }
 
     private object Suchtexte {

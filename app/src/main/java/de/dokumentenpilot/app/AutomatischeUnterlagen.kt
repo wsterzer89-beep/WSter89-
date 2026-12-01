@@ -10,21 +10,21 @@ internal object AutomatischeUnterlagen {
         gefunden: (Pair<String, String>) -> Unit = {}
     ): List<Vorschlag> {
         val inMappe = mappe.dokumentIds.toSet()
+        val profile = ChecklistenZuordnung.profil(dokumente, texte)
+        val nachId = profile.associateBy { it.id }
         val treffer = linkedMapOf<String, Vorschlag>()
         for (anforderung in anforderungen) {
             val art = anforderung.schluessel
             val bestaetigt = mappe.manuelleNachweise[art].orEmpty().toSet()
             val ausgeschlossen = mappe.ausgeschlosseneNachweise[art].orEmpty().toSet()
-            ChecklistenZuordnung.kandidaten(dokumente, texte, anforderung, inMappe, ausgeschlossen, bestaetigt)
-                .filter { it.vorschlag }.forEach { kandidat ->
+            ChecklistenZuordnung.kandidaten(profile, anforderung, inMappe, ausgeschlossen, bestaetigt, nurVorschlaege = true)
+                .forEach { kandidat ->
                     val bisher = treffer[kandidat.id]
                     treffer[kandidat.id] = Vorschlag(kandidat.id, kandidat.titel,
                         bisher?.arten.orEmpty() + art, kandidat.inMappe,
-                        bisher?.deckung.orEmpty() + (art to UnterlagenMonate.dokument(
-                            SynonymKatalog.kanonischeArt(anforderung.dokumentenart) ?: anforderung.dokumentenart,
-                            kandidat.titel, texte[kandidat.id].orEmpty())),
-                        AssistentSuche.steuerjahr(kandidat.titel, texte[kandidat.id].orEmpty())
-                            .takeIf { anforderung.dokumentenart == "Steuerbescheid" } ?: bisher?.datum)
+                        bisher?.deckung.orEmpty() + (art to nachId.getValue(kandidat.id).monate(
+                            SynonymKatalog.kanonischeArt(anforderung.dokumentenart) ?: anforderung.dokumentenart)),
+                        (if (anforderung.dokumentenart == "Steuerbescheid") nachId.getValue(kandidat.id).steuerjahr else null) ?: bisher?.datum)
                     if (bisher == null && kandidat.id !in bestaetigt) gefunden(kandidat.id to kandidat.titel)
                 }
         }
@@ -51,7 +51,25 @@ internal object AutomatischeUnterlagen {
             }.distinctBy { it.id }
             val monate = UnterlagenMonate.erwartet(punkt)
             val art = SynonymKatalog.kanonischeArt(punkt.dokumentenart) ?: punkt.dokumentenart
-            if (art == "Gehaltsabrechnungen" && punkt.namensFilter.isNullOrBlank()) {
+            if (punkt.mehrerePersonen) {
+                if (art !in setOf("Gehaltsabrechnungen", "Einkommensnachweis")) return@flatMap emptyList()
+                val personen = (belegt + verfuegbar.map { it.id }).mapNotNull { id ->
+                    UnterlagenSuche.abrechnungPerson(texte[id].orEmpty())?.let { it to id }
+                }.groupBy({ it.first }, { it.second })
+                if (personen.size > 2 || punkt.relativeMonate != null && monate.isEmpty()) return@flatMap emptyList()
+                return@flatMap personen.values.flatMap { ids ->
+                    val bereits = ids.filter { it in belegt }.flatMap { id ->
+                        UnterlagenMonate.dokument(art, titel[id].orEmpty(), texte[id].orEmpty())
+                    }.toSet()
+                    val nachMonat = verfuegbar.filter { it.id in ids && it.arten.size == 1 }.flatMap { kandidat ->
+                        kandidat.deckung[punkt.schluessel].orEmpty().map { it to kandidat }
+                    }.groupBy({ it.first }, { it.second })
+                    val gesucht = if (monate.isNotEmpty()) monate else
+                        (nachMonat.keys + bereits).sortedDescending().take(punkt.anzahl ?: 1)
+                    (gesucht - bereits).mapNotNull { nachMonat[it]?.singleOrNull() }
+                }.distinctBy { it.id }
+            }
+            if (art in setOf("Gehaltsabrechnungen", "Einkommensnachweis") && punkt.namensFilter.isNullOrBlank()) {
                 val personen = (belegt + verfuegbar.map { it.id }).mapNotNull { id ->
                     UnterlagenSuche.abrechnungPerson(texte[id].orEmpty())
                 }.distinct()
@@ -84,18 +102,18 @@ internal object AutomatischeUnterlagen {
                 }.distinctBy { it.id }
             }
             if (punkt.relativeMonate != null) return@flatMap emptyList()
-            if (art in setOf("Gehaltsabrechnungen", "Kontoauszüge") && (punkt.anzahl ?: 1) > 1) {
+            if (art in setOf("Gehaltsabrechnungen", "Kontoauszüge", "Einkommensnachweis") && (punkt.anzahl ?: 1) > 1) {
                 val alteMonate = belegt.flatMap { id ->
                     UnterlagenMonate.dokument(art, titel[id].orEmpty(), texte[id].orEmpty())
                 }.toSet()
                 val nachMonat = verfuegbar.flatMap { kandidat ->
                     kandidat.deckung[punkt.schluessel].orEmpty().filterNot { it in alteMonate }.map { it to kandidat }
                 }.groupBy({ it.first }, { it.second })
-                val eindeutig = nachMonat.toSortedMap(compareByDescending { it }).values.mapNotNull {
+                val sortiert = nachMonat.toSortedMap(compareByDescending { it }).values
+                if (!punkt.neuesteZuerst && sortiert.size > freiePlaetze) return@flatMap emptyList()
+                return@flatMap sortiert.take(freiePlaetze).mapNotNull {
                     it.singleOrNull()?.takeIf { kandidat -> kandidat.arten.size == 1 }
                 }.distinctBy { it.id }
-                return@flatMap if (punkt.neuesteZuerst || eindeutig.size <= freiePlaetze)
-                    eindeutig.take(freiePlaetze) else emptyList()
             }
             if (punkt.neuesteZuerst && freiePlaetze == 1 && verfuegbar.isNotEmpty()) {
                 val datiert = verfuegbar.mapNotNull { kandidat ->

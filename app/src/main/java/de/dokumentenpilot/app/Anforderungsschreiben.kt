@@ -5,7 +5,7 @@ import android.content.Context
 internal object Anforderungsschreiben {
     fun zuordnen(context: Context, mappeId: String, quelle: String, text: String,
                  pruefen: () -> Unit): UnterlagenMappe? {
-        val punkte = UnterlagenErkennung.anforderungenErkennen(text, java.time.YearMonth.now())
+        val punkte = UnterlagenErkennung.schreibenErkennen(text, java.time.YearMonth.now())
         val bestand = OcrIndexBestand.dokumenteVorhanden(context, FamilienArchivDaten.indexLesen(context))
         val kategorien = ArchivEinstellungen(context, ArchivEinstellungen.KATEGORIEN).alleLesen()
         val katalog = MappenImportRegeln.nachweise(bestand, { kategorien[it].orEmpty() })

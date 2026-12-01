@@ -14,7 +14,8 @@ data class UnterlagenAnforderung(
     val beschreibung: String? = null,
     val pflicht: Boolean = true,
     val relativeMonate: Int? = null,
-    val ersatzBezugsdatum: Boolean = false
+    val ersatzBezugsdatum: Boolean = false,
+    val mehrerePersonen: Boolean = false
 ) {
     val schluessel: String get() = id ?: dokumentenart
     val anzeigeTitel: String get() = titel ?: dokumentenart
@@ -75,6 +76,32 @@ object UnterlagenErkennung {
         """(?<![\p{L}\p{N}])($periodenZahl)\s+(?:jahre?n?|years?|ans|années|años|lat|lata|года|лет|yıl|роки|років|سنوات|أعوام)(?!\p{L})"""
     )
 
+    private val jahresliste = Regex("""^\s*[:(-]?\s*((?:20\d{2}\s*(?:,\s*|und\s+|and\s+))+20\d{2})\b""")
+    private val jahrZahl = Regex("""20\d{2}""")
+    private val jahresRelativ = Regex("""\b(?:des\s+)?(?:letzten|vorigen|vergangenen)\s+jahres\b""")
+    private val monatMitRelativjahr = Regex("""^\s*(?:fuer\s+|vom?\s+)?([\p{L}.]+)\s+(?:des\s+)?(?:letzten|vorigen|vergangenen)\s+jahres\b""")
+    private val beidePersonen = Regex("""\b(?:von ihnen beiden|von beiden personen|(?:fuer |fur )?beide[n]? (?:antragsteller|personen))\b""")
+
+    internal fun schreibenErkennen(text: String, ersatzBezug: java.time.YearMonth): List<UnterlagenAnforderung> {
+        val listenpunkte = listenpunkteErkennen(text)
+        if (listenpunkte.isEmpty()) return anforderungenErkennen(text, ersatzBezug)
+        val bezug = UnterlagenMonate.bezug(text)
+        val bereits = mutableSetOf<String>()
+        return listenpunkte.flatMap { punkt ->
+            val abschnitt = if (bezug == null) punkt.original else
+                "Datum: 01.${bezug.monthValue}.${bezug.year}\n${punkt.original}"
+            anforderungenErkennen(abschnitt, ersatzBezug).map { anforderung ->
+                val basis = anforderung.schluessel
+                val id = if (bereits.add(basis)) anforderung.id else {
+                    val signatur = "$basis:${anforderung.jahr}:${anforderung.monatVon}:${anforderung.monatBis}:${anforderung.anzahl}:${anforderung.namensFilter}"
+                    if (!bereits.add(signatur)) return@map null
+                    signatur
+                }
+                anforderung.copy(id = id, pflicht = anforderung.pflicht && !punkt.bedingt && !punkt.spaeter)
+            }.filterNotNull()
+        }
+    }
+
     fun anforderungenErkennen(text: String, ersatzBezug: java.time.YearMonth? = null): List<UnterlagenAnforderung> {
         val schreibdatum = UnterlagenMonate.bezug(text)
         val bezug = schreibdatum ?: ersatzBezug?.takeUnless {
@@ -84,7 +111,7 @@ object UnterlagenErkennung {
         val fundstellen = SynonymKatalog.fundstellen(inhalt).distinctBy { it.first }
         val trennzeichen = Regex("""[;•]|[.!?](?:\s|$)""")
 
-        return fundstellen.map { (art, fundstelle) ->
+        return fundstellen.flatMap { (art, fundstelle) ->
             val position = fundstelle.first
             val vorherigesEnde = fundstellen.map { it.second.last }
                 .filter { it < position }.maxOrNull()?.plus(1) ?: 0
@@ -115,7 +142,13 @@ object UnterlagenErkennung {
             ).find(danach)
 
             val relativ = monatsAnzahl?.takeIf { it in 1..24 && Regex("""\b(?:letzten?|vergangenen?|last|past)\b""").containsMatchIn(danach) }
+            val monatRelativ = monatMitRelativjahr.find(danach)?.groupValues?.get(1)
+                ?.let(AssistentDatum::monatOhneJahr)
             val ausdruecklich = MonatsZeitraum.erkennen(danach)
+                ?: if (bezug != null && monatRelativ != null) {
+                    val schluessel = (bezug.year - 1) * 100 + monatRelativ
+                    schluessel..schluessel
+                } else null
             val zeitraum = ausdruecklich
                 ?: if (bezug != null && relativ != null) UnterlagenMonate.letzte(relativ, bezug) else null
             val aktuell = Regex("""\b(?:aktuellste[nrms]?|letzte[nrms]?|neueste[nrms]?|latest|most recent)\b""")
@@ -123,20 +156,30 @@ object UnterlagenErkennung {
             val kalenderjahr = jahresTreffer?.groups?.get("jahr")?.value?.toIntOrNull()
                 ?: Regex("""^\s*[:(-]?\s*(20\d{2})\b""").find(danach)?.groupValues?.get(1)?.toIntOrNull()
             val monate = zeitraum?.let { UnterlagenMonate.bereich(it.first, it.last).size }
-            UnterlagenAnforderung(
+            val jahre = if (art in setOf("Steuerbescheid", "Steuererklärung", "Lohnsteuerbescheinigung")) {
+                jahresliste.find(danach)?.groupValues?.get(1)?.let { jahresangabe ->
+                    jahrZahl.findAll(jahresangabe).map { it.value.toInt() }.distinct().toList()
+                }.orEmpty()
+            } else emptyList()
+            val anforderung = UnterlagenAnforderung(
                 dokumentenart = art,
                 anzahl = monate?.takeIf { it > 0 } ?: anzahl,
                 neuesteZuerst = neueste || aktuell,
                 jahr = if (zeitraum == null && relativ == null) kalenderjahr else null,
-                relativeMonate = relativ,
-                ersatzBezugsdatum = relativ != null && ausdruecklich == null && schreibdatum == null && bezug != null,
+                relativeMonate = relativ ?: if (monatRelativ != null && bezug == null) 1 else null,
+                ersatzBezugsdatum = schreibdatum == null && bezug != null &&
+                    (relativ != null && ausdruecklich == null || monatRelativ != null && jahresRelativ.containsMatchIn(danach)),
                 monatVon = zeitraum?.first,
                 monatBis = zeitraum?.last,
                 namensFilter = Regex("""\b(?:person|arbeitgeber|kontoinhaber|arbeitnehmer|bank|kreditgeber|vertragsinhaber)\s*[:=]\s*["„]([^"“”]{2,100})["“”]""")
                     .findAll(danach).map { it.groupValues[1].trim() }.joinToString(" ").ifBlank { null },
-                pflicht = !Regex("""\b(?:optional|gegebenenfalls|ggf|bei bedarf|if applicable)\b""")
+                mehrerePersonen = beidePersonen.containsMatchIn(davor + " " + danach),
+                pflicht = !Regex("""\b(?:optional|gegebenenfalls|ggf|falls|sofern|bei bedarf|folgt spaeter|if applicable)\b""")
                     .containsMatchIn(davor.takeLast(28) + " " + danach.take(75))
             )
+            if (jahre.isEmpty()) listOf(anforderung)
+            else jahre.map { jahr -> anforderung.copy(jahr = jahr, anzahl = 1,
+                id = "$art:$jahr", titel = "$art $jahr") }
         }
     }
 

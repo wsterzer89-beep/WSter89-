@@ -2,14 +2,21 @@ package de.dokumentenpilot.app
 
 internal class MappenCheckliste(mappe: UnterlagenMappe, dokumente: List<Pair<String, String>>, texte: Map<String, String> = emptyMap()) {
     data class Punkt(val anforderung: UnterlagenAnforderung, val dokumente: List<Pair<String, String>>,
-        val fehlendeMonate: Set<Int>) {
+        val fehlendeMonate: Set<Int>, val nachweiseProPerson: Map<String, Set<Int>> = emptyMap(),
+        val unterschiedlicheMonate: Int? = null) {
         val benoetigt = (anforderung.anzahl ?: 1).coerceAtLeast(1)
         val monatsAbdeckung = UnterlagenMonate.erwartet(anforderung).size.takeIf { it > 0 }
             ?.minus(fehlendeMonate.size)
         val erfuellt = when {
+            anforderung.mehrerePersonen -> nachweiseProPerson.size == 2 &&
+                nachweiseProPerson.values.all { monate ->
+                    val erwartet = UnterlagenMonate.erwartet(anforderung)
+                    if (erwartet.isNotEmpty()) monate.containsAll(erwartet)
+                    else anforderung.relativeMonate == null && monate.size >= benoetigt
+                }
             monatsAbdeckung != null -> fehlendeMonate.isEmpty()
             anforderung.relativeMonate != null || anforderung.monatVon != null || anforderung.monatBis != null -> false
-            else -> dokumente.size >= benoetigt
+            else -> (unterschiedlicheMonate ?: dokumente.size) >= benoetigt
         }
     }
 
@@ -23,7 +30,15 @@ internal class MappenCheckliste(mappe: UnterlagenMappe, dokumente: List<Pair<Str
             .mapNotNull { id -> nachId[id]?.let { id to it } }
         val monate = UnterlagenMonate.erwartet(punkt)
         val art = SynonymKatalog.kanonischeArt(punkt.dokumentenart) ?: punkt.dokumentenart
+        val lohn = art in setOf("Gehaltsabrechnungen", "Einkommensnachweis")
+        val nachweiseProPerson = if (lohn) zugeordnet.mapNotNull { (id, titel) ->
+            val text = texte[id].orEmpty()
+            UnterlagenSuche.abrechnungPerson(text)?.let { it to UnterlagenMonate.dokument(art, titel, text) }
+        }.groupBy({ it.first }, { it.second }).mapValues { (_, werte) -> werte.flatten().toSet() } else emptyMap()
         val abgedeckt = when {
+            punkt.mehrerePersonen -> if (nachweiseProPerson.size == 2)
+                nachweiseProPerson.values.reduce { links, rechts -> links intersect rechts }
+            else emptySet()
             monate.isEmpty() -> emptySet()
             art == "Kontoauszüge" -> {
                 val konten = zugeordnet.mapNotNull { KontoAbdeckung.konto(texte[it.first].orEmpty()) }.distinct()
@@ -41,7 +56,12 @@ internal class MappenCheckliste(mappe: UnterlagenMappe, dokumente: List<Pair<Str
                 UnterlagenMonate.dokument(art, titel, texte[id].orEmpty())
             }.toSet()
         }
-        Punkt(punkt, zugeordnet, monate - abgedeckt)
+        val gemesseneMonate = if (lohn && (punkt.anzahl ?: 1) > 1) {
+            if (nachweiseProPerson.size > 1) 0 else zugeordnet.flatMap { (id, titel) ->
+                UnterlagenMonate.dokument(art, titel, texte[id].orEmpty())
+            }.toSet().size
+        } else null
+        Punkt(punkt, zugeordnet, monate - abgedeckt, nachweiseProPerson, gemesseneMonate)
     }
     private val zugeordnet = punkte.flatMap { it.dokumente }.map { it.first }.toHashSet()
     val weitere = mappeDokumente.filterNot { it.first in zugeordnet }
