@@ -31,4 +31,11 @@
   <string name="checklist_archive_description">Associer des documents existants à ce dossier.</string>
   <string name="checklist_original_in_archive">L’original reste dans les archives.</string>
   <string name="checklist_auto_linked">%1$d documents associés</string>
+  <string name="checklist_month_coverage">%1$d mois sur %2$d couverts</string>
+  <string name="checklist_missing_months">Mois manquants : %1$s</string>
+  <string name="checklist_reference_missing">La date de référence ou la période est incertaine. Vérifiez-les manuellement.</string>
+  <string name="request_choose_archive">Sélectionner un document dans les archives</string>
+  <string name="request_analyse">Analyser la demande</string>
+  <string name="request_no_requirements">Aucune exigence détectée. Vous pouvez ajouter des éléments manuellement.</string>
+  <string name="scan_result_missing">Le scanner ne renvoie ni PDF lisible ni images.</string>
 </resources>

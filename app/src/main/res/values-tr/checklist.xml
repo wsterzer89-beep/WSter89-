@@ -31,4 +31,11 @@
   <string name="checklist_archive_description">Mevcut belgeleri bu klasöre bağlayın.</string>
   <string name="checklist_original_in_archive">Orijinal arşivde kalır.</string>
   <string name="checklist_auto_linked">Bağlanan belge: %1$d</string>
+  <string name="checklist_month_coverage">%2$d aydan %1$d ay mevcut</string>
+  <string name="checklist_missing_months">Eksik aylar: %1$s</string>
+  <string name="checklist_reference_missing">Referans tarihi veya dönem belirsiz. Elle kontrol edin.</string>
+  <string name="request_choose_archive">Arşivden belge seç</string>
+  <string name="request_analyse">Talep yazısını analiz et</string>
+  <string name="request_no_requirements">Gereksinimler bulunamadı. Listeye elle madde ekleyebilirsiniz.</string>
+  <string name="scan_result_missing">Tarayıcı okunabilir PDF veya görüntü döndürmedi.</string>
 </resources>

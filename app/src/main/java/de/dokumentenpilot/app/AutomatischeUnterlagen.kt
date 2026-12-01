@@ -1,7 +1,8 @@
 package de.dokumentenpilot.app
 
 internal object AutomatischeUnterlagen {
-    data class Vorschlag(val id: String, val titel: String, val arten: Set<String>, val inMappe: Boolean)
+    data class Vorschlag(val id: String, val titel: String, val arten: Set<String>, val inMappe: Boolean,
+        val deckung: Map<String, Set<Int>> = emptyMap(), val datum: Int? = null)
 
     fun vorschlagen(
         dokumente: List<Pair<String, String>>, texte: Map<String, String>,
@@ -18,7 +19,12 @@ internal object AutomatischeUnterlagen {
                 .filter { it.vorschlag }.forEach { kandidat ->
                     val bisher = treffer[kandidat.id]
                     treffer[kandidat.id] = Vorschlag(kandidat.id, kandidat.titel,
-                        bisher?.arten.orEmpty() + art, kandidat.inMappe)
+                        bisher?.arten.orEmpty() + art, kandidat.inMappe,
+                        bisher?.deckung.orEmpty() + (art to UnterlagenMonate.dokument(
+                            SynonymKatalog.kanonischeArt(anforderung.dokumentenart) ?: anforderung.dokumentenart,
+                            kandidat.titel, texte[kandidat.id].orEmpty())),
+                        AssistentSuche.steuerjahr(kandidat.titel, texte[kandidat.id].orEmpty())
+                            .takeIf { anforderung.dokumentenart == "Steuerbescheid" } ?: bisher?.datum)
                     if (bisher == null && kandidat.id !in bestaetigt) gefunden(kandidat.id to kandidat.titel)
                 }
         }
@@ -29,7 +35,8 @@ internal object AutomatischeUnterlagen {
     }
 
     fun eindeutigeZuordnungen(
-        mappe: UnterlagenMappe, vorschlaege: List<Vorschlag>, vorhandeneIds: Set<String>
+        mappe: UnterlagenMappe, vorschlaege: List<Vorschlag>, vorhandeneIds: Set<String>,
+        titel: Map<String, String> = emptyMap(), texte: Map<String, String> = emptyMap()
     ): List<Vorschlag> {
         val jePunkt = vorschlaege.filter { it.id in vorhandeneIds }
             .flatMap { vorschlag -> vorschlag.arten.map { it to vorschlag } }
@@ -42,6 +49,42 @@ internal object AutomatischeUnterlagen {
             val verfuegbar = jePunkt[punkt.schluessel].orEmpty().filter {
                 it.id !in belegt && mappe.nachweisErlaubt(punkt.schluessel, it.id)
             }.distinctBy { it.id }
+            val monate = UnterlagenMonate.erwartet(punkt)
+            val art = SynonymKatalog.kanonischeArt(punkt.dokumentenart) ?: punkt.dokumentenart
+            if (monate.isNotEmpty()) {
+                val bereits = belegt.flatMap { id ->
+                    UnterlagenMonate.dokument(art, titel[id].orEmpty(), texte[id].orEmpty())
+                }.toSet()
+                return@flatMap (monate - bereits).mapNotNull { monat ->
+                    verfuegbar.filter { monat in it.deckung[punkt.schluessel].orEmpty() }
+                        .singleOrNull()?.takeIf { it.arten.size == 1 }
+                }.distinctBy { it.id }
+            }
+            if (punkt.relativeMonate != null) return@flatMap emptyList()
+            if (art in setOf("Gehaltsabrechnungen", "Kontoauszüge") && (punkt.anzahl ?: 1) > 1) {
+                val alteMonate = belegt.flatMap { id ->
+                    UnterlagenMonate.dokument(art, titel[id].orEmpty(), texte[id].orEmpty())
+                }.toSet()
+                val nachMonat = verfuegbar.flatMap { kandidat ->
+                    kandidat.deckung[punkt.schluessel].orEmpty().filterNot { it in alteMonate }.map { it to kandidat }
+                }.groupBy({ it.first }, { it.second })
+                val eindeutig = nachMonat.toSortedMap(compareByDescending { it }).values.mapNotNull {
+                    it.singleOrNull()?.takeIf { kandidat -> kandidat.arten.size == 1 }
+                }.distinctBy { it.id }
+                return@flatMap if (punkt.neuesteZuerst || eindeutig.size <= freiePlaetze)
+                    eindeutig.take(freiePlaetze) else emptyList()
+            }
+            if (punkt.neuesteZuerst && freiePlaetze == 1 && verfuegbar.isNotEmpty()) {
+                val datiert = verfuegbar.mapNotNull { kandidat ->
+                    val datum = kandidat.datum ?: kandidat.deckung[punkt.schluessel]?.maxOrNull()
+                    datum?.let { it to kandidat }
+                }
+                val neuestes = datiert.maxOfOrNull { it.first }
+                if (datiert.size == verfuegbar.size) {
+                    return@flatMap listOfNotNull(datiert.filter { it.first == neuestes }
+                        .singleOrNull()?.second?.takeIf { it.arten.size == 1 })
+                }
+            }
             // Competing documents and candidates spanning several checklist items need a user choice.
             if (verfuegbar.size <= freiePlaetze) verfuegbar.filter { it.arten.size == 1 } else emptyList()
         }

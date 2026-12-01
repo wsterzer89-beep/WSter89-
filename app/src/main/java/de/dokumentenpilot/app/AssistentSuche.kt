@@ -5,7 +5,7 @@ object AssistentSuche {
     private fun abbruchPruefen() = AssistentFortschritt.abbruchPruefen()
 
     private val steuerKontext = Regex(
-        """(?i)(?:veranlagungszeitraum|steuerjahr|einkommensteuer\s+f(?:ü|ue)r|f(?:ü|ue)r\s+das\s+jahr)\s*[:=-]?\s*(20\d{2})(?!\d)"""
+        """(?i)(?:veranlagungszeitraum|veranlagungsjahr|steuerjahr|einkommensteuer\s+f(?:ü|ue)r|f(?:ü|ue)r\s+das\s+jahr)\s*[:=-]?\s*(20\d{2})(?!\d)"""
     )
     private val steuerTitel = Regex(
         """(?i)(?:einkommensteuerbescheid|steuerbescheid|steuererkl(?:ä|ae)rung)\s*[:=-]?\s*(20\d{2})(?!\d)"""
@@ -17,6 +17,10 @@ object AssistentSuche {
         if (imInhalt.isNotEmpty()) return imInhalt.singleOrNull()
         val inUeberschrift = steuerTitel.findAll(text).map { it.groupValues[1].toInt() }.distinct().toList()
         if (inUeberschrift.isNotEmpty()) return inUeberschrift.singleOrNull()
+        val titelNormal = titel.replace('_', ' ').replace('-', ' ')
+        steuerKontext.findAll(titelNormal).map { it.groupValues[1].toInt() }.distinct().toList().let {
+            if (it.isNotEmpty()) return it.singleOrNull()
+        }
         return jahrImTitel.findAll(titel).map { it.groupValues[1].toInt() }.distinct().singleOrNull()
     }
 

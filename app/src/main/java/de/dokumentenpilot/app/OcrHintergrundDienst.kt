@@ -227,8 +227,6 @@ class OcrHintergrundDienst : Service() {
                             }, vorSpeichern = { pruefen() }, gespeichert = { nummer, gesamt ->
                                 fortschritt(nummer, gesamt)
                             })
-                        val anforderungen = if (auftrag.mappe != null)
-                            UnterlagenErkennung.anforderungenErkennen(erkannt.text) else emptyList()
                         pruefen()
                         if (!dokumentIdVorhanden(id)) throw InterruptedException()
                         synchronized(OcrIndexBestand) {
@@ -245,7 +243,9 @@ class OcrHintergrundDienst : Service() {
                         }
                         if (dokumentIdVorhanden(id)) {
                             auftrag.mappe?.let {
-                                if (anforderungen.isNotEmpty()) runCatching { mappeErgaenzen(it, anforderungen) }
+                                if (erkannt.text.isNotBlank()) runCatching {
+                                    Anforderungsschreiben.zuordnen(this, it, id, erkannt.text) { pruefen() }
+                                }
                             }
                         }
                         if (!erkannt.unvollstaendig) stand.loeschen()
@@ -298,17 +298,6 @@ class OcrHintergrundDienst : Service() {
         } catch (e: Exception) {
             datei.failWrite(ausgabe)
             throw e
-        }
-    }
-
-    private fun mappeErgaenzen(id: String, anforderungen: List<UnterlagenAnforderung>) {
-        UnterlagenMappen(this).aendern(id) { mappe ->
-            for (anforderung in anforderungen) {
-                val art = anforderung.dokumentenart
-                if (art in mappe.entferntePunkte || mappe.anforderungen.any { it.schluessel == art }) continue
-                mappe.anforderungen.add(anforderung)
-                if (art !in mappe.angeforderteUnterlagen) mappe.angeforderteUnterlagen.add(art)
-            }
         }
     }
 

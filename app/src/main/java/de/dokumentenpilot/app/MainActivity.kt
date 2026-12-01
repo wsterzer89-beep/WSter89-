@@ -11,6 +11,7 @@ import java.util.Locale
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.content.IntentSender
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -28,6 +29,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.widget.doAfterTextChanged
 import androidx.core.content.FileProvider
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
@@ -405,7 +407,7 @@ class MainActivity : Activity() {
 
     private var externerImport: ExterneImportSerie? = null
     private var externerImportDialog: AlertDialog? = null
-    private var externerImportUngueltig = false
+    private var externerImportFehler: Int? = null
     private var importArbeitsdialog: AlertDialog? = null
     private var emailExportId: String? = null
     private val emailExportAnfrage = 9013
@@ -417,7 +419,7 @@ class MainActivity : Activity() {
         val serie = runCatching {
             ExterneImportSerie(ExternerImport.quellen(intent, setOf("$packageName.fileprovider", "$packageName.familienkopie")))
         }.getOrNull()
-        if (serie == null) externerImportUngueltig = true else externerImport = serie
+        if (serie == null) externerImportFehler = R.string.external_import_invalid else externerImport = serie
         return true
     }
 
@@ -452,7 +454,7 @@ class MainActivity : Activity() {
         val serie = externerImport
         externerImport = null
         importArbeitBeenden()
-        externerImportUngueltig = false
+        externerImportFehler = null
         // Cancelling a remote provider call may wait on Binder.
         if (serie?.aktiv == true) Thread { serie.signal.cancel() }.start()
         externerImportDialog?.dismiss()
@@ -462,9 +464,9 @@ class MainActivity : Activity() {
 
     private fun externenImportFortsetzen() {
         if (!entsperrt || !appImVordergrund || isFinishing || isDestroyed) return
-        if (externerImportUngueltig) {
-            externerImportUngueltig = false
-            meldung(getString(R.string.external_import_invalid))
+        externerImportFehler?.let {
+            externerImportFehler = null
+            meldung(getString(it))
         }
         val serie = externerImport ?: return
         if (serie.aktiv) return
@@ -481,7 +483,8 @@ class MainActivity : Activity() {
             if (serie.signal.isCanceled) return@Runnable
             val mappen = runCatching { UnterlagenMappen(context).laden() }.getOrDefault(mutableListOf())
             val ergebnis = runCatching {
-                ExternerImport.laden(context.contentResolver, quelle, serie.signal, standard, ::bildZuPdf, ::importVorschau)
+                ExternerImport.laden(context.contentResolver, quelle, serie.signal, standard, ::bildZuPdf,
+                    ::scanSeitenZuPdf, ::importVorschau)
             }
             val datei = ergebnis.getOrNull()
             runOnUiThread {
@@ -619,7 +622,7 @@ class MainActivity : Activity() {
                 (serie.letzterFehler?.let { "\n\n" + getString(it) } ?: ""))
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 serie.checklistenZiel?.mappe?.let { id ->
-                    if (entsperrt && appImVordergrund) archivAenderungEinlesen { mappenStartenAnzeigen(id) }
+                    if (entsperrt && appImVordergrund) archivAenderungEinlesen { mappenMitTextAnzeigen(id) }
                 }
             }.create().apply {
                 externerImportDialog = this
@@ -4026,7 +4029,8 @@ class MainActivity : Activity() {
                     AlertDialog.Builder(this)
                         .setTitle(getString(R.string.home_choose_request))
                         .setItems(
-                            arrayOf(getString(R.string.home_take_photo), getString(R.string.home_upload_file))
+                            arrayOf(getString(R.string.home_take_photo), getString(R.string.home_upload_file),
+                                getString(R.string.request_choose_archive))
                         ) { _, auswahl ->
                             when (auswahl) {
                                 0 -> {
@@ -4034,6 +4038,7 @@ class MainActivity : Activity() {
                                 }
                                 1 -> importDateiWaehlen(ImportZiel(mappenImportKategorie, neueMappe.id, anforderung = true),
                                     arrayOf("application/pdf", "image/jpeg", "image/png"))
+                                2 -> anforderungAusArchiv(neueMappe.id)
                             }
                         }
                         .setNegativeButton(getString(R.string.home_cancel), null)
@@ -4042,6 +4047,97 @@ class MainActivity : Activity() {
             }
             .setNegativeButton(getString(R.string.home_cancel), null)
             .sitzungDialogAnzeigen()
+    }
+
+    private fun mappenMitTextAnzeigen(id: String) {
+        val zugeordnet = UnterlagenMappen(this).laden().firstOrNull { it.id == id }
+            ?.manuelleNachweise?.values?.flatten().orEmpty()
+        ocrBeiBedarf(zugeordnet) { mappenStartenAnzeigen(id) }
+    }
+
+    private fun anforderungAusArchiv(mappeId: String) {
+        val ordner = UnterlagenMappen(this).laden()
+        val mappenProDokument = ordner.flatMap { mappe -> mappe.dokumentIds.map { it to mappe.name } }
+            .groupBy({ it.first }, { it.second })
+        val eintraege = dokumente.distinctBy { it.first }.map { (id, titel) ->
+            val kontext = (listOf(kategorieAnzeigename(kategorieVon(id))) + mappenProDokument[id].orEmpty()).joinToString(" · ")
+            id to "$titel\n$kontext"
+        }
+        val inhalt = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val suche = EditText(this).apply { setHint(R.string.checklist_filter); setSingleLine() }
+        val liste = android.widget.ListView(this)
+        inhalt.addView(suche)
+        inhalt.addView(liste, LinearLayout.LayoutParams(-1, dp(320)))
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.request_choose_archive).setView(inhalt)
+            .setNegativeButton(android.R.string.cancel) { _, _ -> mappenMitTextAnzeigen(mappeId) }.create()
+        var gefiltert = eintraege
+        fun filtern(anfrage: String) {
+            gefiltert = eintraege.filter { it.second.contains(anfrage, ignoreCase = true) }
+            liste.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_list_item_1, gefiltert.map { it.second })
+        }
+        suche.doAfterTextChanged { filtern(it.toString().trim()) }
+        liste.setOnItemClickListener { _, _, position, _ ->
+            val (id, titel) = gefiltert[position]
+            val generation = ocrGeneration
+            archivArbeiter.execute {
+                val vorschau = runCatching {
+                    val pdf = dokumentEntschluesseln(id)
+                    try { importVorschau(pdf) } finally { pdf.fill(0) }
+                }.getOrNull()
+                runOnUiThread {
+                    if (!dialog.isShowing || !assistentFenster.erlaubt() || generation != ocrGeneration) {
+                        vorschau?.recycle()
+                        return@runOnUiThread
+                    }
+                    val bild = android.widget.ImageView(this).apply {
+                        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                        setImageBitmap(vorschau)
+                        minimumHeight = dp(180)
+                    }
+                    val bestaetigen = AlertDialog.Builder(this).setTitle(titel.substringBefore('\n'))
+                        .setView(bild).setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(R.string.request_analyse) { _, _ ->
+                            dialog.dismiss()
+                            archivAnforderungAnalysieren(id, mappeId)
+                        }.create()
+                    bestaetigen.setOnDismissListener { bild.setImageDrawable(null); vorschau?.recycle() }
+                    assistentFenster.zeigen(bestaetigen)
+                }
+            }
+        }
+        filtern("")
+        assistentFenster.zeigen(dialog)
+    }
+
+    private fun archivAnforderungAnalysieren(id: String, mappeId: String) {
+        val generation = ocrGeneration
+        val arbeit = AssistentArbeitsanzeige(this)
+        arbeit.phase(R.string.assistant_request)
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.request_analyse).setView(arbeit.layout)
+            .setNegativeButton(android.R.string.cancel) { _, _ -> mappenMitTextAnzeigen(mappeId) }.create()
+        val abgebrochen = java.util.concurrent.atomic.AtomicBoolean()
+        dialog.setOnDismissListener { abgebrochen.set(true) }
+        assistentFenster.zeigen(dialog)
+        archivArbeiter.execute {
+            fun pruefen() { if (abgebrochen.get() || generation != ocrGeneration || !appImVordergrund)
+                throw InterruptedException() }
+            val ergebnis = runCatching {
+                pruefen()
+                val index = if (ocrDatei(id).isFile) OcrIndexBestand.validiertenTextLesen(this, id, ocrWarteschlange) else null
+                val text = index ?: dokumentEntschluesseln(id).let { pdf ->
+                    try { OcrHilfe.textAusPdfMitFortschritt(this, pdf) { _, _ -> pruefen() }.text }
+                    finally { pdf.fill(0) }
+                }
+                pruefen()
+                Anforderungsschreiben.zuordnen(this, mappeId, id, text, ::pruefen)
+            }.getOrNull()
+            runOnUiThread {
+                if (!dialog.isShowing || !assistentFenster.erlaubt() || generation != ocrGeneration) return@runOnUiThread
+                dialog.dismiss()
+                if (ergebnis?.checklistenpunkte().isNullOrEmpty()) meldung(getString(R.string.request_no_requirements))
+                mappenMitTextAnzeigen(mappeId)
+            }
+        }
     }
 
     private fun markensymbol() = android.widget.ImageView(this).apply {
@@ -4310,9 +4406,8 @@ class MainActivity : Activity() {
             GmsDocumentScannerOptions.Builder()
                 .setGalleryImportAllowed(!einzelFoto)
                 .setPageLimit(if (einzelFoto) 1 else 30)
-                .setResultFormats(
-                    GmsDocumentScannerOptions.RESULT_FORMAT_PDF
-                )
+                .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_PDF,
+                    GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
                 .setScannerMode(
                     if (einzelFoto) GmsDocumentScannerOptions.SCANNER_MODE_BASE else GmsDocumentScannerOptions.SCANNER_MODE_FULL
                 )
@@ -4589,9 +4684,9 @@ class MainActivity : Activity() {
     private fun importQuelleUebernehmen(requestCode: Int, data: Intent?, ziel: ImportZiel) {
         val quellen = runCatching {
             if (requestCode == IMPORT_SCAN) {
-                val uri = checkNotNull(GmsDocumentScanningResult.fromActivityResultIntent(data)?.pdf?.uri)
-                require(uri.scheme == "content")
-                listOf(ExternerImport.Quelle(uri, "application/pdf", scan = true))
+                val scan = runCatching { GmsDocumentScanningResult.fromActivityResultIntent(data) }.getOrNull()
+                val bilder = scan?.pages.orEmpty().map { it.imageUri }
+                listOf(ExternerImport.scanQuelle(scan?.pdf?.uri, data?.data, bilder, packageName))
             } else {
                 val clip = data?.clipData
                 val anzahl = clip?.itemCount ?: 0
@@ -4604,11 +4699,12 @@ class MainActivity : Activity() {
             }
         }.getOrNull()
         externenImportVerwerfen()
-        if (quellen == null) externerImportUngueltig = true
+        if (quellen == null) externerImportFehler = if (requestCode == IMPORT_SCAN)
+            R.string.scan_result_missing else R.string.import_source_unavailable
         else externerImport = ExterneImportSerie(quellen).apply {
             anhangKategorie = ziel.kategorie
             anhangMappe = ziel.mappe
-            checklistenZiel = ziel.takeIf { it.mappe != null && !it.anforderung }
+            checklistenZiel = ziel.takeIf { it.mappe != null }
             anforderung = ziel.anforderung
         }
         // Android may deliver the picker result before the activity has resumed.
@@ -4669,11 +4765,33 @@ class MainActivity : Activity() {
     private fun datenEntschluesseln(daten: ByteArray): ByteArray =
         ArchivKryptografie.entschluesseln(daten, schluesselHolen(erzeugenErlaubt = false))
 
-    private fun bildZuPdf(daten: ByteArray): ByteArray {
+    private fun bildZuPdf(daten: ByteArray): ByteArray = pdfAusBildern(1) { daten }
+
+    private fun scanSeitenZuPdf(uris: List<Uri>, signal: android.os.CancellationSignal): ByteArray =
+        pdfAusBildern(uris.size, loeschen = true) { index ->
+            signal.throwIfCanceled()
+            ExternerImport.rohdaten(contentResolver, ExternerImport.Quelle(uris[index], "image/jpeg", scan = true),
+                signal, ExternerImport.MAX_BYTES).daten
+        }
+
+    private fun pdfAusBildern(anzahl: Int, loeschen: Boolean = false, lesen: (Int) -> ByteArray): ByteArray {
+        val pdf = PdfDocument()
+        try {
+            for (index in 0 until anzahl) {
+                val daten = lesen(index)
+                try { bildSeite(pdf, index + 1, daten) } finally { if (loeschen) daten.fill(0) }
+            }
+            return ByteArrayOutputStream().use { pdf.writeTo(it); it.toByteArray() }
+        } finally { pdf.close() }
+    }
+
+    private fun bildSeite(pdf: PdfDocument, nummer: Int, daten: ByteArray) {
         // Read dimensions first to avoid allocating a full camera-resolution bitmap.
         val grenzen = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(daten, 0, daten.size, grenzen)
-        require(grenzen.outWidth > 0 && grenzen.outHeight > 0) { "Bild nicht lesbar" }
+        require(grenzen.outWidth in 1..20000 && grenzen.outHeight in 1..20000 &&
+            grenzen.outWidth.toLong() * grenzen.outHeight <= 60_000_000 &&
+            grenzen.outMimeType in setOf("image/jpeg", "image/png")) { "Bild nicht lesbar" }
         var sample = 1
         while (maxOf(grenzen.outWidth, grenzen.outHeight) / sample >= 3200) {
             sample *= 2
@@ -4692,24 +4810,16 @@ class MainActivity : Activity() {
         val breite = (bitmap.width * faktor).toInt().coerceAtLeast(1)
         val hoehe = (bitmap.height * faktor).toInt().coerceAtLeast(1)
 
-        val pdf = PdfDocument()
         try {
             val seite = pdf.startPage(
-                PdfDocument.PageInfo.Builder(breite, hoehe, 1).create()
+                PdfDocument.PageInfo.Builder(breite, hoehe, nummer).create()
             )
             val ziel = android.graphics.Rect(
                 0, 0, breite, hoehe
             )
             seite.canvas.drawBitmap(bitmap, null, ziel, null)
             pdf.finishPage(seite)
-
-            val ausgabe = ByteArrayOutputStream()
-            pdf.writeTo(ausgabe)
-            return ausgabe.toByteArray()
-        } finally {
-            pdf.close()
-            bitmap.recycle()
-        }
+        } finally { bitmap.recycle() }
     }
 
     private fun dokumenteLaden() {

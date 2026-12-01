@@ -57,6 +57,24 @@ class ExternerImportTest {
         } finally { scan.freigeben() }
     }
 
+    @Test fun scanErgebnisUnterstuetztDirekteUrisUndGeordneteBildseiten() {
+        val pdf = Uri.parse("content://scanner/synthetic.pdf")
+        val erste = Uri.parse("content://scanner/page-1.jpg")
+        val zweite = Uri.parse("content://scanner/page-2.jpg")
+        val direkt = ExternerImport.scanQuelle(null, pdf, emptyList(), context.packageName)
+        assertEquals(pdf, direkt.uri)
+        assertTrue(direkt.scan)
+        val bilder = ExternerImport.scanQuelle(null, null, listOf(erste, zweite), context.packageName)
+        assertEquals(listOf(erste, zweite), bilder.seiten)
+        assertEquals("image/jpeg", bilder.mime)
+        val bevorzugt = ExternerImport.scanQuelle(pdf, null, listOf(erste), context.packageName)
+        assertEquals(pdf, bevorzugt.uri)
+        assertEquals("application/pdf", bevorzugt.mime)
+        assertTrue(runCatching {
+            ExternerImport.scanQuelle(null, Uri.parse("file:///synthetic.pdf"), emptyList(), context.packageName)
+        }.isFailure)
+    }
+
     @Test fun emlUndReinerTextWerdenNichtMehrAlsDokumentimportAngeboten() {
         for (typ in listOf("message/rfc822", "text/plain")) {
             val senden = Intent(Intent.ACTION_SEND).setType(typ).setPackage(context.packageName)
@@ -84,7 +102,7 @@ class ExternerImportTest {
             val abgebrochen = CancellationSignal().apply { cancel() }
             assertTrue(runCatching {
                 ExternerImport.laden(context.contentResolver, ExternerImport.Quelle(uri, "application/pdf"),
-                    abgebrochen, "Dokument", { error("Canceled") }, { error("Canceled") })
+                    abgebrochen, "Dokument", { error("Canceled") }, pdfVorschau = { error("Canceled") })
             }.exceptionOrNull() is android.os.OperationCanceledException)
         } finally {
             pfad.delete()

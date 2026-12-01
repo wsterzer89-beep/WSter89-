@@ -136,9 +136,17 @@ internal class MappenOberflaeche(
         }
     }
 
-    private fun mappeOeffnen(mappe: UnterlagenMappe) {
+    private fun mappeOeffnen(mappe: UnterlagenMappe, texteBereit: Boolean = false) {
         if (!zugriffErlaubt()) return
-        val checkliste = MappenCheckliste(mappe, dokumente)
+        if (!texteBereit) {
+            val zeitNachweise = mappe.checklistenpunkte().filter { it.monatVon != null }
+                .flatMap { mappe.manuelleNachweise[it.schluessel].orEmpty() }.distinct()
+            if (zeitNachweise.isNotEmpty()) {
+                texteLaden(zeitNachweise) { mappeOeffnen(mappe, texteBereit = true) }
+                return
+            }
+        }
+        val checkliste = MappenCheckliste(mappe, dokumente, ocrTexte)
         val zustand = darstellung.getOrPut(mappe.id) { MappenDarstellung() }
         val inhalt = spalte()
         val kopf = spalte().apply { setPadding(dp(16), dp(4), dp(16), dp(4)) }
@@ -260,7 +268,19 @@ internal class MappenOberflaeche(
                                 val art = if (!punkt.pflicht && status != R.string.checklist_optional)
                                     " · " + activity.getString(R.string.checklist_optional) else ""
                                 addView(text("$symbol $label$art", 13f).apply { setTextColor(statusfarbe) })
-                                if (eintrag.benoetigt > 1 || faltbar)
+                                val monatsAbdeckung = eintrag.monatsAbdeckung
+                                if (monatsAbdeckung != null) {
+                                    val format = java.time.format.DateTimeFormatter.ofPattern("MMM uuuu",
+                                        resources.configuration.locales[0])
+                                    val fehlend = eintrag.fehlendeMonate.joinToString { monat ->
+                                        java.time.YearMonth.of(monat / 100, monat % 100).format(format)
+                                    }
+                                    addView(text(activity.getString(R.string.checklist_month_coverage,
+                                        monatsAbdeckung, UnterlagenMonate.erwartet(punkt).size), 13f))
+                                    if (fehlend.isNotEmpty()) addView(text(activity.getString(R.string.checklist_missing_months, fehlend), 13f))
+                                } else if (punkt.relativeMonate != null || punkt.monatVon != null || punkt.monatBis != null) {
+                                    addView(text(activity.getString(R.string.checklist_reference_missing), 13f))
+                                } else if (eintrag.benoetigt > 1 || faltbar)
                                     addView(text(activity.getString(R.string.checklist_document_count,
                                         eintrag.dokumente.size, eintrag.benoetigt), 13f))
                                 punkt.beschreibung?.takeIf { offen }?.let { addView(text(it, 13f)) }
@@ -638,11 +658,11 @@ internal class MappenOberflaeche(
                         if (fehlend.isEmpty()) R.string.assistant_not_found else R.string.assistant_no_verified_hit
                     } else R.string.assistant_analysis_done)
                     val ids = kandidaten.map { it.first }.toSet()
-                    if (AutomatischeUnterlagen.eindeutigeZuordnungen(mappe, treffer, ids).isNotEmpty()) {
+                    if (AutomatischeUnterlagen.eindeutigeZuordnungen(mappe, treffer, ids, kandidaten.toMap(), gesichert).isNotEmpty()) {
                         val automatisch = mutableSetOf<String>()
                         runCatching {
                             verwaltung.aendern(mappe.id) { aktuell ->
-                                val auswahl = AutomatischeUnterlagen.eindeutigeZuordnungen(aktuell, treffer, ids)
+                                val auswahl = AutomatischeUnterlagen.eindeutigeZuordnungen(aktuell, treffer, ids, kandidaten.toMap(), gesichert)
                                 AutomatischeUnterlagen.uebernehmen(aktuell, auswahl, ids)
                                 automatisch.addAll(auswahl.map { it.id })
                             }
@@ -654,9 +674,7 @@ internal class MappenOberflaeche(
                                 if (automatisch.isNotEmpty()) Toast.makeText(activity,
                                     activity.getString(R.string.checklist_auto_linked, automatisch.size),
                                     Toast.LENGTH_SHORT).sicherZeigen()
-                                val weitere = treffer.filterNot { it.id in automatisch }
-                                if (weitere.isEmpty()) mappeOeffnen(aktuell)
-                                else suchErgebnisAnzeigen(aktuell, weitere, fehlend.size)
+                                mappeOeffnen(aktuell)
                             }
                         }.onFailure {
                             anzeige.fertig(R.string.assistant_work_failed)
@@ -664,7 +682,7 @@ internal class MappenOberflaeche(
                             weiter.setOnClickListener { dialog.dismiss(); passendeDokumenteSuchen(mappe) }
                         }
                     } else {
-                        weiter.setOnClickListener { dialog.dismiss(); suchErgebnisAnzeigen(mappe, treffer, fehlend.size) }
+                        weiter.setOnClickListener { dialog.dismiss(); mappeOeffnen(mappe) }
                     }
                     if (fehlend.isNotEmpty() && ocrStarten != null) {
                         ocr.visibility = android.view.View.VISIBLE
@@ -681,63 +699,6 @@ internal class MappenOberflaeche(
         }
         dialog.setOnDismissListener { arbeit.interrupt() }
         arbeit.start()
-    }
-
-    private fun suchErgebnisAnzeigen(mappe: UnterlagenMappe, treffer: List<AutomatischeUnterlagen.Vorschlag>, fehlend: Int) {
-        if (!zugriffErlaubt()) return
-
-        if (treffer.isEmpty()) {
-            Toast.makeText(
-                activity,
-                activity.getString(if (fehlend == 0) R.string.assistant_not_found else R.string.assistant_no_verified_hit),
-                Toast.LENGTH_LONG
-            ).sicherZeigen()
-            mappeOeffnen(mappe)
-            return
-        }
-
-        val punkte = mappe.checklistenpunkte().associateBy { it.schluessel }
-        val moeglichkeiten = treffer.flatMap { vorschlag ->
-            vorschlag.arten.filter { it in punkte && vorschlag.id !in mappe.manuelleNachweise[it].orEmpty() }
-                .map { art -> vorschlag.copy(arten = setOf(art)) }
-        }
-        if (moeglichkeiten.isEmpty()) {
-            mappeOeffnen(mappe)
-            return
-        }
-        val markiert = BooleanArray(moeglichkeiten.size)
-
-        AlertDialog.Builder(activity)
-            .setTitle(activity.getString(R.string.ui_text_053))
-            .setMultiChoiceItems(
-                moeglichkeiten.map { vorschlag ->
-                    val details = punkte.getValue(vorschlag.arten.single()).anzeigeTitel
-                    val ort = if (vorschlag.inMappe) " · " + activity.getString(R.string.checklist_in_folder) else ""
-                    "${vorschlag.titel}\n$details$ort"
-                }.toTypedArray(),
-                markiert
-            ) { _, position, ausgewaehlt ->
-                markiert[position] = ausgewaehlt
-            }
-            .setPositiveButton(activity.getString(R.string.ui_text_054)) { _, _ ->
-                if (!zugriffErlaubt()) return@setPositiveButton
-                val auswahl = moeglichkeiten.filterIndexed { index, _ -> markiert[index] }
-                if (auswahl.isEmpty()) {
-                    mappeOeffnen(mappe)
-                    return@setPositiveButton
-                }
-                val ids = archivDokumente().map { it.first }.toSet()
-                runCatching {
-                    verwaltung.aendern(mappe.id) { aktuell ->
-                        AutomatischeUnterlagen.uebernehmen(aktuell, auswahl, ids)
-                    }
-                }.onSuccess { aktuell -> if (aktuell == null) anzeigen() else mappeOeffnen(aktuell) }
-                    .onFailure { Toast.makeText(activity, R.string.assistant_work_failed, Toast.LENGTH_SHORT).sicherZeigen() }
-            }
-            .setNegativeButton(activity.getString(R.string.ui_text_000)) { _, _ ->
-                mappeOeffnen(mappe)
-            }
-            .sicherZeigen()
     }
 
     private fun dokumenteHinzufuegen(mappe: UnterlagenMappe) {

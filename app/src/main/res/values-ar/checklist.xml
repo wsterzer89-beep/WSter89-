@@ -31,4 +31,11 @@
   <string name="checklist_archive_description">ربط المستندات الموجودة بهذا المجلد.</string>
   <string name="checklist_original_in_archive">يبقى الأصل في الأرشيف.</string>
   <string name="checklist_auto_linked">المستندات المرتبطة: %1$d</string>
+  <string name="checklist_month_coverage">تتوفر مستندات %1$d من %2$d أشهر</string>
+  <string name="checklist_missing_months">الأشهر الناقصة: %1$s</string>
+  <string name="checklist_reference_missing">التاريخ المرجعي أو الفترة غير واضحين. راجعهما يدويًا.</string>
+  <string name="request_choose_archive">اختر مستندًا من الأرشيف</string>
+  <string name="request_analyse">تحليل خطاب الطلب</string>
+  <string name="request_no_requirements">لم يتم اكتشاف متطلبات. يمكنك إضافة عناصر يدويًا.</string>
+  <string name="scan_result_missing">لم يعرض الماسح ملف PDF مقروءًا أو صور صفحات.</string>
 </resources>

@@ -17,8 +17,8 @@ object AssistentDatum {
         "dezember" to 12, "dez" to 12
     )
 
-    private fun datumAusText(text: String): Int? {
-        val klein = text.lowercase().replace('_', ' ')
+    internal fun datumAusText(text: String): Int? {
+        val klein = text.lowercase(java.util.Locale.ROOT).replace('_', ' ')
             .replace("ä", "ae").replace("ö", "oe").replace("ü", "ue")
 
         val vollesDatum = Regex(
@@ -72,18 +72,19 @@ object AssistentDatum {
         dateiname: String,
         ocrText: String
     ): Int? {
-        val text = UnterlagenErkennung.ocrTextNormalisieren(ocrText)
+        val text = ocrText.replace(Regex("""(?<=\p{L})-\h*\R\s*(?=\p{L})"""), "")
+            .lineSequence().joinToString("\n", transform = UnterlagenErkennung::ocrTextNormalisieren)
         // OCR legt die Zeitangabe häufig in die Folgezeile; Kopfzeilen
         // nicht als Abrechnungsmonat fehlinterpretieren.
         val zeilen = text.replace(
-            Regex("""(abrechnungsmonat|abrechnungszeitraum|abrechnungsperiode)\s*[:=-]?\s*\R\s*"""),
+            Regex("""(abrechnungsmonat|abrechnungszeitraum|abrechnungsperiode|lohnmonat|bezugsmonat)\s*[:=-]?\s*\R\s*"""),
             "$1 "
         )
         val zeitraum = Regex(
-            """\b(?:abrechnungsmonat|abrechnungszeitraum|abrechnungsperiode)\s*[:=-]?\s*([^\r\n]{1,60})"""
+            """\b(?:abrechnungsmonat|abrechnungszeitraum|abrechnungsperiode|lohnmonat|bezugsmonat)\s*[:=-]?\s*([^\r\n]{1,60})"""
         )
         val titel = Regex(
-            """\b(?:gehalts|lohn|entgelt|verdienst|bezüge|bezuege)abrechnung\b\s*(?:(?:für|fuer)\s+)?[:=-]?\s*([\p{L}\d][^\r\n]{0,59})"""
+            """\b(?:(?:gehalts|lohn|entgelt|verdienst|bezüge|bezuege)abrechnung|bezügemitteilung|bezuegemitteilung)\b\s*(?:(?:für|fuer)\s+)?[:=-]?\s*([\p{L}\d][^\r\n]{0,59})"""
         )
 
         for (muster in listOf(zeitraum, titel)) {
@@ -101,7 +102,7 @@ object AssistentDatum {
         // Gehaltsabrechnungen ohne explizite Periodenkennung kommen
         // häufig mit OCR-Zeilenumbruch nach dem Titel.
         val einfacherTitel = Regex(
-            """\b(?:gehalts|lohn|entgelt|verdienst|bezüge|bezuege)abrechnung\b\s*(?:(?:für|fuer)\s+)?([\p{L}\d][^\r\n]{0,45})"""
+            """\b(?:(?:gehalts|lohn|entgelt|verdienst|bezüge|bezuege)abrechnung|bezügemitteilung|bezuegemitteilung)\b\s*(?:(?:für|fuer)\s+)?([\p{L}\d][^\r\n]{0,45})"""
         )
         einfacherTitel.findAll(zeilen).forEach { treffer ->
             val periodentext = treffer.groupValues[1].trim()
@@ -111,6 +112,23 @@ object AssistentDatum {
             }
         }
         return datumAusText(dateiname)
+    }
+
+    fun kontoauszugsmonate(dateiname: String, ocrText: String): Set<Int> {
+        val perioden = Regex("""(?im)\b(?:auszugszeitraum|buchungszeitraum|zeitraum|kontoauszug\s+(?:vom|für|fuer))\s*[:=]?\s*([^\r\n]{1,100})""")
+        val zeilen = perioden.findAll(ocrText).map { it.groupValues[1] }.toList() + dateiname.replace('_', ' ')
+        for (zeile in zeilen) {
+            MonatsZeitraum.erkennen(zeile)?.takeUnless { it.isEmpty() }?.let {
+                return UnterlagenMonate.bereich(it.first, it.last)
+            }
+            val grenzen = zeile.split(Regex("""\s+(?:bis|to|[-–—])\s+"""), limit = 2)
+            if (grenzen.size == 2) {
+                val von = datumAusText(grenzen[0])
+                val bis = datumAusText(grenzen[1])
+                if (von != null && bis != null) return UnterlagenMonate.bereich(von, bis)
+            }
+        }
+        return setOfNotNull(kontoauszugsmonat(dateiname, ocrText))
     }
 
     fun kontoauszugsmonat(

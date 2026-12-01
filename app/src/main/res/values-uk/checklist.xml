@@ -31,4 +31,11 @@
   <string name="checklist_archive_description">Пов’яжіть наявні документи з цією папкою.</string>
   <string name="checklist_original_in_archive">Оригінал залишиться в архіві.</string>
   <string name="checklist_auto_linked">Пов’язано документів: %1$d</string>
+  <string name="checklist_month_coverage">Покрито %1$d із %2$d місяців</string>
+  <string name="checklist_missing_months">Відсутні місяці: %1$s</string>
+  <string name="checklist_reference_missing">Дата відліку або період неясні. Перевірте вручну.</string>
+  <string name="request_choose_archive">Вибрати документ з архіву</string>
+  <string name="request_analyse">Проаналізувати запит</string>
+  <string name="request_no_requirements">Вимоги не розпізнано. Додайте пункти вручну.</string>
+  <string name="scan_result_missing">Сканер не повернув читабельного PDF або зображень.</string>
 </resources>

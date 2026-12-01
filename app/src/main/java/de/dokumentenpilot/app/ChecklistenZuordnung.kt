@@ -35,14 +35,12 @@ internal object ChecklistenZuordnung {
                 !UnterlagenSuche.istAnforderungsschreiben(titel, text) &&
                 artWoerter.all { it in titelSuchtext || it in inhaltsSuchtext }
             val suchtext = "$titelSuchtext $inhaltsSuchtext"
-            val zeitraum = if (anforderung.monatVon != null && anforderung.monatBis != null) {
-                val monat = when (kanonisch) {
-                    "Gehaltsabrechnungen" -> AssistentDatum.abrechnungsmonat(titel, text)
-                    "Kontoauszüge" -> AssistentDatum.kontoauszugsmonat(titel, text)
-                    else -> AssistentDatum.dokumentMonat(titel, text)
-                }
-                monat != null && monat in anforderung.monatVon..anforderung.monatBis
-            } else true
+            val monate = UnterlagenMonate.erwartet(anforderung)
+            val zeitraum = when {
+                monate.isNotEmpty() -> UnterlagenMonate.dokument(kanonisch ?: art, titel, text).any { it in monate }
+                anforderung.relativeMonate != null -> false
+                else -> anforderung.monatVon == null && anforderung.monatBis == null
+            }
             val jahrPasst = when {
                 jahr == null -> true
                 kanonisch == "Steuerbescheid" || kanonisch == "Steuererklärung" ->

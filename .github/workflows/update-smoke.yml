@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: b270f66ce5e4d72665dfdf02afb5f385ac2e4dd0
+          ref: c2f3e55288cd33070f71712d1c4bac02683daf48
           path: baseline
       - uses: actions/setup-java@v4
         with:
@@ -52,7 +52,7 @@ jobs:
             adb shell am start -W -n de.dokumentenpilot.app/.MainActivity
             adb shell "run-as de.dokumentenpilot.app sh -c 'mkdir -p files; echo synthetic-upgrade-marker > files/upgrade-marker.txt'"
             adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell am instrument -w -e class de.dokumentenpilot.app.FamilienUpdateDatenTest -e familyUpgrade seed de.dokumentenpilot.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/familien-update-seed.log"
+            adb shell am instrument -w -e class de.dokumentenpilot.app.FamilienUpdateDatenTest#verschluesseltesArchivUndFreigabenUeberstehenUpdate -e familyUpgrade seed de.dokumentenpilot.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/familien-update-seed.log"
             grep -F 'OK (1 test)' "$RUNNER_TEMP/familien-update-seed.log"
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell "run-as de.dokumentenpilot.app cat files/upgrade-marker.txt" | grep -Fx synthetic-upgrade-marker
@@ -60,7 +60,7 @@ jobs:
             gradle connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.familyUpgrade=verify --no-daemon
             adb install app/build/outputs/apk/debug/app-debug.apk
             adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell am instrument -w -e class de.dokumentenpilot.app.FamilienUpdateDatenTest -e familyUpgrade seed de.dokumentenpilot.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/ocr-background-seed.log"
+            adb shell am instrument -w -e class de.dokumentenpilot.app.FamilienUpdateDatenTest#verschluesseltesArchivUndFreigabenUeberstehenUpdate -e familyUpgrade seed de.dokumentenpilot.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/ocr-background-seed.log"
             grep -F 'OK (1 test)' "$RUNNER_TEMP/ocr-background-seed.log"
             adb shell pm grant de.dokumentenpilot.app android.permission.POST_NOTIFICATIONS
             adb shell locksettings set-pin 482619

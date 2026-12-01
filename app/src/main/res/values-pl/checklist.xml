@@ -31,4 +31,11 @@
   <string name="checklist_archive_description">Powiąż istniejące dokumenty z tym folderem.</string>
   <string name="checklist_original_in_archive">Oryginał pozostaje w archiwum.</string>
   <string name="checklist_auto_linked">Powiązane dokumenty: %1$d</string>
+  <string name="checklist_month_coverage">Uwzględniono %1$d z %2$d miesięcy</string>
+  <string name="checklist_missing_months">Brakujące miesiące: %1$s</string>
+  <string name="checklist_reference_missing">Data odniesienia lub okres są niejasne. Sprawdź je ręcznie.</string>
+  <string name="request_choose_archive">Wybierz dokument z archiwum</string>
+  <string name="request_analyse">Przeanalizuj pismo</string>
+  <string name="request_no_requirements">Nie wykryto wymagań. Możesz dodać pozycje ręcznie.</string>
+  <string name="scan_result_missing">Skaner nie zwrócił czytelnego PDF ani obrazów.</string>
 </resources>

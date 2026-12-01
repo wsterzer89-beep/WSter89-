@@ -24,7 +24,7 @@ internal object ExternerImport {
     enum class Grund { FORMAT, BESCHAEDIGT, ZU_GROSS }
     class Ungueltig(val grund: Grund) : IllegalArgumentException()
 
-    data class Quelle(val uri: Uri, val mime: String?, val scan: Boolean = false)
+    data class Quelle(val uri: Uri, val mime: String?, val scan: Boolean = false, val seiten: List<Uri> = emptyList())
 
     enum class Format(val mime: String) { PDF("application/pdf"), JPEG("image/jpeg"), PNG("image/png") }
 
@@ -76,7 +76,7 @@ internal object ExternerImport {
             val name = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
             if (name < 0 || cursor.isNull(name)) null else cursor.getString(name)
         }
-        val mime = if (quelle.scan) "application/pdf" else resolver.getType(quelle.uri)
+        val mime = if (quelle.scan) quelle.mime else resolver.getType(quelle.uri)
         val daten = checkNotNull(resolver.openAssetFileDescriptor(quelle.uri, "r", abbruch)).use { fd ->
             if (fd.length > grenze) throw Ungueltig(Grund.ZU_GROSS)
             val poll = StructPollfd().apply {
@@ -98,13 +98,37 @@ internal object ExternerImport {
         return Rohdatei(angezeigt, mime, daten)
     }
 
+    fun scanQuelle(pdf: Uri?, direkt: Uri?, seiten: List<Uri>, paket: String): Quelle {
+        fun erlaubt(uri: Uri) = uri.scheme == ContentResolver.SCHEME_CONTENT &&
+            !uri.authority.isNullOrBlank() && uri.authority !in setOf("$paket.fileprovider", "$paket.familienkopie")
+        val bilder = seiten.takeIf { it.size <= 30 && it.all(::erlaubt) }.orEmpty()
+        val primaer = pdf?.takeIf(::erlaubt) ?: direkt?.takeIf(::erlaubt)
+        require(primaer != null || bilder.isNotEmpty())
+        return Quelle(primaer ?: bilder.first(), if (primaer == null) "image/jpeg" else if (pdf == primaer) "application/pdf" else null,
+            scan = true, seiten = bilder)
+    }
+
     fun laden(
         resolver: ContentResolver, quelle: Quelle, abbruch: CancellationSignal, standardName: String,
-        bildZuPdf: (ByteArray) -> ByteArray, pdfVorschau: (ByteArray) -> Bitmap
+        bildZuPdf: (ByteArray) -> ByteArray, scanSeitenZuPdf: ((List<Uri>, CancellationSignal) -> ByteArray)? = null,
+        pdfVorschau: (ByteArray) -> Bitmap
     ): Datei {
         val grenze = if (quelle.scan) MAX_SCAN_BYTES else MAX_BYTES
-        val roh = rohdaten(resolver, quelle, abbruch, grenze)
-        return pdfAufbereiten(roh, quelle.mime, abbruch, standardName, bildZuPdf, pdfVorschau, grenze)
+        fun vorbereiten(roh: Rohdatei, mime: String?) =
+            pdfAufbereiten(roh, mime, abbruch, standardName, bildZuPdf, pdfVorschau, grenze)
+        if (!quelle.scan || quelle.mime != "image/jpeg" || quelle.seiten.isEmpty()) {
+            try {
+                return vorbereiten(rohdaten(resolver, quelle, abbruch, grenze), quelle.mime)
+            } catch (fehler: Exception) {
+                abbruch.throwIfCanceled()
+                if (quelle.seiten.isEmpty() || scanSeitenZuPdf == null) throw fehler
+            }
+        }
+        val umwandeln = checkNotNull(scanSeitenZuPdf)
+        val pdf = try { umwandeln(quelle.seiten, abbruch) } catch (_: IllegalArgumentException) {
+            throw Ungueltig(Grund.BESCHAEDIGT)
+        }
+        return vorbereiten(Rohdatei(null, "application/pdf", pdf), "application/pdf")
     }
 
     fun pdfAufbereiten(

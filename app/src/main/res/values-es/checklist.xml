@@ -31,4 +31,11 @@
   <string name="checklist_archive_description">Vincula documentos existentes a esta carpeta.</string>
   <string name="checklist_original_in_archive">El original permanece en el archivo.</string>
   <string name="checklist_auto_linked">%1$d documentos vinculados</string>
+  <string name="checklist_month_coverage">%1$d de %2$d meses cubiertos</string>
+  <string name="checklist_missing_months">Meses pendientes: %1$s</string>
+  <string name="checklist_reference_missing">La fecha de referencia o el periodo no están claros. Revísalos manualmente.</string>
+  <string name="request_choose_archive">Seleccionar documento del archivo</string>
+  <string name="request_analyse">Analizar la solicitud</string>
+  <string name="request_no_requirements">No se detectaron requisitos. Puedes añadir elementos manualmente.</string>
+  <string name="scan_result_missing">El escáner no devolvió un PDF legible ni imágenes.</string>
 </resources>

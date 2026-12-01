@@ -12,7 +12,8 @@ data class UnterlagenAnforderung(
     val id: String? = null,
     val titel: String? = null,
     val beschreibung: String? = null,
-    val pflicht: Boolean = true
+    val pflicht: Boolean = true,
+    val relativeMonate: Int? = null
 ) {
     val schluessel: String get() = id ?: dokumentenart
     val anzeigeTitel: String get() = titel ?: dokumentenart
@@ -74,6 +75,7 @@ object UnterlagenErkennung {
     )
 
     fun anforderungenErkennen(text: String): List<UnterlagenAnforderung> {
+        val bezug = UnterlagenMonate.bezug(text)
         val inhalt = ocrTextNormalisieren(text).replace(Regex("""\b(?:mind|min)\.\s*"""), "mindestens ")
         val fundstellen = SynonymKatalog.fundstellen(inhalt).distinctBy { it.first }
         val trennzeichen = Regex("""[;•]|[.!?](?:\s|$)""")
@@ -96,7 +98,7 @@ object UnterlagenErkennung {
             val mengenNachher = mengeDanach.find(danach)
             val nachherWort = mengenNachher?.groupValues?.get(1)
             val anzahlNachher = nachherWort?.toIntOrNull() ?: zahlen[nachherWort]
-            val monatsAnzahl = if (art == "Gehaltsabrechnungen")
+            val monatsAnzahl = if (art in setOf("Gehaltsabrechnungen", "Kontoauszüge"))
                 periodenAnzahl(monatsMenge.find(danach)) else null
             val jahresAnzahl = if (art in setOf("Steuererklärung", "Steuerbescheid", "Jahresabschluss"))
                 periodenAnzahl(jahresMenge.find(danach)) else null
@@ -105,15 +107,24 @@ object UnterlagenErkennung {
                 treffer?.let { Regex("""\bletzten?\b""").containsMatchIn(it.value) } == true
 
             val jahresTreffer = Regex(
-                """(?i)\b(?:aus|für|fuer|von|im|jahr|steuerjahr|veranlagungsjahr)\s+(?:dem\s+|das\s+)?(?:jahr\s+)?(?<jahr>20\d{2})\b"""
+                """(?i)\b(?:aus|für|fuer|von|im|jahr|steuerjahr|veranlagungsjahr)\s+(?:dem\s+|das\s+)?(?:jahr\s+|steuerjahr\s+|veranlagungsjahr\s+)?(?<jahr>20\d{2})\b"""
             ).find(danach)
 
-            val zeitraum = MonatsZeitraum.erkennen(danach)
+            val relativ = monatsAnzahl?.takeIf { it in 1..24 && Regex("""\b(?:letzten?|vergangenen?|last|past)\b""").containsMatchIn(danach) }
+            val ausdruecklich = MonatsZeitraum.erkennen(danach)
+            val zeitraum = ausdruecklich
+                ?: if (bezug != null && relativ != null) UnterlagenMonate.letzte(relativ, bezug) else null
+            val aktuell = Regex("""\b(?:aktuellste[nrms]?|letzte[nrms]?|neueste[nrms]?|latest|most recent)\b""")
+                .let { it.containsMatchIn(davor.takeLast(28)) || it.containsMatchIn(danach.take(32)) }
+            val kalenderjahr = jahresTreffer?.groups?.get("jahr")?.value?.toIntOrNull()
+                ?: Regex("""^\s*[:(-]?\s*(20\d{2})\b""").find(danach)?.groupValues?.get(1)?.toIntOrNull()
+            val monate = zeitraum?.let { UnterlagenMonate.bereich(it.first, it.last).size }
             UnterlagenAnforderung(
                 dokumentenart = art,
-                anzahl = anzahl,
-                neuesteZuerst = neueste,
-                jahr = if (zeitraum == null) jahresTreffer?.groups?.get("jahr")?.value?.toIntOrNull() else null,
+                anzahl = monate?.takeIf { it > 0 } ?: anzahl,
+                neuesteZuerst = neueste || aktuell,
+                jahr = if (zeitraum == null && relativ == null) kalenderjahr else null,
+                relativeMonate = relativ,
                 monatVon = zeitraum?.first,
                 monatBis = zeitraum?.last,
                 namensFilter = Regex("""\b(?:person|arbeitgeber|kontoinhaber)\s*[:=]\s*["„]([^"“”]{2,100})["“”]""")

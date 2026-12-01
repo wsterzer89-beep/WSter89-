@@ -1,0 +1,16 @@
+# Unterlagenzusammenstellung und Scanner-Rückgabe
+
+| Beobachtung | Ursache im Quellcode | Korrektur und reproduzierbarer Test |
+| --- | --- | --- |
+| Gehaltsabrechnungen fehlen oder mehrere Kopien zählen | `UnterlagenErkennung` verwandelte relative Monatsangaben in eine bloße Anzahl. `AutomatischeUnterlagen` wertete die Kapazität eines Punkts anhand der Dokumentzahl aus. `AssistentDatum` verlor beim Normalisieren Zeilengrenzen zwischen Abrechnungs- und Auszahlungsdatum. | `UnterlagenMonate` ermittelt die abgeschlossenen Monate vor einem eindeutigen Schreibdatum. Die Zuordnung arbeitet pro Monat. `UnterlagenAbnahmeTest` prüft drei unterschiedliche Abrechnungen, Teilabdeckung, konkurrierende Kopien und ein fehlendes Bezugsdatum. |
+| Kontoauszüge fehlen | Der Matcher prüfte beim Dokument nur einen Monat. | `AssistentDatum` wertet einen bezeichneten Auszugszeitraum und Datumsspannen aus. `UnterlagenAbnahmeTest.kontoauszugKannMehrereMonateAbdecken` prüft einen Quartalsauszug und einen weiteren Monatsauszug. |
+| Steuerbescheid fehlt oder falsches Jahr | Die Anforderung erkannte nur bestimmte Einleitungen vor der Jahreszahl. Bei mehreren Zahlen im Dateinamen fehlte die Unterscheidung zwischen Steuerjahr und Datum der Ausstellung. | `UnterlagenErkennung` und `AssistentSuche` werten Steuerjahr und Veranlagungszeitraum vorrangig aus. `UnterlagenAbnahmeTest.veranlagungsjahrUndKeineVorlageAlsNachweis` vergleicht mehrere Jahre und ein irreführendes Anforderungsschreiben. |
+| Keine Auswahl eines archivierten Anforderungsschreibens | Der Quellendialog in `MainActivity` bot ausschließlich Kamera und Datei. Beim OCR-Abschluss wurden nur Punkte angelegt. | Die Archivauswahl zeigt Titel, Kategorie und Mappe mit Suche und geschützter Vorschau. Die Analyse nutzt vorhandenen Text oder lokale OCR. `Anforderungsschreiben` verarbeitet Archivwahl und OCR-Abschluss über dieselbe Zuordnung. `FamilienUpdateDatenTest.archivAnforderungVerknuepftNachweiseOhneWeitereArchivdatei` prüft die gespeicherte Zuordnung und den unveränderten Archivkatalog. |
+| Scanner meldet „Die Freigabe enthält keine lesbaren Dokumente“ | `importQuelleUebernehmen` verlangte vor jeder Dateiprüfung ein GMS-PDF-Objekt. Bei fehlendem Objekt verwendete der interne Scannerzweig den Fehlerstatus der externen Teilen-Funktion. Die gemeinsame Import- und Speicherpipeline begann erst nach dieser Prüfung. | Die Scanner-Rückgabe erlaubt ein GMS-PDF, eine direkte Content-URI oder geordnete Bildseiten. Falls das GMS-PDF nicht gelesen werden kann, können Bildseiten ein PDF bilden. Format-, Größen- und Vorschauprüfung, Duplikatwarnung und verschlüsselte Ablage gelten weiterhin. `ExternerImportTest` prüft die Auswahl der Rückgabequelle, das Ablehnen einer Datei-URI sowie den synthetischen textlosen Mehrseitenscan. Der physische Scanner und seine konkrete Rückgabe beim gemeldeten Fehler sind auf einem Gerät zu prüfen. |
+
+Widersprüchliche Zeiträume und relative Zeitangaben ohne eindeutiges
+Schreibdatum brauchen eine Prüfung. Treffen mehrere Abrechnungen auf
+denselben Monat zu, bleibt die Auswahl beim Nutzer. Personenvorgaben
+werden über explizite Merkmale ausgewertet. Das System leitet aus einer
+Datumsspanne keine lückenlose Abdeckung einzelner Buchungstage oder eine
+Zuordnung zu mehreren Bankkonten ab.

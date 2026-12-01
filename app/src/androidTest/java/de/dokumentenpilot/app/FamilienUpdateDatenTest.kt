@@ -31,6 +31,35 @@ class FamilienUpdateDatenTest {
         if (phase == "seed") vorbereiten() else pruefen()
     }
 
+    @Test fun archivAnforderungVerknuepftNachweiseOhneWeitereArchivdatei() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("familyUpgrade") == "verify")
+        val dokumente = FamilienArchivDaten.indexLesen(context)
+        val quelle = java.util.UUID.randomUUID().toString() + ".dp"
+        val lohn = java.util.UUID.randomUUID().toString() + ".dp"
+        val verzeichnis = File(context.filesDir, "dokumente")
+        val mappen = UnterlagenMappen(context)
+        val vorhanden = mappen.laden()
+        val neu = mappen.neueMappe("Synthetische Abnahmemappe")
+        val katalog = dokumente + listOf(quelle to "Anforderungsschreiben.pdf", lohn to "Lohnabrechnung März 2025.pdf")
+        try {
+            verzeichnis.resolve(id).copyTo(verzeichnis.resolve(quelle))
+            verzeichnis.resolve(id).copyTo(verzeichnis.resolve(lohn))
+            FamilienArchivDaten.indexSpeichern(context, katalog)
+            mappen.speichern((vorhanden + neu).toMutableList())
+            val result = checkNotNull(Anforderungsschreiben.zuordnen(context, neu.id, quelle,
+                "Schreibdatum: 15.04.2025\nBitte reichen Sie Gehaltsabrechnungen der letzten drei Monate ein.") {})
+            assertEquals(listOf(lohn), result.manuelleNachweise["Gehaltsabrechnungen"])
+            assertEquals(listOf(lohn), result.dokumentIds)
+            assertEquals(katalog.toSet(), FamilienArchivDaten.indexLesen(context).toSet())
+            assertEquals(listOf(lohn), mappen.laden().first { it.id == neu.id }.dokumentIds)
+        } finally {
+            FamilienArchivDaten.indexSpeichern(context, dokumente)
+            mappen.speichern(vorhanden)
+            verzeichnis.resolve(quelle).delete()
+            verzeichnis.resolve(lohn).delete()
+        }
+    }
+
     private fun vorbereiten() {
         // The fresh emulator uses the same alias and format as the installed baseline.
         val owner = FamilienGeraeteIdentitaet.laden().fingerprint

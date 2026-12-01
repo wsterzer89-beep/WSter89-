@@ -13,7 +13,8 @@ object SynonymKatalog {
         "Gehaltsabrechnungen" to setOf(
             "gehaltsabrechnung", "gehaltsabrechnungen", "lohnabrechnung",
             "lohnabrechnungen", "verdienstabrechnung", "verdienstabrechnungen",
-            "bezügeabrechnung", "bezügeabrechnungen", "entgeltabrechnung",
+            "bezügeabrechnung", "bezügeabrechnungen", "bezügemitteilung", "bezügemitteilungen",
+            "lohn- und gehaltsabrechnung", "entgeltabrechnung",
             "entgeltabrechnungen", "entgeltnachweis", "entgeltnachweise",
             "gehaltsnachweis", "gehaltsnachweise", "verdienstnachweis",
             "verdienstnachweise", "lohnnachweis", "lohnnachweise", "lohnzettel",
