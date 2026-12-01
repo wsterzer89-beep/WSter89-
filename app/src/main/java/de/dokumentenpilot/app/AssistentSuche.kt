@@ -438,54 +438,24 @@ object AssistentSuche {
         val synonymGruppen = woerter.map { wort ->
             DokumentTypErkennung.suchSynonyme(wort).map(::suchtext)
         }
-        val index = mutableMapOf<String, String>()
-        fun suchIndex(dokument: Pair<String, String>) = index.getOrPut(dokument.first) {
-            "${suchtext(dokument.second)} ${suchtext(ocrTexte[dokument.first].orEmpty())}"
-        }
-        val gesuchteTypen =
-            DokumentTypErkennung.passendeTypen(suchanfrage)
-
-        val allgemeineTypen = gesuchteTypen.filterNot {
-            it == "RECHNUNG" || it == "VERTRAG" ||
-                it == "BESCHEID"
-        }.toSet()
-
-        if (allgemeineTypen.isNotEmpty()) {
-            val typTreffer = dokumente.filter { dokument ->
-                abbruchPruefen()
-                val inhalt = suchIndex(dokument)
-
-                val passendeTypen =
-                    DokumentTypErkennung.passendeTypen(inhalt)
-
-                val suchbegriffePassen = synonymGruppen.all { gruppe ->
-                    gruppe.any { synonym -> inhalt.contains(synonym) }
-                }
-
-                (passendeTypen.any { it in allgemeineTypen } && suchbegriffePassen).also { geprueft(dokument) }
-            }
-
-            if (typTreffer.isNotEmpty()) {
-                return typTreffer
-            }
-        }
-
-        return dokumente.mapNotNull { dokument ->
+        val allgemeineTypen = DokumentTypErkennung.passendeTypen(suchanfrage) -
+            setOf("RECHNUNG", "VERTRAG", "BESCHEID")
+        val typTreffer = mutableListOf<Pair<String, String>>()
+        val treffer = dokumente.mapNotNull { dokument ->
             abbruchPruefen()
-            val inhalt = suchIndex(dokument)
-
-            val passt = synonymGruppen.all { gruppe -> gruppe.any { synonym -> inhalt.contains(synonym) } }
+            val titel = suchtext(dokument.second)
+            val index = "$titel ${suchtext(ocrTexte[dokument.first].orEmpty())}"
+            val passt = synonymGruppen.all { gruppe -> gruppe.any { it in index } }
             geprueft(dokument)
-            if (passt) {
-                val dateiname = suchtext(dokument.second)
-                val namensTreffer = woerter.count {
-                    dateiname.contains(it)
-                }
-                kandidat(dokument)
-                dokument to (woerter.size + namensTreffer * 3)
-            } else null
-        }.sortedByDescending { it.second }
-            .map { it.first }
+            if (!passt) return@mapNotNull null
+            if (allgemeineTypen.isNotEmpty() &&
+                DokumentTypErkennung.passendeTypen(index).any { it in allgemeineTypen }
+            ) typTreffer.add(dokument)
+            dokument to woerter.count { it in titel }
+        }
+        val auswahl = if (typTreffer.isNotEmpty()) typTreffer else treffer.sortedByDescending { it.second }.map { it.first }
+        auswahl.forEach(kandidat)
+        return auswahl
     }
 
 }
