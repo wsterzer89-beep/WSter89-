@@ -42,4 +42,5 @@
   <string name="request_use_existing">Dosya zaten arşivde. Mevcut belge bağlansın mı?</string>
   <string name="request_read_failed">Talep yazısı okunamadı veya analiz edilemedi.</string>
   <string name="scanner_camera_fallback">Belge tarayıcı kullanılamıyor. Kamera bir sayfa çekebilir.</string>
+  <string name="checklist_reference_assumed">Dönem mevcut aya göre belirlendi. Lütfen kontrol edin.</string>
 </resources>

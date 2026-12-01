@@ -42,4 +42,5 @@
   <string name="request_use_existing">Plik jest już w archiwum. Powiązać istniejący dokument?</string>
   <string name="request_read_failed">Nie udało się odczytać ani przeanalizować pisma.</string>
   <string name="scanner_camera_fallback">Skaner jest niedostępny. Aparat może zarejestrować jedną stronę.</string>
+  <string name="checklist_reference_assumed">Okres ustalono na podstawie bieżącego miesiąca. Sprawdź go.</string>
 </resources>

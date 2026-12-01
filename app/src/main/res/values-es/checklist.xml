@@ -42,4 +42,5 @@
   <string name="request_use_existing">El archivo ya está en el archivo local. ¿Vincular el documento existente?</string>
   <string name="request_read_failed">No se pudo leer o analizar la solicitud.</string>
   <string name="scanner_camera_fallback">Escáner no disponible. La cámara puede capturar una página.</string>
+  <string name="checklist_reference_assumed">Periodo estimado a partir del mes actual. Revísalo.</string>
 </resources>

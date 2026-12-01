@@ -277,6 +277,7 @@ internal class MappenOberflaeche(
                                     }
                                     addView(text(activity.getString(R.string.checklist_month_coverage,
                                         monatsAbdeckung, UnterlagenMonate.erwartet(punkt).size), 13f))
+                                    if (punkt.ersatzBezugsdatum) addView(text(activity.getString(R.string.checklist_reference_assumed), 13f))
                                     if (fehlend.isNotEmpty()) addView(text(activity.getString(R.string.checklist_missing_months, fehlend), 13f))
                                 } else if (punkt.relativeMonate != null || punkt.monatVon != null || punkt.monatBis != null) {
                                     addView(text(activity.getString(R.string.checklist_reference_missing), 13f))

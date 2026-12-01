@@ -7,6 +7,7 @@ internal object DokumentKlassifikation {
         Regex("""\b(?:vertragsnummer|sollzinssatz|tilgungsplan|laufzeit)\b""")
     )
     private val kreditGegenbelege = Regex("""\b(?:kreditangebot|finanzierungsangebot|kreditwerbung|kreditanfrage|vorvertragliche informationen|kreditvergleich|kontoauszug)\b""")
+    private val kreditSammelbegriff = Regex("""\b(?:kreditunterlagen|darlehensunterlagen)\b""")
     private val lohnGegenbelege = Regex("""\b(?:lohnsteuerbescheinigung|jahreslohnsteuerbescheinigung|gehaltsvorschau|musterabrechnung)\b""")
     private val umsatzMerkmale = listOf("buchungstag", "wertstellung", "anfangssaldo", "endsaldo", "auszugsnummer", "iban")
     private val umsatzTitel = Regex("""\b(?:kontoumsaetze|umsatzaufstellung|kontoübersicht|kontouebersicht|kontobewegungen|umsatzuebersicht)\b""")
@@ -23,7 +24,8 @@ internal object DokumentKlassifikation {
                 !lohnGegenbelege.containsMatchIn(kopf) && UnterlagenSuche.istGehaltsabrechnung(titel, text)
             "Einkommensnachweis" -> aliasImTitel || aliasImKopf || passt("Gehaltsabrechnungen", titel, text)
             "Kreditvertrag" -> !kreditGegenbelege.containsMatchIn(name) &&
-                (aliasImTitel || aliasImKopf && !kreditGegenbelege.containsMatchIn(kopf) ||
+                (SynonymKatalog.passt(art, name.replace(kreditSammelbegriff, "")) ||
+                    SynonymKatalog.passt(art, kopf.replace(kreditSammelbegriff, "")) && !kreditGegenbelege.containsMatchIn(kopf) ||
                     !kreditGegenbelege.containsMatchIn(kopf) && kreditAngaben.count { it.containsMatchIn(inhalt) } == kreditAngaben.size)
             "Kontoauszüge" -> aliasImTitel || aliasImKopf ||
                 umsatzTitel.containsMatchIn("$name $kopf") && umsatzMerkmale.count { it in inhalt } >= 3

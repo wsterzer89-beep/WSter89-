@@ -133,7 +133,8 @@ class UnterlagenMappen(private val context: Context) {
                             titel = eintrag.optString("titel").takeIf { !eintrag.isNull("titel") && it.isNotBlank() },
                             beschreibung = eintrag.optString("beschreibung").takeIf { !eintrag.isNull("beschreibung") && it.isNotBlank() },
                             pflicht = eintrag.optBoolean("pflicht", true),
-                            relativeMonate = eintrag.optInt("relativeMonate").takeIf { it in 1..24 }
+                            relativeMonate = eintrag.optInt("relativeMonate").takeIf { it in 1..24 },
+                            ersatzBezugsdatum = eintrag.optBoolean("ersatzBezugsdatum")
                         )
                     )
                 }
@@ -197,6 +198,7 @@ class UnterlagenMappen(private val context: Context) {
                         put("beschreibung", anforderung.beschreibung ?: JSONObject.NULL)
                         put("pflicht", anforderung.pflicht)
                         put("relativeMonate", anforderung.relativeMonate ?: JSONObject.NULL)
+                        put("ersatzBezugsdatum", anforderung.ersatzBezugsdatum)
                     })
                 }
             })

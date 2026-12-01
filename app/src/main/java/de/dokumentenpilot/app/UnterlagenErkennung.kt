@@ -13,7 +13,8 @@ data class UnterlagenAnforderung(
     val titel: String? = null,
     val beschreibung: String? = null,
     val pflicht: Boolean = true,
-    val relativeMonate: Int? = null
+    val relativeMonate: Int? = null,
+    val ersatzBezugsdatum: Boolean = false
 ) {
     val schluessel: String get() = id ?: dokumentenart
     val anzeigeTitel: String get() = titel ?: dokumentenart
@@ -75,7 +76,8 @@ object UnterlagenErkennung {
     )
 
     fun anforderungenErkennen(text: String, ersatzBezug: java.time.YearMonth? = null): List<UnterlagenAnforderung> {
-        val bezug = UnterlagenMonate.bezug(text) ?: ersatzBezug?.takeUnless {
+        val schreibdatum = UnterlagenMonate.bezug(text)
+        val bezug = schreibdatum ?: ersatzBezug?.takeUnless {
             Regex("""(?im)^\s*(?:schreibdatum|datum|stand)\s*[:=]?\s*\d""").containsMatchIn(text.take(2000))
         }
         val inhalt = ocrTextNormalisieren(text).replace(Regex("""\b(?:mind|min)\.\s*"""), "mindestens ")
@@ -127,10 +129,13 @@ object UnterlagenErkennung {
                 neuesteZuerst = neueste || aktuell,
                 jahr = if (zeitraum == null && relativ == null) kalenderjahr else null,
                 relativeMonate = relativ,
+                ersatzBezugsdatum = relativ != null && ausdruecklich == null && schreibdatum == null && bezug != null,
                 monatVon = zeitraum?.first,
                 monatBis = zeitraum?.last,
-                namensFilter = Regex("""\b(?:person|arbeitgeber|kontoinhaber)\s*[:=]\s*["„]([^"“”]{2,100})["“”]""")
-                    .find(danach)?.groupValues?.get(1)?.trim()
+                namensFilter = Regex("""\b(?:person|arbeitgeber|kontoinhaber|arbeitnehmer|bank|kreditgeber|vertragsinhaber)\s*[:=]\s*["„]([^"“”]{2,100})["“”]""")
+                    .findAll(danach).map { it.groupValues[1].trim() }.joinToString(" ").ifBlank { null },
+                pflicht = !Regex("""\b(?:optional|gegebenenfalls|ggf|bei bedarf|if applicable)\b""")
+                    .containsMatchIn(davor.takeLast(28) + " " + danach.take(75))
             )
         }
     }

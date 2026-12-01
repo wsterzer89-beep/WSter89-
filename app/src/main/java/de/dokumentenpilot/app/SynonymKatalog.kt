@@ -126,7 +126,7 @@ object SynonymKatalog {
         "Kreditvertrag" to setOf("kreditvertrag", "kreditverträge",
             "darlehensvertrag", "darlehensverträge", "loan agreement", "verbraucherdarlehensvertrag",
             "ratenkreditvertrag", "immobilienfinanzierungsvertrag", "baufinanzierungsvertrag",
-            "finanzierungsvertrag", "kreditvereinbarung", "darlehensvereinbarung",
+            "finanzierungsvertrag", "kreditvereinbarung", "darlehensvereinbarung", "kreditunterlagen", "darlehensunterlagen",
             "contrat de prêt",
             "contrato de préstamo",
             "umowa kredytowa",

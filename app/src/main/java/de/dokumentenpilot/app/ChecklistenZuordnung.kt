@@ -45,6 +45,8 @@ internal object ChecklistenZuordnung {
                 jahr == null -> true
                 kanonisch == "Steuerbescheid" || kanonisch == "Steuererklärung" ->
                     AssistentSuche.steuerjahr(titel, text) == jahr
+                kanonisch in setOf("Gehaltsabrechnungen", "Kontoauszüge", "Einkommensnachweis") ->
+                    UnterlagenMonate.dokument(kanonisch ?: art, titel, text).any { it / 100 == jahr }
                 else -> jahr.toString() in suchwoerter(suchtext)
             }
             val namePasst = namensWoerter.isEmpty() || suchwoerter(suchtext).containsAll(namensWoerter)

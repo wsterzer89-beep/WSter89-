@@ -42,4 +42,5 @@
   <string name="request_use_existing">Файл уже есть в архиве. Связать существующий документ?</string>
   <string name="request_read_failed">Не удалось прочитать или проанализировать запрос.</string>
   <string name="scanner_camera_fallback">Сканер недоступен. Камера может снять одну страницу.</string>
+  <string name="checklist_reference_assumed">Период рассчитан от текущего месяца. Проверьте его.</string>
 </resources>

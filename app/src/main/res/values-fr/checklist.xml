@@ -42,4 +42,5 @@
   <string name="request_use_existing">Le fichier est déjà archivé. Lier le document existant ?</string>
   <string name="request_read_failed">La demande n’a pas pu être lue ou analysée.</string>
   <string name="scanner_camera_fallback">Scanner indisponible. La caméra peut capturer une page.</string>
+  <string name="checklist_reference_assumed">Période estimée à partir du mois actuel. Vérifiez-la.</string>
 </resources>

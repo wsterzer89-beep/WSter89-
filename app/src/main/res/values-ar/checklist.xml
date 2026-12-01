@@ -42,4 +42,5 @@
   <string name="request_use_existing">الملف موجود بالفعل في الأرشيف. هل تريد ربطه؟</string>
   <string name="request_read_failed">تعذرت قراءة خطاب الطلب أو تحليله.</string>
   <string name="scanner_camera_fallback">الماسح غير متاح. يمكن للكاميرا التقاط صفحة واحدة.</string>
+  <string name="checklist_reference_assumed">تم تقدير الفترة وفقًا للشهر الحالي. يرجى التحقق.</string>
 </resources>
