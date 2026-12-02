@@ -137,6 +137,81 @@ class AnmeldungEmailPraxisTest {
         }
     }
 
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
+    @Test fun hintergrundMenueZeigtDreiGetrennteSchalterUndDauern() {
+        pruefgeraet()
+        val prefs = context.getSharedPreferences(ArchivEinstellungen.NAMEN, 0)
+        val altePeers = prefs.getStringSet("weitere_peers", null)?.toSet()
+        val vertrauen = FamilienGeraeteVertrauen(context)
+        val rechte = FamilienHintergrundRechte(context)
+        val peers = (1..3).map { FamilienGeraeteIdentitaet.nurTransporttest().fingerprint }
+        val dauer = listOf(FamilienFreigabedauer.STUNDE, FamilienFreigabedauer.STUNDEN_4, FamilienFreigabedauer.AUS)
+        for ((i, peer) in peers.withIndex()) {
+            assertTrue(vertrauen.weiteresGeraetBestaetigen(peer))
+            assertTrue(vertrauen.geraeteNameSpeichern(peer, "Synthetisches Familienmitglied ${i + 1}"))
+            assertTrue(rechte.speichern(peer, dauer[i]))
+        }
+        try {
+            val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            try {
+                warte("credential before background access overview") { credentialSichtbar() }
+                pinEingeben()
+                warte("archive opened before family menu") { hatText(activity, R.string.home_archive_total, true) }
+                warte("open app menu") { sichtbareAnsicht {
+                    it.isClickable && it.contentDescription == activity.getString(R.string.home_menu) && it.performClick()
+                } }
+                warte("open family menu") { sichtbareAnsicht {
+                    it is android.widget.Button && activity.getString(R.string.family_sharing_title) in it.text && it.performClick()
+                } }
+                fun oeffnen() {
+                    warte("family security settings") { sichtbareAnsicht {
+                        it is android.widget.TextView && it.text.toString().endsWith("Einstellungen und Sicherheit") &&
+                            (it.parent as? android.view.View)?.performClick() == true
+                    } }
+                    warte("background access menu item") { sichtbareAnsicht {
+                        if (it !is android.widget.TextView || it.text.toString() != "Hintergrundzugriff") false
+                        else (it.parent as? android.widget.ListView)?.let { liste ->
+                            val position = liste.getPositionForView(it)
+                            position >= 0 && liste.performItemClick(it, position, liste.getItemIdAtPosition(position))
+                        } == true
+                    } }
+                }
+                fun pruefen() {
+                    warte("three disabled switches and disabled stop button") { sichtbareAnsicht { ansicht ->
+                        if (ansicht !is android.widget.Button || ansicht.text != "Alle Hintergrundzugriffe beenden" ||
+                            ansicht.isEnabled) false else {
+                            val inhalt = fensterInhalte().toList()
+                            val schalter = inhalt.filterIsInstance<android.widget.Switch>().filter {
+                                it.contentDescription?.startsWith("Hintergrundzugriff für Synthetisches Familienmitglied") == true
+                            }
+                            schalter.size == 3 && schalter.none { it.isChecked } &&
+                                inhalt.filterIsInstance<android.widget.Button>().map { it.text.toString() }
+                                    .containsAll(listOf("Zugriffsdauer · 60 Minuten (1 Stunde)", "Zugriffsdauer · 4 Stunden",
+                                        "Zugriffsdauer · 30 Minuten")) &&
+                                inhalt.filterIsInstance<android.widget.TextView>().none { text ->
+                                    peers.any { it in text.text }
+                                }
+                        }
+                    } }
+                }
+                oeffnen()
+                pruefen()
+                instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+                oeffnen()
+                pruefen()
+            } finally { instrumentation.runOnMainSync { activity.finish() } }
+        } finally {
+            for (peer in peers) {
+                context.getSharedPreferences("familien_hintergrund_v1", 0).edit().remove(peer).commit()
+                vertrauen.geraeteNameSpeichern(peer, "")
+            }
+            val editor = prefs.edit()
+            if (altePeers == null) editor.remove("weitere_peers") else editor.putStringSet("weitere_peers", altePeers)
+            editor.commit()
+        }
+    }
+
     @Test fun automatischeGeraeteanmeldungUndRueckkehrAusAndererApp() {
         pruefgeraet()
         val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
