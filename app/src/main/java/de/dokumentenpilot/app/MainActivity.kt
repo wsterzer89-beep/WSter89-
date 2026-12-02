@@ -6171,17 +6171,18 @@ class MainActivity : Activity() {
             if (nurKategorie) R.string.document_remove_category_only else R.string.document_remove_folder_only,
             R.string.document_delete_everywhere
         ).map { getString(it) }.toTypedArray()
+        val optionIds = IntArray(optionen.size) { View.generateViewId() }
         val optionenAnsicht = android.widget.RadioGroup(this).apply {
             orientation = LinearLayout.VERTICAL
             optionen.forEachIndexed { index, label ->
                 addView(android.widget.RadioButton(this@MainActivity).apply {
-                    this.id = index + 1
+                    id = optionIds[index]
                     text = label
                     minimumHeight = dp(48)
                     if (index == 1) setTextColor(DokumentListenStatus.Ocr.FEHLER.farbe(dunklerModus))
                 })
             }
-            check(1)
+            check(optionIds.first())
         }
         val inhalt = ScrollView(this).apply {
             addView(LinearLayout(this@MainActivity).apply {
@@ -6196,7 +6197,7 @@ class MainActivity : Activity() {
             .setView(inhalt)
             .setPositiveButton(R.string.ui_text_008) { _, _ ->
                 if (!entsperrt || !appImVordergrund) return@setPositiveButton
-                if (optionenAnsicht.checkedRadioButtonId == 2) bestaetigen()
+                if (optionenAnsicht.checkedRadioButtonId == optionIds.last()) bestaetigen()
                 else {
                     val ok = runCatching {
                         if (mappeId == null) {
