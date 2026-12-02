@@ -711,8 +711,10 @@ class MainActivity : Activity() {
         val kategorie = picker(R.string.external_import_category, ziele.map(::kategorieAnzeigename))
         kategorie.setSelection(ziele.indexOf(serie.anhangKategorie).takeIf { it >= 0 } ?:
             vorgeschlagen.takeIf { it >= 0 } ?: ziele.indexOf("Allgemein").coerceAtLeast(0))
+        val gebundeneMappe = serie.checklistenZiel?.takeIf { serie.anforderung || it.punkt != null }?.mappe
         val mappe = picker(R.string.external_import_folder, listOf(getString(R.string.external_import_no_folder)) + mappen.map { it.name })
-        mappe.setSelection(mappen.indexOfFirst { it.id == serie.anhangMappe } + 1)
+        mappe.setSelection(mappen.indexOfFirst { it.id == (gebundeneMappe ?: serie.anhangMappe) } + 1)
+        if (gebundeneMappe != null) mappe.isEnabled = false
         val notiz = importNotizEingabe(inhalt)
         var weiter = false
         var speichert = false
@@ -751,8 +753,7 @@ class MainActivity : Activity() {
                 name.error = getString(R.string.external_import_invalid_name)
                 return@setOnClickListener
             }
-            val zielMappe = if (serie.anforderung) serie.checklistenZiel?.mappe
-                else mappen.getOrNull(mappe.selectedItemPosition - 1)?.id
+            val zielMappe = gebundeneMappe ?: mappen.getOrNull(mappe.selectedItemPosition - 1)?.id
             val zielKategorie = ziele[kategorie.selectedItemPosition]
             val titel = ExternerImport.dateiname(eingabe, standard)
             val generation = ocrGeneration

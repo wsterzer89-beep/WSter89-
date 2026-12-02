@@ -523,8 +523,15 @@ class AnmeldungEmailPraxisTest {
                 scanErgebnisEinspeisen(activity, ordnerId, false, null, 0, punkt)
                 assertTrue(archivVorAbbruch == FamilienArchivDaten.indexLesen(context))
                 scanErgebnisEinspeisen(activity, ordnerId, false, nachweisScan, 2, punkt)
+                warte("set unique evidence title") { sichtbareAnsicht {
+                    if (it is android.widget.EditText && it.hint == activity.getString(R.string.external_import_name)) {
+                        it.setText("Synthetischer Mehrseitennachweis")
+                        true
+                    } else false
+                } }
                 warte("save textless multipage evidence") { dialogKnopf(activity, R.string.external_import_save) }
                 warte("multipage scan linked to the requested point") {
+                    dialogKnopf(activity, R.string.duplicate_yes)
                     mappen.laden().single { it.id == ordnerId }.manuelleNachweise[punkt].orEmpty()
                         .any { it !in archivVorScan }
                 }
