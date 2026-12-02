@@ -85,15 +85,22 @@ class UnterlagenMappen(private val context: Context) {
         mappe
     }
 
+    fun importZuordnen(id: String, aktion: (UnterlagenMappe) -> Unit, nachSpeichern: () -> Unit): Boolean =
+        synchronized(schreibSperre) {
+            if (aendern(id, aktion) == null) return@synchronized false
+            nachSpeichern()
+            true
+        }
+
     fun dokumentEntfernen(id: String) = synchronized(schreibSperre) {
         val mappen = laden()
         if (mappen.map { it.dokumentEntfernen(id) }.any { it }) speichern(mappen)
     }
 
-    fun mappeEntfernen(id: String, vorher: (UnterlagenMappe) -> Unit) = synchronized(schreibSperre) {
+    fun mappeEntfernen(id: String, vorher: (UnterlagenMappe, List<UnterlagenMappe>) -> Boolean) = synchronized(schreibSperre) {
         val mappen = laden()
-        val mappe = mappen.singleOrNull { it.id == id } ?: return@synchronized
-        vorher(mappe)
+        val mappe = mappen.single { it.id == id }
+        if (!vorher(mappe, mappen)) return@synchronized
         mappen.remove(mappe)
         speichern(mappen)
     }

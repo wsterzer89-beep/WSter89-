@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_only_document">Nur in der Mappe ablegen</string>
+    <string name="folder_only_requires_folder">Wähle die Mappe für dieses Dokument.</string>
+    <string name="folder_delete_count">Vollständig gelöscht: %1$d\nBleiben im Archiv erhalten: %2$d\nDokumente mit weiteren Zuordnungen oder eigener Archivablage bleiben erhalten.</string>
+    <string name="folder_delete_irreversible">Die vollständige Dokumentenlöschung kann nicht rückgängig gemacht werden.</string>
+    <string name="folder_delete_show_documents">Betroffene Dokumente anzeigen</string>
+    <string name="folder_delete_confirm">Mappe „%1$s“ vollständig löschen?</string>
+    <string name="folder_delete_action">Mappe löschen</string>
+</resources>

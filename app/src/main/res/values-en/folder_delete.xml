@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_only_document">Store only in the folder</string>
+    <string name="folder_only_requires_folder">Choose a folder for this document.</string>
+    <string name="folder_delete_count">Permanently deleted: %1$d\nKept in the archive: %2$d\nDocuments with other links or their own archive entry will be kept.</string>
+    <string name="folder_delete_irreversible">Permanent document deletion cannot be undone.</string>
+    <string name="folder_delete_show_documents">Show affected documents</string>
+    <string name="folder_delete_confirm">Delete the folder “%1$s” entirely?</string>
+    <string name="folder_delete_action">Delete folder</string>
+</resources>

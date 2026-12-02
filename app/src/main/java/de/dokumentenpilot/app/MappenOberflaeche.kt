@@ -950,19 +950,7 @@ internal class MappenOberflaeche(
                         .setNegativeButton(activity.getString(R.string.ui_text_000), null)
                         .sicherZeigen()
                 } else {
-                    AlertDialog.Builder(activity)
-                        .setTitle(activity.getString(R.string.ui_text_060))
-                        .setMessage(
-                            R.string.folder_delete_keep_documents
-                        )
-                        .setPositiveButton(activity.getString(R.string.ui_text_006)) { _, _ ->
-                            if (!zugriffErlaubt()) return@setPositiveButton
-                            runCatching { mappeEntfernen(mappe.id) }
-                                .onSuccess { anzeigen() }
-                                .onFailure { Toast.makeText(activity, R.string.ui_text_047, Toast.LENGTH_SHORT).sicherZeigen() }
-                        }
-                        .setNegativeButton(activity.getString(R.string.ui_text_000), null)
-                        .sicherZeigen()
+                    if (zugriffErlaubt()) mappeEntfernen(mappe.id)
                 }
             }
             .setNegativeButton(activity.getString(R.string.ui_text_002)) { _, _ ->

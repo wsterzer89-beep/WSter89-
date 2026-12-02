@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_only_document">Enregistrer uniquement dans le dossier</string>
+    <string name="folder_only_requires_folder">Choisissez le dossier de ce document.</string>
+    <string name="folder_delete_count">Suppression définitive : %1$d\nConservation dans les archives : %2$d\nLes documents associés ailleurs ou archivés séparément sont conservés.</string>
+    <string name="folder_delete_irreversible">La suppression définitive des documents est irréversible.</string>
+    <string name="folder_delete_show_documents">Afficher les documents concernés</string>
+    <string name="folder_delete_confirm">Supprimer entièrement le dossier « %1$s » ?</string>
+    <string name="folder_delete_action">Supprimer le dossier</string>
+</resources>

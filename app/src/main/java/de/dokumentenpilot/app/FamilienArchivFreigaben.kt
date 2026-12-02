@@ -52,6 +52,13 @@ internal class FamilienArchivFreigaben(context: Context) {
         neu == bisher || schreiben(owner, peer, neu)
     }
 
+    fun mappeEntfernen(owner: String, peer: String, id: String): Boolean = synchronized(lock) {
+        val bisher = lesen(owner, peer) ?: return@synchronized false
+        val neu = bisher.copy(privateMappen = bisher.privateMappen - id, freigaben = bisher.freigaben
+            .filterNot { it.bereich == FamilienBerechtigungen.Bereich.MAPPE && it.bereichId == id })
+        neu == bisher || schreiben(owner, peer, neu)
+    }
+
     private fun schreiben(owner: String, peer: String, regeln: Regeln): Boolean =
         runCatching {
             val array = JSONArray()

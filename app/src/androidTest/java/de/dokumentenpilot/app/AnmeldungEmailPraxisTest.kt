@@ -297,10 +297,14 @@ class AnmeldungEmailPraxisTest {
         val id = java.util.UUID.randomUUID().toString() + ".dp"
         val titel = "Synthetische Löschprobe.pdf"
         val nurMappe = java.util.UUID.randomUUID().toString() + ".dp"
+        val beiAndererMappe = java.util.UUID.randomUUID().toString() + ".dp"
+        val archivOhneKategorie = java.util.UUID.randomUUID().toString() + ".dp"
         val ordner = java.io.File(context.filesDir, "dokumente")
         val datei = ordner.resolve(id)
         ordner.resolve(katalog.first().first).copyTo(datei)
-        ordner.resolve(katalog.first().first).copyTo(ordner.resolve(nurMappe))
+        listOf(nurMappe, beiAndererMappe, archivOhneKategorie).forEach {
+            ordner.resolve(katalog.first().first).copyTo(ordner.resolve(it))
+        }
         val kategorien = ArchivEinstellungen(context, ArchivEinstellungen.KATEGORIEN)
         val mappen = UnterlagenMappen(context)
         val vorher = mappen.laden()
@@ -312,11 +316,18 @@ class AnmeldungEmailPraxisTest {
             punktSpeichern(punkt, 0)
             nachweisHinzufuegen(punkt.schluessel, id)
         }
-        val dritte = mappen.neueMappe("Mappe mit internem Scan").apply { dokumentIds.add(nurMappe) }
-        mappen.speichern(vorher + listOf(erste, zweite, dritte))
-        FamilienArchivDaten.indexSpeichern(context, katalog + listOf(id to titel, nurMappe to "Interner synthetischer Scan.pdf"))
+        val dritte = mappen.neueMappe("Mappe mit internem Scan").apply {
+            dokumentIds.addAll(listOf(nurMappe, beiAndererMappe, archivOhneKategorie))
+        }
+        val vierte = mappen.neueMappe("Weitere synthetische Mappe").apply { dokumentIds.add(beiAndererMappe) }
+        mappen.speichern(vorher + listOf(erste, zweite, dritte, vierte))
+        FamilienArchivDaten.indexSpeichern(context, katalog + listOf(id to titel,
+            nurMappe to "Interner synthetischer Scan.pdf", beiAndererMappe to "Synthetischer Mehrmappenbeleg.pdf",
+            archivOhneKategorie to "Synthetischer Archivbeleg ohne Kategorie.pdf"))
         assertTrue(kategorien.speichern(id, "Arbeit"))
         assertTrue(kategorien.speichern(nurMappe, MappenImportRegeln.KATEGORIE))
+        assertTrue(kategorien.speichern(beiAndererMappe, MappenImportRegeln.NUR_MAPPE))
+        assertTrue(kategorien.speichern(archivOhneKategorie, MappenImportRegeln.OHNE_KATEGORIE))
         val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         try {
@@ -384,22 +395,36 @@ class AnmeldungEmailPraxisTest {
                     mappen.laden().none { id in it.dokumentIds || it.manuelleNachweise.values.any { ids -> id in ids } } &&
                     kategorien.lesen(id) == null
             }
-            instrumentation.runOnMainSync {
-                MainActivity::class.java.getDeclaredMethod("mappeEntfernen", String::class.java)
-                    .apply { isAccessible = true }.invoke(activity, dritte.id)
+            mappenLoeschdialog(activity, dritte.id)
+            warte("folder deletion warns about one deletion and two retained originals") {
+                text(activity.getString(R.string.folder_delete_count, 1, 2))
             }
-            assertTrue(mappen.laden().none { it.id == dritte.id })
-            assertTrue(FamilienArchivDaten.indexLesen(context).any { it.first == nurMappe })
-            assertTrue(kategorien.lesen(nurMappe) == MappenImportRegeln.OHNE_KATEGORIE_PRIVAT)
-            assertTrue(FamilienArchivDaten.entschluesseln(context, nurMappe).also { it.fill(0) }.isNotEmpty())
+            warte("cancel entire folder deletion") { dialogKnopf(activity, android.R.string.cancel) }
+            assertTrue(mappen.laden().any { it.id == dritte.id } && ordner.resolve(nurMappe).isFile)
+            warte("leave folder after cancellation") { dialogKnopf(activity, R.string.ui_text_002) }
+            warte("close folder list after cancellation") { dialogKnopf(activity, R.string.ui_text_001) }
+            mappenLoeschdialog(activity, dritte.id)
+            warte("confirm entire folder deletion") { dialogKnopf(activity, R.string.folder_delete_action) }
+            warte("only the privately scoped scan is deleted") {
+                mappen.laden().none { it.id == dritte.id } && !ordner.resolve(nurMappe).exists() &&
+                    FamilienArchivDaten.indexLesen(context).none { it.first == nurMappe } &&
+                    kategorien.lesen(nurMappe) == null
+            }
+            assertTrue(mappen.laden().single { it.id == vierte.id }.dokumentIds == listOf(beiAndererMappe))
+            assertTrue(kategorien.lesen(archivOhneKategorie) == MappenImportRegeln.OHNE_KATEGORIE)
+            listOf(beiAndererMappe, archivOhneKategorie).forEach { erhalten ->
+                assertTrue(FamilienArchivDaten.entschluesseln(context, erhalten).also { it.fill(0) }.isNotEmpty())
+            }
         } finally {
             instrumentation.runOnMainSync { activity.finish() }
             mappen.speichern(vorher)
             FamilienArchivDaten.indexSpeichern(context, katalog)
             kategorien.speichern(id, null)
-            kategorien.speichern(nurMappe, null)
             datei.delete()
-            ordner.resolve(nurMappe).delete()
+            listOf(nurMappe, beiAndererMappe, archivOhneKategorie).forEach { fixture ->
+                kategorien.speichern(fixture, null)
+                ordner.resolve(fixture).delete()
+            }
         }
     }
 
@@ -615,11 +640,10 @@ class AnmeldungEmailPraxisTest {
                 val mappeId = mappen.laden().single { it.name == name }.id
                 warte("request checklist ready") { dialogKnopf(activity, R.string.ui_text_002) }
                 warte("close folder list") { dialogKnopf(activity, R.string.ui_text_001) }
-                instrumentation.runOnMainSync {
-                    MainActivity::class.java.getDeclaredMethod("mappeEntfernen", String::class.java)
-                        .apply { isAccessible = true }.invoke(activity, mappeId)
-                }
-                check(mappen.laden().none { it.id == mappeId })
+                mappenLoeschdialog(activity, mappeId)
+                warte("delete generated request folder") { dialogKnopf(activity, R.string.folder_delete_action) }
+                warte("generated folder removed") { mappen.laden().none { it.id == mappeId } }
+                warte("close folders after deletion") { dialogKnopf(activity, R.string.ui_text_001) }
                 val zweiteMappe = "$name Wiederholung"
                 neueAnforderung(zweiteMappe)
                 warte("upload same document") { sichtbareAnsicht {
@@ -672,6 +696,10 @@ class AnmeldungEmailPraxisTest {
                 }
                 val nachweisId = mappen.laden().single { it.id == ordnerId }.manuelleNachweise.getValue(punkt)
                     .single { it !in archivVorScan }
+                warte("folder-only scope committed") {
+                    ArchivEinstellungen(context, ArchivEinstellungen.KATEGORIEN).lesen(nachweisId) ==
+                        MappenImportRegeln.NUR_MAPPE
+                }
                 val klartext = FamilienArchivDaten.entschluesseln(context, nachweisId)
                 try { assertTrue(klartext.contentEquals(nachweisScan.readBytes())) } finally { klartext.fill(0) }
                 warte("finish import") { dialogKnopf(activity, android.R.string.ok) }
@@ -684,6 +712,32 @@ class AnmeldungEmailPraxisTest {
                 warte("link already archived scan") { dialogKnopf(activity, R.string.request_use_existing_button) }
                 warte("finish repeated import") { dialogKnopf(activity, android.R.string.ok) }
                 assertTrue(FamilienArchivDaten.indexLesen(context) == ohneDuplikat)
+                warte("leave checklist after repeated scan") { dialogKnopf(activity, R.string.ui_text_002) }
+                warte("close folder list before deletion") { dialogKnopf(activity, R.string.ui_text_001) }
+                mappenLoeschdialog(activity, ordnerId)
+                warte("delete folder with the new scan") { dialogKnopf(activity, R.string.folder_delete_action) }
+                warte("exclusive scan and its encrypted file were removed") {
+                    mappen.laden().none { it.id == ordnerId } &&
+                        FamilienArchivDaten.indexLesen(context).none { it.first == nachweisId } &&
+                        !java.io.File(context.filesDir, "dokumente/$nachweisId").exists() &&
+                        !OcrHintergrundDienst.ocrDatei(context, nachweisId).exists()
+                }
+                assertTrue(FamilienArchivDaten.indexLesen(context).any { it.first == beleg })
+                warte("close folders after scan deletion") { dialogKnopf(activity, R.string.ui_text_001) }
+                val weitereMappe = mappen.neueMappe("Synthetischer erneuter Scan")
+                mappen.speichern(mappen.laden() + weitereMappe)
+                scanErgebnisEinspeisen(activity, weitereMappe.id, false, nachweisScan, 2)
+                warte("reuse the deleted scan title") { sichtbareAnsicht {
+                    if (it is android.widget.EditText && it.hint == activity.getString(R.string.external_import_name)) {
+                        it.setText("Synthetischer Mehrseitennachweis")
+                        true
+                    } else false
+                } }
+                warte("save the identical file after deletion") { dialogKnopf(activity, R.string.external_import_save) }
+                // A stale duplicate prompt would block the commit.
+                warte("identical file can be archived again") {
+                    mappen.laden().single { it.id == weitereMappe.id }.dokumentIds.any { it !in setOf(beleg, nachweisId) }
+                }
             }
         } finally {
             if (!scannen) instrumentation.removeMonitor(picker)
@@ -692,6 +746,13 @@ class AnmeldungEmailPraxisTest {
             instrumentation.runOnMainSync { activity.finish() }
             datei.delete()
             FamilienArchivDaten.indexSpeichern(context, FamilienArchivDaten.indexLesen(context).filter { it.first != beleg })
+        }
+    }
+
+    private fun mappenLoeschdialog(activity: android.app.Activity, mappeId: String) {
+        instrumentation.runOnMainSync {
+            MainActivity::class.java.getDeclaredMethod("mappeLoeschdialog", String::class.java)
+                .apply { isAccessible = true }.invoke(activity, mappeId)
         }
     }
 
@@ -713,7 +774,7 @@ class AnmeldungEmailPraxisTest {
             Intent().putExtra("extra_scanning_result", result).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         instrumentation.runOnMainSync {
-            val kategorie = if (anforderung) MappenImportRegeln.KATEGORIE else "Allgemein"
+            val kategorie = if (anforderung) MappenImportRegeln.KATEGORIE else null
             ziel.set(activity, ersteller.newInstance(kategorie, mappe, punkt, anforderung))
             empfang.invoke(activity, 103,
                 if (daten == null) android.app.Activity.RESULT_CANCELED else android.app.Activity.RESULT_OK, daten)
