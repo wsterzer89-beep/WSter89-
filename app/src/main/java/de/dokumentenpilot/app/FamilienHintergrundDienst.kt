@@ -140,6 +140,14 @@ class FamilienHintergrundDienst : Service() {
             .build()
     }
 
+    private fun benachrichtigungAktualisieren(wartet: Boolean) {
+        timer.post {
+            if (gestartet && instanz === this) {
+                getSystemService(NotificationManager::class.java).notify(87, benachrichtigung(wartet))
+            }
+        }
+    }
+
     private data class Ursprung(val netz: Network, val zugangspunkt: FamilienTestWlan.Zugangspunkt?)
     @Volatile private var ursprungsNetz: Ursprung? = null
 
@@ -173,14 +181,14 @@ class FamilienHintergrundDienst : Service() {
                 if (netz == null || !passtZumUrsprung(netz)) {
                     if (!wartet) {
                         wartet = true
-                        manager.notify(87, benachrichtigung(wartet = true))
+                        benachrichtigungAktualisieren(wartet = true)
                     }
                     signal.acquire()
                     continue
                 }
                 if (wartet) {
                     wartet = false
-                    manager.notify(87, benachrichtigung(wartet = false))
+                    benachrichtigungAktualisieren(wartet = false)
                 }
                 val aktuell = FamilienTestPilot(this)
                 pilot = aktuell
@@ -288,9 +296,10 @@ class FamilienHintergrundDienst : Service() {
             val nummer = auftragsnummer.incrementAndGet()
             startAuftraege[peer] = nummer
             try {
-                checkNotNull(context.startForegroundService(
-                    Intent(context, FamilienHintergrundDienst::class.java).setAction(START)
-                        .putExtra(GERAET, peer).putExtra(NETZ, netz).putExtra(AUFTRAG, nummer)))
+                val intent = Intent(context, FamilienHintergrundDienst::class.java).setAction(START)
+                    .putExtra(GERAET, peer).putExtra(NETZ, netz).putExtra(AUFTRAG, nummer)
+                checkNotNull(if (instanz?.gestartet == true) context.startService(intent)
+                    else context.startForegroundService(intent))
             } catch (e: Exception) {
                 startAuftraege.remove(peer, nummer)
                 throw e
