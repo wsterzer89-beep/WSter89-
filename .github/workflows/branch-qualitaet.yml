@@ -43,7 +43,7 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Tests und Android Lint vor der APK-Auslieferung
-        run: gradle testDebugUnitTest lintDebug --no-daemon --stacktrace
+        run: gradle testDebugUnitTest lintDebug :app:processReleaseMainManifest --no-daemon --stacktrace
       - name: Vergleich der Manifest-Berechtigungen mit PR 8
         run: |
           git fetch --depth=1 origin f4e6ea9045e5771c4d0588128f0ba66f41a2fc0e

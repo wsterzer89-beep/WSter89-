@@ -646,29 +646,38 @@ internal class MappenOberflaeche(
                 }, AssistentFortschritt::abbruchPruefen)
                 val bisher = mappe.manuelleNachweise.values.flatten().toSet()
                 val neu = aktualisiert?.manuelleNachweise?.values?.flatten().orEmpty().toSet() - bisher
-                val offen = aktualisiert?.offeneNachweise?.values?.any { it.isNotEmpty() } == true
-                Triple(neu.isNotEmpty() || offen, aktualisiert, neu.size)
+                val offen = aktualisiert?.offeneNachweise?.values?.flatten().orEmpty().toSet()
+                Triple(aktualisiert, neu.size, offen)
             }
             activity.runOnUiThread {
                 if (!dialog.isShowing || !zugriffErlaubt()) return@runOnUiThread
                 dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText(android.R.string.cancel)
                 weiter.visibility = android.view.View.VISIBLE
-                ergebnis.fold(onSuccess = { (hatTreffer, aktualisiert, anzahl) ->
-                    anzeige.fertig(if (!hatTreffer) {
-                        if (fehlend.isEmpty()) R.string.assistant_not_found else R.string.assistant_no_verified_hit
-                    } else R.string.assistant_analysis_done)
+                ergebnis.fold(onSuccess = { (aktualisiert, anzahl, offen) ->
+                    val ocrZiele = fehlend.filter { it in offen }
+                    anzeige.fehlendeTexte(ocrZiele.size)
+                    anzeige.fertig(when {
+                        anzahl > 0 -> R.string.assistant_analysis_done
+                        offen.isNotEmpty() || aktualisiert?.archivTexteOffen == true -> R.string.checklist_review_pending
+                        else -> R.string.assistant_not_found
+                    })
                     if (aktualisiert != null) {
-                        dialog.dismiss()
-                        if (anzahl > 0) Toast.makeText(activity,
-                            activity.getString(R.string.checklist_auto_linked, anzahl), Toast.LENGTH_SHORT).sicherZeigen()
-                        mappeNeuAnzeigen(aktualisiert.id)
+                        weiter.setOnClickListener {
+                            dialog.dismiss()
+                            mappeNeuAnzeigen(aktualisiert.id)
+                        }
+                        if (anzahl > 0 && ocrZiele.isEmpty()) {
+                            dialog.dismiss()
+                            Toast.makeText(activity, R.string.checklist_auto_linked, anzahl, Toast.LENGTH_SHORT).sicherZeigen()
+                            mappeNeuAnzeigen(aktualisiert.id)
+                        }
                     } else {
                         weiter.setOnClickListener { dialog.dismiss(); mappeOeffnen(mappe) }
                     }
-                    if (fehlend.isNotEmpty() && ocrStarten != null) {
+                    if (ocrZiele.isNotEmpty() && ocrStarten != null) {
                         ocr.visibility = android.view.View.VISIBLE
                         ocr.setOnClickListener {
-                            if (zugriffErlaubt()) { ocrStarten.invoke(fehlend); ocr.visibility = android.view.View.GONE }
+                            if (zugriffErlaubt()) { ocrStarten.invoke(ocrZiele); ocr.visibility = android.view.View.GONE }
                         }
                     }
                 }, onFailure = {
