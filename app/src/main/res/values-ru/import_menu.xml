@@ -11,4 +11,6 @@
   <string name="import_working">Идёт импорт…</string>
   <string name="import_notes">Заметки (необязательно)</string>
   <string name="import_from_archive">Существующий документ из архива</string>
+  <string name="request_source_archive">Документы из архива</string>
+  <string name="request_source_scan">Сканировать файл</string>
 </resources>

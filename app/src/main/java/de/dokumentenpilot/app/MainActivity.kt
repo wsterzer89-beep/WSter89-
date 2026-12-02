@@ -1874,7 +1874,7 @@ class MainActivity : Activity() {
             ocrStarten = assistentOcrAktion(),
             importieren = { mappe, punkt, archiv, zurueck ->
                 importMenue(mappe = mappe.id, punkt = punkt, ausArchiv = archiv, zurueck = zurueck,
-                    nurDateiUndArchiv = mappe.anforderungsmappe)
+                    anforderungsmappe = mappe.anforderungsmappe)
             },
             ocrStatus = ::mappenOcrText,
             dokumentExtras = ::zusaetzlicheDokumentAktionen,
@@ -4357,15 +4357,11 @@ class MainActivity : Activity() {
                     mappen.add(neueMappe)
                     verwaltung.speichern(mappen)
 
-                    AlertDialog.Builder(this)
-                        .setTitle(getString(R.string.home_choose_request))
-                        .setItems(arrayOf(getString(R.string.request_choose_archive), getString(R.string.home_upload_file))) { _, auswahl ->
-                            if (auswahl == 0) anforderungAusArchiv(neueMappe.id)
-                            else importDateiWaehlen(ImportZiel(mappenImportKategorie, neueMappe.id, anforderung = true),
-                                arrayOf("application/pdf", "image/jpeg", "image/png"), mehrfach = false)
-                        }
-                        .setNegativeButton(getString(R.string.home_cancel), null)
-                        .sitzungDialogAnzeigen()
+                    unterlagenImportAuswahl(
+                        R.string.home_choose_request,
+                        ImportZiel(mappenImportKategorie, neueMappe.id, anforderung = true),
+                        ausArchiv = { anforderungAusArchiv(neueMappe.id) }
+                    )
                 }
             }
             .setNegativeButton(getString(R.string.home_cancel), null)
@@ -5198,21 +5194,37 @@ class MainActivity : Activity() {
 
     private fun importMenue(
         kategorie: String? = null, mappe: String? = null, punkt: String? = null,
-        ausArchiv: (() -> Unit)? = null, zurueck: () -> Unit = {}, nurDateiUndArchiv: Boolean = false
+        ausArchiv: (() -> Unit)? = null, zurueck: () -> Unit = {}, anforderungsmappe: Boolean = false
     ) {
         val ziel = ImportZiel(kategorie, mappe, punkt)
+        if (anforderungsmappe && ausArchiv != null) {
+            unterlagenImportAuswahl(R.string.import_add, ziel, ausArchiv, zurueck)
+            return
+        }
         importAuswahl(R.string.import_add, buildList {
             if (ausArchiv != null) add(ImportOption("▤", R.string.import_from_archive,
                 R.string.checklist_archive_description, ausArchiv))
-            if (!nurDateiUndArchiv) add(ImportOption("▤", R.string.import_scan, R.string.import_scan_description) { scannerStarten(ziel) })
+            add(ImportOption("▤", R.string.import_scan, R.string.import_scan_description) { scannerStarten(ziel) })
             add(ImportOption("▧", R.string.import_file, R.string.import_file_description) {
                 importDateiWaehlen(ziel, arrayOf("application/pdf", "image/jpeg", "image/png"))
             })
-            if (!nurDateiUndArchiv) add(ImportOption("📷", R.string.import_photo, R.string.import_photo_description) { scannerStarten(ziel, einzelFoto = true) })
-            if (!nurDateiUndArchiv) add(ImportOption("▣", R.string.import_gallery, R.string.import_gallery_description) {
+            add(ImportOption("📷", R.string.import_photo, R.string.import_photo_description) { scannerStarten(ziel, einzelFoto = true) })
+            add(ImportOption("▣", R.string.import_gallery, R.string.import_gallery_description) {
                 importDateiWaehlen(ziel, arrayOf("image/jpeg", "image/png"), "image/*")
             })
         }, zurueck)
+    }
+
+    private fun unterlagenImportAuswahl(
+        titel: Int, ziel: ImportZiel, ausArchiv: () -> Unit, zurueck: () -> Unit = {}
+    ) {
+        importAuswahl(titel, listOf(
+            ImportOption("▤", R.string.request_source_archive, R.string.checklist_archive_description, ausArchiv),
+            ImportOption("▧", R.string.home_upload_file, R.string.import_file_description) {
+                importDateiWaehlen(ziel, arrayOf("application/pdf", "image/jpeg", "image/png"), mehrfach = !ziel.anforderung)
+            },
+            ImportOption("▤", R.string.request_source_scan, R.string.import_scan_description) { scannerStarten(ziel) }
+        ), zurueck)
     }
 
     private fun importDateiWaehlen(ziel: ImportZiel, mime: Array<String>, basis: String = "*/*", mehrfach: Boolean = true) {

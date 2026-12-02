@@ -11,4 +11,6 @@
   <string name="import_working">Trwa importowanie…</string>
   <string name="import_notes">Notatki (opcjonalnie)</string>
   <string name="import_from_archive">Istniejący dokument z archiwum</string>
+  <string name="request_source_archive">Dokumenty z archiwum</string>
+  <string name="request_source_scan">Zeskanuj plik</string>
 </resources>

@@ -11,4 +11,6 @@
   <string name="import_working">Import wird verarbeitet …</string>
   <string name="import_notes">Notizen (optional)</string>
   <string name="import_from_archive">Vorhandenes Dokument aus dem Archiv</string>
+  <string name="request_source_archive">Unterlagen aus dem Archiv</string>
+  <string name="request_source_scan">Datei scannen</string>
 </resources>

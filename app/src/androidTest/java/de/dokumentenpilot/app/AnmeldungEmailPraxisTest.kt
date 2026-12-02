@@ -418,7 +418,14 @@ class AnmeldungEmailPraxisTest {
     }
 
     @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
-    @Test fun hochgeladenesSchreibenWartetAufAnalyseUndVerknuepftBeleg() {
+    @Test fun hochgeladenesSchreibenWartetAufAnalyseUndVerknuepftBeleg() =
+        anforderungVerknuepftBeleg(scannen = false)
+
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
+    @Test fun scanErgaenztAnforderungUndChecklistenpunktOhneDoppelteAblage() =
+        anforderungVerknuepftBeleg(scannen = true)
+
+    private fun anforderungVerknuepftBeleg(scannen: Boolean) {
         pruefgeraet()
         val katalog = FamilienArchivDaten.indexLesen(context)
         val beleg = java.util.UUID.randomUUID().toString() + ".dp"
@@ -433,11 +440,13 @@ class AnmeldungEmailPraxisTest {
                     Intent().setData(uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
             }
         }
-        instrumentation.addMonitor(picker)
+        if (!scannen) instrumentation.addMonitor(picker)
         val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         val mappen = UnterlagenMappen(context)
-        val name = "Synthetische Upload-Abnahme"
+        val name = if (scannen) "Synthetische Scan-Abnahme" else "Synthetische Upload-Abnahme"
+        val dateiFuerScan = java.io.File(context.cacheDir, "mlkit_docscan_ui_client/request-regression.pdf")
+        val nachweisScan = java.io.File(context.cacheDir, "mlkit_docscan_ui_client/proof-regression.pdf")
         fun waehle(res: Int) = sichtbareAnsicht {
             if (it !is android.widget.TextView || it.text.toString() != activity.getString(res)) false
             else (it.parent as? android.widget.ListView)?.let { liste ->
@@ -455,18 +464,117 @@ class AnmeldungEmailPraxisTest {
                 if (it is android.widget.EditText) { it.setText(name); true } else false
             } }
             warte("confirm folder") { dialogKnopf(activity, R.string.home_next) }
-            warte("choose upload") { waehle(R.string.home_upload_file) }
+            warte("three request sources use import buttons") {
+                var bereit = false
+                instrumentation.runOnMainSync {
+                    val knoepfe = fensterInhalte().filterIsInstance<android.widget.Button>()
+                        .filter { it.isShown && '\n' in it.text }.toList()
+                    val quellen = listOf(R.string.request_source_archive, R.string.home_upload_file, R.string.request_source_scan)
+                    bereit = knoepfe.size == 3 && knoepfe.zip(quellen).all { (knopf, res) ->
+                        activity.getString(res) in knopf.text.toString().substringBefore('\n')
+                    }
+                }
+                bereit
+            }
+            if (scannen) {
+                val ordnerId = mappen.laden().single { it.name == name }.id
+                val uri = android.net.Uri.parse("content://de.dokumentenpilot.app.test.synthetischer-import/request")
+                dateiFuerScan.parentFile?.mkdirs()
+                checkNotNull(context.contentResolver.openInputStream(uri)).use { quelle ->
+                    dateiFuerScan.outputStream().use { quelle.copyTo(it) }
+                }
+                assertTrue(dialogKnopf(activity, android.R.string.cancel))
+                scanErgebnisEinspeisen(activity, ordnerId, true, dateiFuerScan, 1)
+            } else warte("choose upload") { sichtbareAnsicht {
+                it is android.widget.Button && activity.getString(R.string.home_upload_file) in it.text && it.performClick()
+            } }
             warte("confirm request file preview") { dialogKnopf(activity, R.string.external_import_save) }
-            warte("confirm request saved and start analysis") { dialogKnopf(activity, android.R.string.ok) }
+            warte("confirm request saved and start analysis") {
+                dialogKnopf(activity, R.string.request_use_existing_button)
+                dialogKnopf(activity, R.string.duplicate_yes)
+                dialogKnopf(activity, android.R.string.ok)
+            }
             warte("uploaded request linked its September match") {
                 mappen.laden().firstOrNull { it.name == name }
                     ?.manuelleNachweise?.get("Gehaltsabrechnungen") == listOf(beleg)
             }
+            if (scannen) {
+                val ordnerId = mappen.laden().single { it.name == name }.id
+                val punkt = "Gehaltsabrechnungen"
+                val archivVorScan = FamilienArchivDaten.indexLesen(context).map { it.first }.toSet()
+                val dokument = android.graphics.pdf.PdfDocument()
+                try {
+                    repeat(2) { i ->
+                        val seite = dokument.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(210, 220, i + 1).create())
+                        seite.canvas.drawColor(android.graphics.Color.WHITE)
+                        dokument.finishPage(seite)
+                    }
+                    nachweisScan.outputStream().use(dokument::writeTo)
+                } finally { dokument.close() }
+                warte("request checklist ready") { sichtbareAnsicht {
+                    it is android.widget.Button && it.text.toString() == activity.getString(R.string.checklist_auto_assemble)
+                } }
+                warte("open checklist import menu") { dialogKnopf(activity, R.string.import_add) }
+                warte("same three checklist sources") { sichtbareAnsicht {
+                    it is android.widget.Button && activity.getString(R.string.request_source_scan) in it.text
+                } }
+                assertTrue(dialogKnopf(activity, android.R.string.cancel))
+                val archivVorAbbruch = FamilienArchivDaten.indexLesen(context)
+                scanErgebnisEinspeisen(activity, ordnerId, false, null, 0, punkt)
+                assertTrue(archivVorAbbruch == FamilienArchivDaten.indexLesen(context))
+                scanErgebnisEinspeisen(activity, ordnerId, false, nachweisScan, 2, punkt)
+                warte("save textless multipage evidence") { dialogKnopf(activity, R.string.external_import_save) }
+                warte("multipage scan linked to the requested point") {
+                    mappen.laden().single { it.id == ordnerId }.manuelleNachweise[punkt].orEmpty()
+                        .any { it !in archivVorScan }
+                }
+                val nachweisId = mappen.laden().single { it.id == ordnerId }.manuelleNachweise.getValue(punkt)
+                    .single { it !in archivVorScan }
+                val klartext = FamilienArchivDaten.entschluesseln(context, nachweisId)
+                try { assertTrue(klartext.contentEquals(nachweisScan.readBytes())) } finally { klartext.fill(0) }
+                warte("finish import") { dialogKnopf(activity, android.R.string.ok) }
+                warte("checklist reopened") { sichtbareAnsicht {
+                    it is android.widget.Button && it.text.toString() == activity.getString(R.string.checklist_auto_assemble)
+                } }
+                val ohneDuplikat = FamilienArchivDaten.indexLesen(context)
+                scanErgebnisEinspeisen(activity, ordnerId, false, nachweisScan, 2, punkt)
+                warte("save repeated scan") { dialogKnopf(activity, R.string.external_import_save) }
+                warte("link already archived scan") { dialogKnopf(activity, R.string.request_use_existing_button) }
+                warte("finish repeated import") { dialogKnopf(activity, android.R.string.ok) }
+                assertTrue(FamilienArchivDaten.indexLesen(context) == ohneDuplikat)
+            }
         } finally {
-            instrumentation.removeMonitor(picker)
+            if (!scannen) instrumentation.removeMonitor(picker)
+            dateiFuerScan.delete()
+            nachweisScan.delete()
             instrumentation.runOnMainSync { activity.finish() }
             datei.delete()
             FamilienArchivDaten.indexSpeichern(context, FamilienArchivDaten.indexLesen(context).filter { it.first != beleg })
+        }
+    }
+
+    private fun scanErgebnisEinspeisen(activity: android.app.Activity, mappe: String, anforderung: Boolean,
+                                       datei: java.io.File?, seiten: Int, punkt: String? = null) {
+        val ziel = MainActivity::class.java.getDeclaredField("importZiel").apply { isAccessible = true }
+        val ersteller = ziel.type.getDeclaredConstructor(String::class.java, String::class.java, String::class.java,
+            Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+        val empfang = MainActivity::class.java.getDeclaredMethod("onActivityResult",
+            Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Intent::class.java).apply { isAccessible = true }
+        val daten = datei?.let {
+            val typ = com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult::class.java
+            val factory = typ.declaredMethods.single { methode ->
+                java.lang.reflect.Modifier.isStatic(methode.modifiers) && methode.returnType == typ &&
+                    methode.parameterTypes.contentEquals(arrayOf(List::class.java, android.net.Uri::class.java, Int::class.javaPrimitiveType))
+            }.apply { isAccessible = true }
+            val result = factory.invoke(null, emptyList<android.net.Uri>(), android.net.Uri.fromFile(it), seiten)
+                as android.os.Parcelable
+            Intent().putExtra("extra_scanning_result", result).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        instrumentation.runOnMainSync {
+            val kategorie = if (anforderung) MappenImportRegeln.KATEGORIE else "Allgemein"
+            ziel.set(activity, ersteller.newInstance(kategorie, mappe, punkt, anforderung))
+            empfang.invoke(activity, 103,
+                if (daten == null) android.app.Activity.RESULT_CANCELED else android.app.Activity.RESULT_OK, daten)
         }
     }
 

@@ -11,4 +11,6 @@
   <string name="import_working">İçe aktarılıyor…</string>
   <string name="import_notes">Notlar (isteğe bağlı)</string>
   <string name="import_from_archive">Arşivdeki mevcut belge</string>
+  <string name="request_source_archive">Arşivdeki belgeler</string>
+  <string name="request_source_scan">Dosya tara</string>
 </resources>
