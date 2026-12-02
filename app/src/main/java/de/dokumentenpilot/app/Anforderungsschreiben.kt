@@ -91,26 +91,26 @@ internal object Anforderungsschreiben {
         })
         val sortiert = katalog.distinctBy { it.first }.sortedBy { it.first }
         val titel = sortiert.toMap()
-        val vorschlaege = AutomatischeUnterlagen.vorschlagen(sortiert, texte, ziel, ziel.checklistenpunkte())
+        val profile = ChecklistenZuordnung.profil(sortiert, texte)
+        val vorschlaege = AutomatischeUnterlagen.vorschlagen(profile, ziel, ziel.checklistenpunkte())
         val auswahl = AutomatischeUnterlagen.eindeutigeZuordnungen(ziel, vorschlaege, titel.keys, titel, texte)
         AutomatischeUnterlagen.uebernehmen(ziel, auswahl, titel.keys)
 
         val mehrdeutig = vorschlaege.flatMap { v -> v.arten.map { it to v.id } }
-            .groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
+            .groupBy({ it.first }, { it.second })
+        val ohneVolltext = profile.filter { it.id in teilweise || it.id !in texte }
         ziel.checklistenpunkte().forEach { punkt ->
             val art = SynonymKatalog.kanonischeArt(punkt.dokumentenart) ?: punkt.dokumentenart
-            val belegte = ziel.manuelleNachweise[punkt.schluessel].orEmpty()
+            val belegte = ziel.manuelleNachweise[punkt.schluessel].orEmpty().toHashSet()
             val monate = UnterlagenMonate.erwartet(punkt)
-            val vorhandeneVorschlaege = mehrdeutig[punkt.schluessel].orEmpty()
-            val offen = sortiert.filter { (id, name) ->
-                id !in belegte && ziel.nachweisErlaubt(punkt.schluessel, id) &&
-                    (id in vorhandeneVorschlaege || (id in teilweise || id !in texte) &&
-                        DokumentKlassifikation.passt(art, name, "") &&
-                        (monate.isEmpty() || UnterlagenMonate.dokument(art, name, "").let { bekannte ->
-                            bekannte.isEmpty() || bekannte.any { it in monate }
-                        }))
-            }.map { it.first }
-            if (offen.isNotEmpty()) ziel.offeneNachweise[punkt.schluessel] = offen.toMutableList()
+            val offen = (mehrdeutig[punkt.schluessel].orEmpty().asSequence() +
+                ohneVolltext.asSequence().filter { kandidat ->
+                    kandidat.passt(art) && (monate.isEmpty() || kandidat.monate(art).let { bekannte ->
+                        bekannte.isEmpty() || bekannte.any { it in monate }
+                    })
+                }.map { it.id }).filter { it !in belegte && ziel.nachweisErlaubt(punkt.schluessel, it) }
+                .distinct().sorted().toMutableList()
+            if (offen.isNotEmpty()) ziel.offeneNachweise[punkt.schluessel] = offen
         }
         return ziel
     }

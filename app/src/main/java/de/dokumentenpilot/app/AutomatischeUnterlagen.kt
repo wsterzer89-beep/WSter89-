@@ -9,8 +9,14 @@ internal object AutomatischeUnterlagen {
         mappe: UnterlagenMappe, anforderungen: List<UnterlagenAnforderung>,
         gefunden: (Pair<String, String>) -> Unit = {}
     ): List<Vorschlag> {
+        return vorschlagen(ChecklistenZuordnung.profil(dokumente, texte), mappe, anforderungen, gefunden)
+    }
+
+    internal fun vorschlagen(
+        profile: List<ChecklistenZuordnung.Dokument>, mappe: UnterlagenMappe,
+        anforderungen: List<UnterlagenAnforderung>, gefunden: (Pair<String, String>) -> Unit = {}
+    ): List<Vorschlag> {
         val inMappe = mappe.dokumentIds.toSet()
-        val profile = ChecklistenZuordnung.profil(dokumente, texte)
         val nachId = profile.associateBy { it.id }
         val treffer = linkedMapOf<String, Vorschlag>()
         for (anforderung in anforderungen) {
