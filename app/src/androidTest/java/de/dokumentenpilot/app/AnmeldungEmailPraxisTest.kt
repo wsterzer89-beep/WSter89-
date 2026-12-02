@@ -314,7 +314,7 @@ class AnmeldungEmailPraxisTest {
         try {
             fun archiv(kategorie: String) = instrumentation.runOnMainSync {
                 MainActivity::class.java.getDeclaredMethod("dokumentenAnsichtAnzeigen",
-                    String::class.java, String::class.java).apply { isAccessible = true }.invoke(activity, kategorie, "")
+                    String::class.java, String::class.java).apply { isAccessible = true }.invoke(activity, kategorie, titel)
             }
             fun text(wert: String) = sichtbareAnsicht { it is android.widget.TextView && it.text.toString().contains(wert) }
             fun loeschen() {
