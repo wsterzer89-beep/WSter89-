@@ -6176,7 +6176,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             optionen.forEachIndexed { index, label ->
                 addView(android.widget.RadioButton(this@MainActivity).apply {
-                    id = optionIds[index]
+                    this.id = optionIds[index]
                     text = label
                     minimumHeight = dp(48)
                     if (index == 1) setTextColor(DokumentListenStatus.Ocr.FEHLER.farbe(dunklerModus))
