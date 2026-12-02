@@ -97,9 +97,66 @@ class FamilienArchivWiederverbindungTest {
         })
     }
 
-    private class TestGeraete {
+    @Test fun dreiFamilienidentitaetenMitGleichzeitigenUnabhaengigenSitzungen() {
+        val eigentuemer = FamilienGeraeteIdentitaet.nurTransporttest()
+        val a = TestGeraete("a", eigentuemer)
+        val b = TestGeraete("b", eigentuemer)
+        val c = TestGeraete("c", eigentuemer)
+        val zeit = java.util.concurrent.atomic.AtomicLong()
+        val laufzeit = FamilienHintergrundLaufzeit(zeit::get)
+        val aId = a.client.fingerprint
+        val bId = b.client.fingerprint
+        laufzeit.aktivieren(aId, FamilienFreigabedauer.STUNDE)
+        laufzeit.aktivieren(bId, FamilienFreigabedauer.STUNDEN_4)
+        val erlaubt: (String) -> Boolean = { laufzeit.rest(it) != 0L }
+        assertEquals(false to false, c.verbinden(zugelassen = erlaubt) { _, _, _, _ ->
+            error("Inaktives Familienmitglied erhielt Zugriff")
+        })
+        val aOffen = java.util.concurrent.CountDownLatch(1)
+        val bOffen = java.util.concurrent.CountDownLatch(1)
+        val gestoppt = java.util.concurrent.CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val aSitzung = pool.submit<Pair<Boolean, Boolean>> {
+                a.verbinden(zugelassen = erlaubt, beiVorschau = { weiter ->
+                    aOffen.countDown()
+                    assertTrue(gestoppt.await(5, TimeUnit.SECONDS))
+                    assertFalse(runCatching { weiter() }.getOrDefault(false))
+                }) { _, liste, _, _ -> FamilienArchivAustausch.Anfrage(liste.first().id) }
+            }
+            val bSitzung = pool.submit<Pair<Boolean, Boolean>> {
+                b.verbinden(zugelassen = erlaubt, beiVorschau = { weiter ->
+                    bOffen.countDown()
+                    assertTrue(gestoppt.await(5, TimeUnit.SECONDS))
+                    assertTrue(weiter())
+                }) { _, liste, _, _ -> FamilienArchivAustausch.Anfrage(liste.first().id) }
+            }
+            assertTrue(aOffen.await(5, TimeUnit.SECONDS))
+            assertTrue(bOffen.await(5, TimeUnit.SECONDS))
+            laufzeit.beenden(aId)
+            gestoppt.countDown()
+            assertEquals(false to false, aSitzung.get(10, TimeUnit.SECONDS))
+            assertEquals(true to true, bSitzung.get(10, TimeUnit.SECONDS))
+        } finally {
+            gestoppt.countDown()
+            pool.shutdownNow()
+        }
+        zeit.set(240L * 60_000)
+        assertEquals(0L, laufzeit.rest(bId))
+        laufzeit.aktivieren(c.client.fingerprint, FamilienFreigabedauer.UNBEGRENZT)
+        assertEquals(true to true, c.verbinden(zugelassen = erlaubt) { _, katalog, _, _ ->
+            assertEquals(c.eintraege, katalog)
+            null
+        })
+        laufzeit.alleBeenden()
+        assertTrue(laufzeit.aktive { true }.isEmpty())
+    }
+
+    private class TestGeraete(
+        private val kennung: String = "",
+        private val server: FamilienGeraeteIdentitaet = FamilienGeraeteIdentitaet.nurTransporttest()
+    ) {
         val client = FamilienGeraeteIdentitaet.nurTransporttest()
-        private val server = FamilienGeraeteIdentitaet.nurTransporttest()
         val serverVertrauen = vertrauen("server", client.fingerprint)
         private val clientVertrauen = vertrauen("client", server.fingerprint)
         val eintraege = listOf(
@@ -111,7 +168,7 @@ class FamilienArchivWiederverbindungTest {
 
         private fun vertrauen(rolle: String, peer: String): FamilienGeraeteVertrauen {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
-            val prefs = context.getSharedPreferences("reconnect_instrumentation_$rolle", 0)
+            val prefs = context.getSharedPreferences("reconnect_instrumentation_${rolle}_$kennung", 0)
             assertTrue(prefs.edit().clear().commit())
             return FamilienGeraeteVertrauen.nurTest(prefs).also { assertTrue(it.bestaetigen(peer)) }
         }

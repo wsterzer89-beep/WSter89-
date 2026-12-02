@@ -2035,74 +2035,151 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun familienHintergrundAnzeigen() {
+    private fun familienHintergrundAnzeigen(nurPeer: String? = null) {
         if (!familienArchivTestVerfuegbar || !entsperrt || !appImVordergrund) return
         val rechte = FamilienHintergrundRechte(this)
         val namen = familienNamen()
-        val peers = namen.keys.toList()
-        if (peers.isEmpty()) { meldung("Noch kein Gerät gekoppelt."); return }
-        fun zeilen() = peers.map { peer -> "${namen[peer]}\n${familienHintergrundStatus(peer, rechte)}" }
-        val adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_list_item_1, zeilen().toMutableList())
+        val zugriffe = familienFreigabeStand()?.zugriffe
+        val inhalt = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+        }
+        fun zeile(wert: String = "") = TextView(this).apply {
+            text = wert
+            setTextColor(sekundaerTextfarbe)
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        val gesamt = zeile().apply { setTypeface(null, Typeface.BOLD) }
+        val anzahl = zeile()
+        inhalt.addView(gesamt)
+        inhalt.addView(anzahl)
+        inhalt.addView(zeile("Nur im gemeinsamen WLAN"))
+        if (namen.isEmpty()) inhalt.addView(zeile("Noch kein Familienmitglied gekoppelt."))
+
+        val scroll = ScrollView(this).apply { addView(inhalt) }
         val dialog = AlertDialog.Builder(this).setTitle("Hintergrundzugriff")
-            .setAdapter(adapter) { _, i -> familienHintergrundGeraet(peers[i]) }
-            .setPositiveButton("Alle Hintergrundfreigaben beenden") { _, _ ->
-                FamilienHintergrundDienst.beenden(this)
-                familienHintergrundAnzeigen()
-            }.setNeutralButton("Dienststatus") { _, _ ->
-                AlertDialog.Builder(this).setTitle("Hintergrunddienst")
-                    .setMessage(FamilienHintergrundDienst.letzteMeldung ?: if (FamilienHintergrundDienst.erreichbar())
-                        "Das Archiv ist im privaten WLAN erreichbar."
-                    else "Das Archiv ist im Hintergrund nicht erreichbar. Prüfe das ursprüngliche WLAN. Nach einem Dienststopp muss der Zugriff erneut aktiviert werden.")
-                    .setPositiveButton("‹ Zurück") { _, _ -> familienHintergrundAnzeigen() }.familienSicherAnzeigen()
-            }.setNegativeButton("‹ Zurück", null).familienSicherAnzeigen()
-        val refresh = object : Runnable {
-            override fun run() {
-                if (!dialog.isShowing || !entsperrt || !appImVordergrund) return
-                val aktuell = zeilen()
-                if (aktuell.indices.any { aktuell[it] != adapter.getItem(it) }) {
-                    adapter.setNotifyOnChange(false)
-                    adapter.clear()
-                    adapter.addAll(aktuell)
-                    adapter.notifyDataSetChanged()
+            .setView(scroll).setNegativeButton("‹ Zurück", null)
+            .setPositiveButton("Alle Hintergrundzugriffe beenden", null).familienSicherAnzeigen()
+        val beenden = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        val dunkel = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val aktivFarbe = if (dunkel) 0xFF81C784.toInt() else 0xFF216637.toInt()
+        data class Karte(val status: TextView, val schalter: android.widget.Switch, val dauer: Button)
+        val karten = linkedMapOf<String, Karte>()
+
+        fun aktualisieren() {
+            if (!dialog.isShowing || !entsperrt || !appImVordergrund) return
+            val erreichbar = FamilienHintergrundDienst.erreichbar()
+            val rest = namen.keys.associateWith(FamilienHintergrundDienst::rest)
+            val aktive = rest.values.count { it != 0L }
+            val startet = namen.keys.any(FamilienHintergrundDienst::startAusstehend)
+            gesamt.text = when {
+                aktive > 0 && erreichbar -> "Hintergrundzugriff aktiv"
+                aktive > 0 -> "Autorisierung aktiv · WLAN-Dienst nicht erreichbar"
+                startet -> "Hintergrunddienst wird gestartet"
+                else -> FamilienHintergrundDienst.letzteMeldung ?: "Hintergrundzugriff inaktiv"
+            }
+            anzahl.text = "$aktive von ${namen.size} Familienmitgliedern aktiviert"
+            beenden.isEnabled = aktive > 0 || startet
+            for ((peer, karte) in karten) {
+                val uebrig = rest[peer]
+                val an = uebrig != 0L
+                val wartet = FamilienHintergrundDienst.startAusstehend(peer)
+                karte.schalter.isChecked = an || wartet
+                karte.status.setTextColor(if (an && erreichbar) aktivFarbe else sekundaerTextfarbe)
+                val status = when {
+                    wartet -> "Wird gestartet"
+                    !an -> "Inaktiv"
+                    erreichbar -> "Aktiv"
+                    else -> "WLAN-Dienst derzeit nicht erreichbar"
                 }
-                dialog.listView.postDelayed(this, 5_000L)
+                val restText = when {
+                    !an -> ""
+                    uebrig == null -> " · Bis zur manuellen Deaktivierung"
+                    else -> {
+                        val sekunden = (uebrig + 999) / 1000
+                        " · Noch " + if (sekunden < 60) "$sekunden Sek." else "${sekunden / 60} Min. ${sekunden % 60} Sek."
+                    }
+                }
+                karte.status.text = status + restText
+                val dauer = rechte.dauer(peer).takeUnless { it == FamilienFreigabedauer.AUS }
+                    ?: FamilienFreigabedauer.MINUTEN_30
+                karte.dauer.text = "Zugriffsdauer · ${dauer.titel}"
             }
         }
-        dialog.listView.postDelayed(refresh, 5_000L)
-        dialog.setOnDismissListener { dialog.listView.removeCallbacks(refresh) }
-    }
 
-    private fun familienHintergrundGeraet(peer: String) {
-        if (!familienArchivTestVerfuegbar || !entsperrt || !appImVordergrund) return
-        val rechte = FamilienHintergrundRechte(this)
-        val name = familienName(peer)
-        val dauer = rechte.dauer(peer)
-        val aktiv = FamilienHintergrundDienst.rest(peer) != 0L
-        val dialog = AlertDialog.Builder(this).setTitle(name)
-            .setMessage(familienHintergrundStatus(peer, rechte))
-            .setNeutralButton("Dauer ändern") { _, _ ->
-                val zurAuswahl = FamilienFreigabedauer.entries
-                AlertDialog.Builder(this).setTitle("Hintergrundfreigabedauer")
-                    .setSingleChoiceItems(zurAuswahl.map { it.titel }.toTypedArray(), dauer.ordinal) { auswahl, i ->
+        for ((peer, name) in namen) {
+            val karte = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = hintergrund(kartenFarbe, 14f)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+            }
+            val schalter = android.widget.Switch(this).apply {
+                text = "Hintergrundzugriff"
+                setTextColor(dunkelblau)
+                minimumHeight = dp(48)
+                contentDescription = "Hintergrundzugriff für $name"
+            }
+            val initialen = name.split(Regex("""\s+""")).mapNotNull { wort -> wort.firstOrNull { it.isLetter() } }
+                .take(2).joinToString("").uppercase(Locale.getDefault())
+            karte.addView(zeile(listOf(initialen, name).filter { it.isNotBlank() }.joinToString(" · ")).apply {
+                textSize = 17f
+                setTextColor(dunkelblau)
+                setTypeface(null, Typeface.BOLD)
+            })
+            karte.addView(zeile(if (zugriffe == null) "Dokumentenfreigaben konnten nicht geladen werden."
+                else "Dokumentenfreigaben · ${zugriffe[peer].orEmpty().size} zugängliche Dokumente"))
+            val status = zeile()
+            karte.addView(status)
+            karte.addView(schalter)
+            val dauerKnopf = Button(this).apply { isAllCaps = false; minimumHeight = dp(48) }
+            karte.addView(dauerKnopf)
+            karten[peer] = Karte(status, schalter, dauerKnopf)
+            inhalt.addView(karte, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            schalter.setOnClickListener {
+                if (!entsperrt || !appImVordergrund) return@setOnClickListener
+                if (FamilienHintergrundDienst.rest(peer) != 0L || FamilienHintergrundDienst.startAusstehend(peer)) {
+                    FamilienHintergrundDienst.geraetBeenden(peer)
+                    aktualisieren()
+                } else {
+                    val dauer = rechte.dauer(peer).takeUnless { it == FamilienFreigabedauer.AUS }
+                        ?: FamilienFreigabedauer.MINUTEN_30
+                    aktualisieren()
+                    familienHintergrundAktivieren(peer, dauer, ::aktualisieren)
+                }
+            }
+            dauerKnopf.setOnClickListener {
+                val auswahl = FamilienFreigabedauer.entries.filter { it != FamilienFreigabedauer.AUS }
+                val bisher = rechte.dauer(peer).takeUnless { it == FamilienFreigabedauer.AUS }
+                    ?: FamilienFreigabedauer.MINUTEN_30
+                AlertDialog.Builder(this).setTitle("Zugriffsdauer für $name")
+                    .setSingleChoiceItems(auswahl.map { it.titel }.toTypedArray(), auswahl.indexOf(bisher)) { fenster, i ->
                         if (!entsperrt || !appImVordergrund) return@setSingleChoiceItems
-                        val neu = zurAuswahl[i]
-                        val ok = rechte.speichern(peer, neu)
-                        if (ok) FamilienHintergrundDienst.dauerAendern(peer, neu)
-                        auswahl.dismiss()
-                        if (ok) familienHintergrundGeraet(peer) else meldung("Dauer konnte nicht gespeichert werden.")
-                    }.setNegativeButton("‹ Zurück") { _, _ -> familienHintergrundGeraet(peer) }.familienSicherAnzeigen()
-            }.setNegativeButton("‹ Zurück") { _, _ -> familienHintergrundAnzeigen() }
-        if (aktiv) dialog.setPositiveButton("Beenden") { _, _ ->
-            FamilienHintergrundDienst.geraetBeenden(peer)
-            familienHintergrundGeraet(peer)
+                        val neu = auswahl[i]
+                        if (rechte.speichern(peer, neu)) FamilienHintergrundDienst.dauerAendern(peer, neu)
+                        else meldung("Dauer konnte nicht gespeichert werden.")
+                        fenster.dismiss()
+                        aktualisieren()
+                    }.setNegativeButton(android.R.string.cancel, null).sitzungDialogAnzeigen()
+            }
+            if (peer == nurPeer) scroll.post { scroll.smoothScrollTo(0, karte.top) }
         }
-        else if (dauer != FamilienFreigabedauer.AUS) dialog.setPositiveButton("Aktivieren") { _, _ ->
-            familienHintergrundAktivieren(peer, dauer)
+        beenden.setOnClickListener {
+            if (!entsperrt || !appImVordergrund) return@setOnClickListener
+            FamilienHintergrundDienst.beenden(this)
+            aktualisieren()
         }
-        dialog.familienSicherAnzeigen()
+        val refresh = object : Runnable {
+            override fun run() {
+                if (!dialog.isShowing) return
+                aktualisieren()
+                inhalt.postDelayed(this, 1_000L)
+            }
+        }
+        dialog.setOnDismissListener { inhalt.removeCallbacks(refresh) }
+        refresh.run()
     }
 
-    private fun familienHintergrundAktivieren(peer: String, dauer: FamilienFreigabedauer) {
+    private fun familienHintergrundAktivieren(peer: String, dauer: FamilienFreigabedauer, aktualisieren: () -> Unit) {
         if (!entsperrt || !appImVordergrund) return
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -2125,16 +2202,17 @@ class MainActivity : Activity() {
                 val gestartet = runCatching {
                     val netz = FamilienTestWlan.erfassen(getSystemService(android.net.ConnectivityManager::class.java))
                     check(FamilienHintergrundDienst.netzErlaubt(netz))
+                    check(FamilienHintergrundRechte(this).speichern(peer, dauer))
                     FamilienHintergrundDienst.starten(this, peer, netz.netz)
                 }.isSuccess
-                if (gestartet) familienHintergrundAnzeigen()
-                else meldung("Prüfe das ursprüngliche private WLAN oder beende zuerst die laufenden Hintergrundfreigaben.")
+                aktualisieren()
+                if (!gestartet) meldung("Prüfe das ursprüngliche private WLAN oder beende zuerst die laufenden Hintergrundfreigaben.")
             }.setNegativeButton(android.R.string.cancel, null)
         if (genauerStandortFehlt) dialog.setNeutralButton("WLAN-Erkennung erlauben") { _, _ ->
             requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION,
                 android.Manifest.permission.ACCESS_COARSE_LOCATION), 112)
         }
-        dialog.familienSicherAnzeigen()
+        dialog.sitzungDialogAnzeigen()
     }
 
     private fun familienEmpfangStarten(status: TextView) {
@@ -3769,7 +3847,7 @@ class MainActivity : Activity() {
                         "Geräteinformationen und Sicherheit")) { _, i ->
                         when (i) {
                             0 -> familienGeraetBenennen(peer)
-                            1 -> familienHintergrundGeraet(peer)
+                            1 -> familienHintergrundAnzeigen(peer)
                             2 -> familienGeraetSicherheit(peer, name, datum, gesendet)
                         }
                     }.setNegativeButton("‹ Zurück") { _, _ -> familienMehrgeraeteAnzeigen() }.familienSicherAnzeigen()

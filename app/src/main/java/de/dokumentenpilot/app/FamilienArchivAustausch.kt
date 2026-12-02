@@ -146,15 +146,12 @@ internal class FamilienArchivAustausch(
             if (!aktiv() || kopie != null && !darfSenden() || bytes.size !in 5..MAX_PDF || !istPdf(bytes)) return@lesen
             begonnen = true
             output.writeInt(bytes.size)
-            if (kopie == null) output.write(bytes)
-            else {
-                var position = 0
-                while (position < bytes.size) {
-                    check(darfSenden())
-                    val laenge = minOf(1024 * 1024, bytes.size - position)
-                    output.write(bytes, position, laenge)
-                    position += laenge
-                }
+            var position = 0
+            while (position < bytes.size) {
+                if (!aktiv() || (kopie != null && !darfSenden())) throw java.io.IOException()
+                val laenge = minOf(1024 * 1024, bytes.size - position)
+                output.write(bytes, position, laenge)
+                position += laenge
             }
             output.flush()
         }

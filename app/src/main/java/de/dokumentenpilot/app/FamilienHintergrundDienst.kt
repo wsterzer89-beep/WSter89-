@@ -68,6 +68,8 @@ class FamilienHintergrundDienst : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOPP) {
+            startAuftraege.clear()
+            letzteMeldung = null
             abbrechen()
             return START_NOT_STICKY
         }
@@ -76,11 +78,15 @@ class FamilienHintergrundDienst : Service() {
             return START_NOT_STICKY
         }
         val peer = intent.getStringExtra(GERAET)
+        if (peer == null || !startAuftraege.remove(peer, intent.getLongExtra(AUFTRAG, 0L))) {
+            if (!gestartet) stopSelf(startId)
+            return START_NOT_STICKY
+        }
         val manager = getSystemService(NotificationManager::class.java)
-        if (peer == null || !AppSperre.geraetGeschuetzt(this) || !rechte.erlaubt(peer) || !manager.areNotificationsEnabled() ||
+        if (!AppSperre.geraetGeschuetzt(this) || !rechte.erlaubt(peer) || !manager.areNotificationsEnabled() ||
             manager.getNotificationChannel(KANAL)?.importance == NotificationManager.IMPORTANCE_NONE) {
             letzteMeldung = "Gerätefreigabe oder Benachrichtigungen fehlen. Der Dienst wurde nicht gestartet."
-            abbrechen()
+            if (!gestartet) abbrechen()
             return START_NOT_STICKY
         }
         manager.createNotificationChannel(NotificationChannel(KANAL, "Familienarchiv im WLAN", NotificationManager.IMPORTANCE_LOW))
@@ -88,22 +94,19 @@ class FamilienHintergrundDienst : Service() {
                          else @Suppress("DEPRECATION") intent.getParcelableExtra<Network>(NETZ)
         val cm = getSystemService(ConnectivityManager::class.java)
         val netz = runCatching { FamilienTestWlan.erfassen(cm) }.getOrNull()
-        if (netz == null || netz.netz != autorisiert) {
-            if (!gestartet) {
-                letzteMeldung = "Start fehlgeschlagen. Verbinde dich erneut mit dem privaten WLAN."
-                abbrechen()
-            }
+        if (netz == null || netz.netz != autorisiert || (gestartet && !passtZumUrsprung(netz))) {
+            letzteMeldung = "Start fehlgeschlagen. Verbinde dich erneut mit dem privaten WLAN."
+            if (!gestartet) abbrechen()
             return START_NOT_STICKY
         }
-        if (gestartet && !passtZumUrsprung(netz)) return START_NOT_STICKY
         val zugangspunkt = if (gestartet) ursprungsNetz?.zugangspunkt else
             runCatching { FamilienTestWlan.zugangspunkt(this, netz) }.getOrNull()
         try {
-            if (Build.VERSION.SDK_INT >= 29) {
+            if (!gestartet && Build.VERSION.SDK_INT >= 29) {
                 val typ = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
                     if (zugangspunkt != null) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
                 startForeground(87, benachrichtigung(wartet = false), typ)
-            } else startForeground(87, benachrichtigung(wartet = false))
+            } else if (!gestartet) startForeground(87, benachrichtigung(wartet = false))
         } catch (_: RuntimeException) {
             letzteMeldung = "Android hat den Start des Hintergrunddienstes abgelehnt."
             abbrechen()
@@ -133,7 +136,7 @@ class FamilienHintergrundDienst : Service() {
             .setContentTitle(if (wartet) "Familienarchiv wartet auf das ursprüngliche WLAN" else "Familienarchiv im WLAN verfügbar")
             .setContentText("Bestätigte, freigegebene Geräte können Dokumente lesen.")
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "Alle Freigaben beenden", ende).build())
+            .addAction(Notification.Action.Builder(null, "Alle Hintergrundzugriffe beenden", ende).build())
             .build()
     }
 
@@ -237,6 +240,7 @@ class FamilienHintergrundDienst : Service() {
         laufzeit.alleBeenden()
         pilot?.close()
         aufwecken()
+        stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
@@ -258,6 +262,10 @@ class FamilienHintergrundDienst : Service() {
     companion object {
         private const val GERAET = "geraet"
         private const val NETZ = "netz"
+        private const val AUFTRAG = "auftrag"
+        private val auftragsnummer = java.util.concurrent.atomic.AtomicLong()
+        private val startAuftraege = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        internal fun startAusstehend(peer: String) = startAuftraege.containsKey(peer)
         internal const val KANAL = "familien_archiv_wlan"
         private const val START = "de.dokumentenpilot.app.FAMILIEN_HINTERGRUND_START"
         private const val STOPP = "de.dokumentenpilot.app.FAMILIEN_HINTERGRUND_STOPP"
@@ -265,16 +273,29 @@ class FamilienHintergrundDienst : Service() {
 
         @Volatile internal var letzteMeldung: String? = null
             private set
-        internal fun erreichbar() = instanz?.let { it.erreichbar && it.pilot?.aktiv() == true } == true
+        internal fun erreichbar() = instanz?.let {
+            val manager = it.getSystemService(NotificationManager::class.java)
+            it.gestartet && it.erreichbar && it.pilot?.aktiv() == true && AppSperre.geraetGeschuetzt(it) &&
+                manager.areNotificationsEnabled() && manager.getNotificationChannel(KANAL)?.importance != NotificationManager.IMPORTANCE_NONE
+        } == true
 
         internal fun netzErlaubt(netz: FamilienTestWlan.Bindung) = instanz?.passtZumUrsprung(netz) ?: true
         internal fun rest(peer: String): Long? {
             val dienst = instanz ?: return 0L
             return if (dienst.rechte.erlaubt(peer)) dienst.laufzeit.rest(peer) else 0L
         }
-        internal fun starten(context: Context, peer: String, netz: Network) = context.startForegroundService(
-            Intent(context, FamilienHintergrundDienst::class.java).setAction(START)
-                .putExtra(GERAET, peer).putExtra(NETZ, netz))
+        internal fun starten(context: Context, peer: String, netz: Network) {
+            val nummer = auftragsnummer.incrementAndGet()
+            startAuftraege[peer] = nummer
+            try {
+                checkNotNull(context.startForegroundService(
+                    Intent(context, FamilienHintergrundDienst::class.java).setAction(START)
+                        .putExtra(GERAET, peer).putExtra(NETZ, netz).putExtra(AUFTRAG, nummer)))
+            } catch (e: Exception) {
+                startAuftraege.remove(peer, nummer)
+                throw e
+            }
+        }
         internal fun dauerAendern(peer: String, neu: FamilienFreigabedauer) {
             instanz?.let {
                 it.laufzeit.aendern(peer, neu)
@@ -282,6 +303,7 @@ class FamilienHintergrundDienst : Service() {
             }
         }
         internal fun geraetBeenden(peer: String) {
+            startAuftraege.remove(peer)
             instanz?.let {
                 it.laufzeit.beenden(peer)
                 it.ablaufPlanen()
@@ -294,6 +316,8 @@ class FamilienHintergrundDienst : Service() {
             }
         }
         internal fun beenden(context: Context) {
+            startAuftraege.clear()
+            letzteMeldung = null
             instanz?.abbrechen()
             context.stopService(Intent(context, FamilienHintergrundDienst::class.java))
         }
