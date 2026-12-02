@@ -125,11 +125,17 @@ class FamilienArchivWiederverbindungTest {
                 }) { _, liste, _, _ -> FamilienArchivAustausch.Anfrage(liste.first().id) }
             }
             val bSitzung = pool.submit<Pair<Boolean, Boolean>> {
+                var geoeffnet = false
                 b.verbinden(zugelassen = erlaubt, beiVorschau = { weiter ->
                     bOffen.countDown()
                     assertTrue(gestoppt.await(5, TimeUnit.SECONDS))
                     assertTrue(weiter())
-                }) { _, liste, _, _ -> FamilienArchivAustausch.Anfrage(liste.first().id) }
+                }) { _, liste, _, _ ->
+                    if (geoeffnet) null else {
+                        geoeffnet = true
+                        FamilienArchivAustausch.Anfrage(liste.first().id)
+                    }
+                }
             }
             assertTrue(aOffen.await(5, TimeUnit.SECONDS))
             assertTrue(bOffen.await(5, TimeUnit.SECONDS))
