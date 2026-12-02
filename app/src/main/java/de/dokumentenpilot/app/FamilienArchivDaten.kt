@@ -15,7 +15,7 @@ internal object FamilienArchivDaten {
         val mappen = UnterlagenMappen(context).laden()
         return index.mapNotNull { (id, titel) ->
             val kategorie = kategorieVon(id)
-            if (kategorie == MappenImportRegeln.KATEGORIE || !FamilienArchivAustausch.gueltig(id) ||
+            if (kategorie in setOf(MappenImportRegeln.KATEGORIE, MappenImportRegeln.OHNE_KATEGORIE_PRIVAT) || !FamilienArchivAustausch.gueltig(id) ||
                 !File(context.filesDir, "dokumente/$id").isFile) return@mapNotNull null
             val zuordnung = mappen.filter { id in it.dokumentIds }.associate { it.id to it.name }
             Eintrag(FamilienBerechtigungen.Dokument(id, owner, kategorie, zuordnung.keys), titel, zuordnung)
@@ -37,7 +37,7 @@ internal object FamilienArchivDaten {
             }
         }.values.toList()
         // A document or folder grant alone does not authorize publishing its category name.
-        val kategorieSichtbar = regeln.freigaben.any { regel ->
+        val kategorieSichtbar = MappenImportRegeln.hatKategorie(doc.kategorie) && regeln.freigaben.any { regel ->
             (regel.bereich == FamilienBerechtigungen.Bereich.GESAMTES_ARCHIV ||
                 regel.bereich == FamilienBerechtigungen.Bereich.KATEGORIE) &&
                 FamilienBerechtigungen.erlaubt(peer, doc, ansehen, listOf(regel))

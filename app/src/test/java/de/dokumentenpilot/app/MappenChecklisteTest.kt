@@ -27,6 +27,23 @@ class MappenChecklisteTest {
         assertEquals(listOf("c", "d"), checkliste.weitere.map { it.first })
     }
 
+    @Test fun bestandUndChecklisteZaehlenDoppelteOderVerwaisteReferenzenNicht() {
+        val punkt = UnterlagenAnforderung("Testnachweis", 1, false)
+        val mappe = UnterlagenMappe("mappe", "Testmappe", mutableListOf("a", "a", "verwaist", "b"),
+            anforderungen = mutableListOf(punkt),
+            manuelleNachweise = mutableMapOf(punkt.schluessel to mutableListOf("a", "a", "verwaist")),
+            ausgeschlosseneNachweise = mutableMapOf("anderer Punkt" to mutableListOf("a", "b")))
+        val bestand = listOf("a" to "Geänderter Titel", "b" to "Weiterer Nachweis", "c" to "Andere Mappe")
+
+        assertEquals(bestand.take(2), mappe.dokumenteImBestand(bestand))
+        assertEquals(listOf(bestand[0]), MappenCheckliste(mappe, bestand).punkte.single().dokumente)
+        assertTrue(mappe.dokumentEntfernen("a"))
+        assertFalse(mappe.dokumentEntfernen("a"))
+        assertEquals(listOf("verwaist"), mappe.manuelleNachweise[punkt.schluessel])
+        assertEquals(listOf("b"), mappe.ausgeschlosseneNachweise["anderer Punkt"])
+        assertEquals(listOf(bestand[1]), MappenCheckliste(mappe, bestand).weitere)
+    }
+
     @Test fun langeMappeOrdnetJedesDokumentZuOderListetEsGenauEinmalAlsWeitereUnterlage() {
         val punkte = (1..150).map { UnterlagenAnforderung("Synthetischer Punkt $it", 1, false, id = "p$it") }
         val dokumente = (1..1000).map { "d$it" to "Synthetisches Dokument $it" }

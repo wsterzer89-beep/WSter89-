@@ -106,6 +106,7 @@ class MainActivity : Activity() {
 
     private fun kategorieAnzeigename(kategorie: String): String {
         val id = when (kategorie) {
+            MappenImportRegeln.OHNE_KATEGORIE, MappenImportRegeln.OHNE_KATEGORIE_PRIVAT -> R.string.document_category_none
             "Allgemein" -> R.string.category_general
             "Arbeit" -> R.string.category_work
             "Bank & Kredite" -> R.string.category_banking
@@ -1858,11 +1859,12 @@ class MainActivity : Activity() {
         if (!entsperrt || !appImVordergrund) return
         val geteilterUmfang = familienFreigabeUmfang()
         MappenOberflaeche(
-            this, dokumente, ocrTexte,
+            this, OcrIndexBestand.dokumenteVorhanden(this, dokumente), ocrTexte,
             { dokumentId -> dokumentOeffnen(dokumentId) },
             kategorien, { dokumentId -> kategorieVon(dokumentId) },
             { ids -> mehrereDokumenteTeilen(ids) },
-            { ids -> privateMappendokumenteBereinigen(ids) },
+            { mappe, id, zurueck -> dokumentEntfernenDialog(id, mappe, zurueck) },
+            ::mappeEntfernen,
             { entsperrt && appImVordergrund },
             familienfreigabe = if (familienArchivTestVerfuegbar) { id ->
                 familienDirektFreigeben(FamilienBerechtigungen.Bereich.MAPPE, listOf(id))
@@ -5392,13 +5394,7 @@ class MainActivity : Activity() {
                 val original = File(ordner, id)
                 if (!original.exists()) datei.renameTo(original)
             } else {
-                ocrDatei(id).delete()
-                android.util.AtomicFile(emailOriginalDatei(id)).delete()
-                emailVerbindungen.speichern(id, null)
-                importNotizen.speichern(id, null)
-                archivDuplikate.entfernen(id)
-                OcrZwischenstand.ordner(this, id).deleteRecursively()
-                einstellungen.edit().remove(id).apply()
+                if (!runCatching { geloeschteDokumentdatenEntfernen(id) }.isSuccess) continue
                 datei.delete()
             }
         }
@@ -5954,13 +5950,7 @@ class MainActivity : Activity() {
                                 else familienDirektFreigeben(FamilienBerechtigungen.Bereich.DOKUMENT, listOf(id))
                             })
                         }
-                        add(getString(R.string.ui_text_006) to {
-                            assistentFenster.zeigen(AlertDialog.Builder(this@MainActivity)
-                                .setTitle(R.string.document_delete_title).setMessage(R.string.document_delete_confirm)
-                                .setPositiveButton(R.string.ui_text_006) { _, _ ->
-                                    if (entsperrt && appImVordergrund) dokumentLoeschen(id)
-                                }.setNegativeButton(android.R.string.cancel, null).create())
-                        })
+                        add(getString(R.string.ui_text_006) to { dokumentEntfernenDialog(id) })
                     }
                     assistentFenster.zeigen(AlertDialog.Builder(this@MainActivity).setTitle(titel)
                         .setItems(optionen.map { it.first }.toTypedArray()) { _, position ->
@@ -6148,47 +6138,120 @@ class MainActivity : Activity() {
 
     // DOKUMENT LÖSCHEN
 
-    private fun privateMappendokumenteBereinigen(ids: List<String>) {
-        if (!entsperrt || ocrIndexLaedt) return
-        val referenzen = UnterlagenMappen(this).laden().flatMap { it.dokumentIds }.toSet()
-        val kandidaten = MappenImportRegeln.loeschbareIds(
-            ids, referenzen, emptySet(),
-            dokumente.map { it.first }.toSet(), ::kategorieVon
-        )
-        if (kandidaten.isEmpty()) return
-        try {
-            val entfernt = kandidaten.filter { id ->
-                File(File(filesDir, "dokumente"), id).delete()
-            }.toSet()
-            if (entfernt.isEmpty()) return
-            val uebrige = dokumente.filter { it.first !in entfernt }
-            dokumentIndexSpeichern(uebrige)
-            val editor = einstellungen.edit()
-            entfernt.forEach { id ->
-                ocrDatei(id).delete()
-                android.util.AtomicFile(emailOriginalDatei(id)).delete()
-                emailVerbindungen.speichern(id, null)
-                OcrZwischenstand.ordner(this, id).deleteRecursively()
-                ocrBekannteIds.remove(id)
-                ocrTexte.remove(id)
-                OcrHintergrundDienst.dokumentEntfernt(id)
-                ocrWarteschlange.abschliessen(id)
-                editor.remove(id)
+    private fun dokumentEntfernenDialog(id: String, mappeId: String? = null, zurueck: () -> Unit = {}) {
+        if (!entsperrt || !appImVordergrund) return
+        val titel = dokumente.firstOrNull { it.first == id }?.second ?: return
+        val mappen = UnterlagenMappen(this).laden().filter { id in it.dokumentIds }
+        val kategorie = kategorieVon(id)
+        val zuordnungen = buildList {
+            if (MappenImportRegeln.hatKategorie(kategorie)) add(kategorieAnzeigename(kategorie))
+            addAll(mappen.map { it.name })
+        }.joinToString("\n") { "• $it" }
+        val hinweis = getString(R.string.document_delete_confirm) +
+            if (zuordnungen.isEmpty()) "" else "\n\n" + getString(R.string.document_delete_locations, zuordnungen)
+        fun bestaetigen() {
+            assistentFenster.zeigen(AlertDialog.Builder(this).setTitle(R.string.document_delete_everywhere)
+                .setMessage(hinweis)
+                .setPositiveButton(R.string.ui_text_006) { _, _ ->
+                    if (entsperrt && appImVordergrund) {
+                        val geloescht = runCatching { dokumentEntfernen(id) }.getOrDefault(false)
+                        meldung(getString(if (geloescht) R.string.ui_text_046 else R.string.ui_text_047))
+                        if (mappeId != null) mappenStartenAnzeigen(mappeId)
+                    }
+                }
+                .setNegativeButton(android.R.string.cancel) { _, _ -> zurueck() }
+                .setOnCancelListener { zurueck() }.create())
+        }
+        val nurKategorie = mappeId == null && mappen.isNotEmpty() && MappenImportRegeln.hatKategorie(kategorie)
+        if (!nurKategorie && mappeId == null) {
+            bestaetigen()
+            return
+        }
+        val optionen = intArrayOf(
+            if (nurKategorie) R.string.document_remove_category_only else R.string.document_remove_folder_only,
+            R.string.document_delete_everywhere
+        ).map { getString(it) }.toTypedArray()
+        val optionenAnsicht = android.widget.RadioGroup(this).apply {
+            orientation = LinearLayout.VERTICAL
+            optionen.forEachIndexed { index, label ->
+                addView(android.widget.RadioButton(this@MainActivity).apply {
+                    this.id = index + 1
+                    text = label
+                    minimumHeight = dp(48)
+                    if (index == 1) setTextColor(DokumentListenStatus.Ocr.FEHLER.farbe(dunklerModus))
+                })
             }
-            editor.apply()
-            dokumenteLaden()
-            if (startseiteAktiv) startseiteAnzeigen()
-            else listeAktualisieren()
-        } catch (e: Exception) {
-            meldung(getString(R.string.ui_text_047))
+            check(1)
+        }
+        val inhalt = ScrollView(this).apply {
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(24), dp(12), dp(24), dp(8))
+                if (zuordnungen.isNotEmpty()) addView(dokumentListenDetail(
+                    getString(R.string.document_delete_locations, zuordnungen)))
+                addView(optionenAnsicht)
+            })
+        }
+        assistentFenster.zeigen(AlertDialog.Builder(this).setTitle(titel)
+            .setView(inhalt)
+            .setPositiveButton(R.string.ui_text_008) { _, _ ->
+                if (!entsperrt || !appImVordergrund) return@setPositiveButton
+                if (optionenAnsicht.checkedRadioButtonId == 2) bestaetigen()
+                else {
+                    val ok = runCatching {
+                        if (mappeId == null) {
+                            check(kategorieVon(id) == kategorie)
+                            schuetzePrivateZuordnungen(id, kategorieEntfernen = true)
+                            kategorieSpeichern(id, MappenImportRegeln.OHNE_KATEGORIE)
+                        } else {
+                            UnterlagenMappen(this).aendern(mappeId) { mappe ->
+                                schuetzePrivateZuordnungen(id, mappeId = mappeId)
+                                privatesMappendokumentErhalten(id, mappeId)
+                                mappe.dokumentEntfernen(id)
+                            }
+                        }
+                    }.isSuccess
+                    if (!ok) meldung(getString(R.string.ui_text_047))
+                    if (mappeId == null) listeAktualisieren() else if (ok) mappenStartenAnzeigen(mappeId) else zurueck()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> zurueck() }
+            .setOnCancelListener { zurueck() }.create())
+    }
+
+    private fun privatesMappendokumentErhalten(id: String, mappeId: String) {
+        if (kategorieVon(id) == mappenImportKategorie && dokumente.any { it.first == id } &&
+            UnterlagenMappen(this).laden().none { it.id != mappeId && id in it.dokumentIds }) {
+            kategorieSpeichern(id, MappenImportRegeln.OHNE_KATEGORIE_PRIVAT)
         }
     }
 
-    private fun dokumentLoeschen(
-        dateiName: String
-    ) {
-        val geloescht = runCatching { dokumentEntfernen(dateiName) }.getOrDefault(false)
-        meldung(getString(if (geloescht) R.string.ui_text_046 else R.string.ui_text_047))
+    private fun mappeEntfernen(mappeId: String) {
+        UnterlagenMappen(this).mappeEntfernen(mappeId) { mappe ->
+            for (id in mappe.dokumentIds.distinct().filter { id -> dokumente.any { it.first == id } }) {
+                schuetzePrivateZuordnungen(id, mappeId = mappeId)
+                privatesMappendokumentErhalten(id, mappeId)
+            }
+        }
+    }
+
+    // Removing a private category or folder must not unmask an inherited family grant.
+    private fun schuetzePrivateZuordnungen(id: String, mappeId: String? = null, kategorieEntfernen: Boolean = false) {
+        val peers = FamilienGeraeteVertrauen(this).bestaetigtePeers()
+        if (peers.isEmpty()) return
+        val owner = FamilienGeraeteIdentitaet.laden().fingerprint
+        val doc = FamilienArchivDaten.vomDatentraeger(this, owner, id).singleOrNull()?.dokument ?: return
+        val danach = doc.copy(
+            kategorie = if (kategorieEntfernen) MappenImportRegeln.OHNE_KATEGORIE else doc.kategorie,
+            mappenIds = if (mappeId == null) doc.mappenIds else doc.mappenIds - mappeId
+        )
+        val store = FamilienArchivFreigaben(this)
+        for (peer in peers) {
+            val regeln = checkNotNull(store.lesen(owner, peer))
+            if (regeln.ausgeschlossen(doc) && !regeln.ausgeschlossen(danach)) {
+                check(store.speichern(owner, peer, regeln.copy(privat = regeln.privat + id), listOf(doc)))
+            }
+        }
     }
 
     @Synchronized
@@ -6205,22 +6268,33 @@ class MainActivity : Activity() {
             zwischenstand.renameTo(datei)
             throw e
         }
-        // With the index committed, startup can finish cleanup if the process stops here.
+        dokumenteLaden()
+        ocrBekannteIds.remove(id)
+        ocrTexte.remove(id)
+        kategorieCache.remove(id)
+        if (startseiteAktiv && entsperrt && appImVordergrund) startseiteAnzeigen() else listeAktualisieren()
+        ocrStatusAktualisieren()
+        return !zwischenstand.exists()
+    }
+
+    private fun geloeschteDokumentdatenEntfernen(id: String) {
+        UnterlagenMappen(this).dokumentEntfernen(id)
+        val peers = FamilienGeraeteVertrauen(this).bestaetigtePeers()
+        if (peers.isNotEmpty()) {
+            val owner = FamilienGeraeteIdentitaet.laden().fingerprint
+            val store = FamilienArchivFreigaben(this)
+            peers.forEach { check(store.dokumentEntfernen(owner, it, id)) }
+        }
+        check(dokumentKategorien.speichern(id, null))
         ocrDatei(id).delete()
         android.util.AtomicFile(emailOriginalDatei(id)).delete()
         emailVerbindungen.speichern(id, null)
         importNotizen.speichern(id, null)
         archivDuplikate.entfernen(id)
         OcrZwischenstand.ordner(this, id).deleteRecursively()
-        ocrBekannteIds.remove(id)
-        ocrTexte.remove(id)
         OcrHintergrundDienst.dokumentEntfernt(id)
         ocrWarteschlange.abschliessen(id)
         einstellungen.edit().remove(id).apply()
-        dokumenteLaden()
-        listeAktualisieren()
-        ocrStatusAktualisieren()
-        return !zwischenstand.exists()
     }
 
     @Deprecated("Deprecated in Java")

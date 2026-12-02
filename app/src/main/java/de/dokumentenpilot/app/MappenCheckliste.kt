@@ -20,9 +20,7 @@ internal class MappenCheckliste(mappe: UnterlagenMappe, dokumente: List<Pair<Str
         }
     }
 
-    private val ids = mappe.dokumentIds.toHashSet()
-    private val mappeDokumente = dokumente.filter { it.first in ids }
-        .distinctBy { it.first }
+    private val mappeDokumente = mappe.dokumenteImBestand(dokumente)
     private val nachId = mappeDokumente.toMap()
     val punkte = mappe.checklistenpunkte().map { punkt ->
         val zugeordnet = mappe.manuelleNachweise[punkt.schluessel].orEmpty().distinct()

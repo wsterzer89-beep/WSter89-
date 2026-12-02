@@ -16,6 +16,17 @@ data class UnterlagenMappe(
     val entferntePunkte: MutableSet<String> = mutableSetOf(),
     val anforderungsmappe: Boolean = false
 ) {
+    fun dokumenteImBestand(bestand: List<Pair<String, String>>) =
+        dokumentIds.toHashSet().let { ids -> bestand.filter { it.first in ids }.distinctBy { it.first } }
+
+    fun dokumentEntfernen(id: String): Boolean {
+        var geaendert = dokumentIds.removeAll { it == id }
+        for (nachweise in listOf(manuelleNachweise, ausgeschlosseneNachweise)) {
+            nachweise.values.forEach { if (it.removeAll { nachweis -> nachweis == id }) geaendert = true }
+        }
+        return geaendert
+    }
+
     fun checklistenpunkte(): List<UnterlagenAnforderung> {
         val punkte = anforderungen + angeforderteUnterlagen.map { UnterlagenAnforderung(it, null, false) }
         return punkte.distinctBy { it.schluessel }.filter { it.schluessel !in entferntePunkte }
@@ -72,6 +83,19 @@ class UnterlagenMappen(private val context: Context) {
         aktion(mappe)
         speichern(mappen)
         mappe
+    }
+
+    fun dokumentEntfernen(id: String) = synchronized(schreibSperre) {
+        val mappen = laden()
+        if (mappen.map { it.dokumentEntfernen(id) }.any { it }) speichern(mappen)
+    }
+
+    fun mappeEntfernen(id: String, vorher: (UnterlagenMappe) -> Unit) = synchronized(schreibSperre) {
+        val mappen = laden()
+        val mappe = mappen.singleOrNull { it.id == id } ?: return@synchronized
+        vorher(mappe)
+        mappen.remove(mappe)
+        speichern(mappen)
     }
 
     fun laden(): MutableList<UnterlagenMappe> {

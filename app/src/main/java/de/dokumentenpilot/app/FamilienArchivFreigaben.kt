@@ -41,6 +41,18 @@ internal class FamilienArchivFreigaben(context: Context) {
             regeln.privateMappen.size > 1000 || regeln.privateKategorien.size > 1000 ||
             (regeln.privateMappen + regeln.privateKategorien).any { it.isBlank() || it.length > 200 || it.any(Char::isISOControl) } ||
             !(regeln.privat - bisher.privat).all { id -> katalog.any { it.id == id && it.eigentuemerId == owner } }) return@synchronized false
+        schreiben(owner, peer, regeln)
+    }
+
+    fun dokumentEntfernen(owner: String, peer: String, id: String): Boolean = synchronized(lock) {
+        val bisher = lesen(owner, peer) ?: return@synchronized false
+        val neu = bisher.copy(privat = bisher.privat - id, freigaben = bisher.freigaben
+            .filterNot { it.bereich == FamilienBerechtigungen.Bereich.DOKUMENT && it.bereichId == id }
+            .map { it.copy(dokumentIdsBeiFreigabe = it.dokumentIdsBeiFreigabe - id) })
+        neu == bisher || schreiben(owner, peer, neu)
+    }
+
+    private fun schreiben(owner: String, peer: String, regeln: Regeln): Boolean =
         runCatching {
             val array = JSONArray()
             regeln.freigaben.forEach { r ->
@@ -54,7 +66,6 @@ internal class FamilienArchivFreigaben(context: Context) {
                 .put("privateFolders", JSONArray(regeln.privateMappen.toList()))
                 .put("privateCategories", JSONArray(regeln.privateKategorien.toList())).toString())
         }.getOrDefault(false)
-    }
 
     fun lesen(owner: String, peer: String): Regeln? = synchronized(lock) {
         if (trust.status(peer) != FamilienGeraeteVertrauen.Status.BESTAETIGT || owner == peer || owner.isBlank()) return@synchronized null

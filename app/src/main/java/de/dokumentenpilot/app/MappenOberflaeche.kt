@@ -28,7 +28,8 @@ internal class MappenOberflaeche(
     private val kategorien: List<String>,
     private val kategorieVon: (String) -> String,
     private val dokumenteTeilen: (List<String>) -> Unit,
-    private val privateDokumenteBereinigen: (List<String>) -> Unit = {},
+    private val dokumentEntfernen: (String, String, () -> Unit) -> Unit,
+    private val mappeEntfernen: (String) -> Unit,
     private val zugriffErlaubt: () -> Boolean = { false },
     private val familienfreigabe: ((String) -> Unit)? = null,
     private val familienfreigabeVorhanden: (String) -> Boolean = { false },
@@ -56,13 +57,13 @@ internal class MappenOberflaeche(
             return
         }
         val namen = mappen.map {
-            "📁 ${it.name} (${it.dokumentIds.size})" + if (familienfreigabeVorhanden(it.id)) "  ♧" else ""
+            "📁 ${it.name} (${it.dokumenteImBestand(dokumente).size})" + if (familienfreigabeVorhanden(it.id)) "  ♧" else ""
         }.toTypedArray()
 
         AlertDialog.Builder(activity)
             .setTitle(activity.getString(R.string.ui_text_048))
             .setItems(namen) { _, position ->
-                mappeOeffnen(mappen[position])
+                anzeigen(mappen[position].id)
             }
             .setPositiveButton(activity.getString(R.string.ui_text_049)) { _, _ ->
                 val eingabe = EditText(activity)
@@ -311,7 +312,8 @@ internal class MappenOberflaeche(
                             R.string.checklist_replace to { wechseln { nachweisAnzeigen(mappe, punkt, dokument.first) } },
                             R.string.checklist_remove to { wechseln {
                                 mappeAendern(mappe.id) { it.nachweisEntfernen(punkt.schluessel, dokument.first) }
-                            } }
+                            } },
+                            R.string.ui_text_052 to { wechseln { dokumentAusMappeEntfernen(mappe, dokument.first) } }
                         ))
                     }
                 }
@@ -597,17 +599,7 @@ internal class MappenOberflaeche(
     }
 
     private fun dokumentAusMappeEntfernen(mappe: UnterlagenMappe, id: String) {
-        AlertDialog.Builder(activity)
-            .setTitle(R.string.ui_text_052)
-            .setMessage(R.string.checklist_original_in_archive)
-            .setPositiveButton(R.string.ui_text_008) { _, _ ->
-                mappeAendern(mappe.id) { aktuell ->
-                    aktuell.dokumentIds.removeAll { it == id }
-                    aktuell.manuelleNachweise.values.forEach { it.removeAll { nachweis -> nachweis == id } }
-                }
-            }
-            .setNegativeButton(android.R.string.cancel) { _, _ -> mappeOeffnen(mappe) }
-            .sicherZeigen()
+        dokumentEntfernen(mappe.id, id) { anzeigen(mappe.id) }
     }
 
     private fun passendeDokumenteSuchen(mappe: UnterlagenMappe) {
@@ -961,17 +953,13 @@ internal class MappenOberflaeche(
                     AlertDialog.Builder(activity)
                         .setTitle(activity.getString(R.string.ui_text_060))
                         .setMessage(
-                            "Die Mappe wird gelöscht. " +
-                            "Deine Originaldokumente bleiben erhalten."
+                            R.string.folder_delete_keep_documents
                         )
                         .setPositiveButton(activity.getString(R.string.ui_text_006)) { _, _ ->
-                            val mappen = verwaltung.laden()
-                            mappen.removeAll { it.id == mappe.id }
-                            verwaltung.speichern(mappen)
-                            privateDokumenteBereinigen(mappe.dokumentIds.filter { id ->
-                                mappen.none { id in it.dokumentIds }
-                            })
-                            anzeigen()
+                            if (!zugriffErlaubt()) return@setPositiveButton
+                            runCatching { mappeEntfernen(mappe.id) }
+                                .onSuccess { anzeigen() }
+                                .onFailure { Toast.makeText(activity, R.string.ui_text_047, Toast.LENGTH_SHORT).sicherZeigen() }
                         }
                         .setNegativeButton(activity.getString(R.string.ui_text_000), null)
                         .sicherZeigen()

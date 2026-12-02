@@ -291,6 +291,100 @@ class AnmeldungEmailPraxisTest {
     }
 
     @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
+    @Test fun kategorieloeschenErhaeltDokumentUndMappeBisZurVollstaendigenBestaetigung() {
+        pruefgeraet()
+        val katalog = FamilienArchivDaten.indexLesen(context)
+        val id = java.util.UUID.randomUUID().toString() + ".dp"
+        val titel = "Synthetische Löschprobe.pdf"
+        val ordner = java.io.File(context.filesDir, "dokumente")
+        val datei = ordner.resolve(id)
+        ordner.resolve(katalog.first().first).copyTo(datei)
+        val kategorien = ArchivEinstellungen(context, ArchivEinstellungen.KATEGORIEN)
+        val mappen = UnterlagenMappen(context)
+        val vorher = mappen.laden()
+        val erste = mappen.neueMappe("Erste synthetische Mappe").apply {
+            dokumentIds.addAll(listOf(id, id, java.util.UUID.randomUUID().toString() + ".dp"))
+        }
+        val zweite = mappen.neueMappe("Zweite synthetische Mappe").apply { dokumentIds.add(id) }
+        mappen.speichern(vorher + listOf(erste, zweite))
+        FamilienArchivDaten.indexSpeichern(context, katalog + (id to titel))
+        assertTrue(kategorien.speichern(id, "Arbeit"))
+        val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            fun archiv(kategorie: String) = instrumentation.runOnMainSync {
+                MainActivity::class.java.getDeclaredMethod("dokumentenAnsichtAnzeigen",
+                    String::class.java, String::class.java).apply { isAccessible = true }.invoke(activity, kategorie, "")
+            }
+            fun text(wert: String) = sichtbareAnsicht { it is android.widget.TextView && it.text.toString().contains(wert) }
+            fun loeschen() {
+                warte("document actions") { sichtbareAnsicht {
+                    it.contentDescription == activity.getString(R.string.document_actions_for, titel) && it.performClick()
+                } }
+                warte("delete action") { sichtbareAnsicht {
+                    if (it !is android.widget.TextView || it.text.toString() != activity.getString(R.string.ui_text_006)) false
+                    else (it.parent as? android.widget.ListView)?.let { liste ->
+                        val position = liste.getPositionForView(it)
+                        position >= 0 && liste.performItemClick(it, position, liste.getItemIdAtPosition(position))
+                    } == true
+                } }
+            }
+            warte("device credential") { credentialSichtbar() }
+            pinEingeben()
+            warte("archive unlocked") { hatText(activity, R.string.home_archive_total, true) }
+            archiv("Arbeit")
+            loeschen()
+            warte("all locations shown") { text(erste.name) && text(zweite.name) }
+            warte("category-only default") { sichtbareAnsicht {
+                it is android.widget.RadioButton && it.isChecked &&
+                    it.text.toString() == activity.getString(R.string.document_remove_category_only)
+            } }
+            warte("cancel removal") { dialogKnopf(activity, android.R.string.cancel) }
+            assertTrue(kategorien.lesen(id) == "Arbeit" && datei.isFile)
+            loeschen()
+            warte("remove category only") { dialogKnopf(activity, R.string.ui_text_008) }
+            warte("category removed") { kategorien.lesen(id) == MappenImportRegeln.OHNE_KATEGORIE }
+            assertTrue(FamilienArchivDaten.entschluesseln(context, id).also { it.fill(0) }.isNotEmpty())
+            assertTrue(mappen.laden().filter { it.id in setOf(erste.id, zweite.id) }.all {
+                it.dokumenteImBestand(FamilienArchivDaten.indexLesen(context)).single().first == id
+            })
+            instrumentation.runOnMainSync {
+                MainActivity::class.java.getDeclaredMethod("dokumentEntfernenDialog",
+                    String::class.java, String::class.java, Function0::class.java).apply { isAccessible = true }
+                    .invoke(activity, id, erste.id, {})
+            }
+            warte("folder-only default") { sichtbareAnsicht {
+                it is android.widget.RadioButton && it.isChecked &&
+                    it.text.toString() == activity.getString(R.string.document_remove_folder_only)
+            } }
+            warte("unlink only first folder") { dialogKnopf(activity, R.string.ui_text_008) }
+            warte("second folder still links the same document") {
+                val stand = mappen.laden()
+                stand.single { it.id == erste.id }.dokumentIds.none { it == id } &&
+                    id in stand.single { it.id == zweite.id }.dokumentIds && datei.isFile
+            }
+            warte("return to folder overview") { dialogKnopf(activity, R.string.ui_text_002) }
+            warte("both counts reflect valid references") {
+                text("${erste.name} (0)") && text("${zweite.name} (1)")
+            }
+            warte("close folder overview") { dialogKnopf(activity, R.string.ui_text_001) }
+            archiv("Alle Kategorien")
+            loeschen()
+            warte("confirm complete deletion") { dialogKnopf(activity, R.string.ui_text_006) }
+            warte("document removed everywhere") {
+                !datei.exists() && FamilienArchivDaten.indexLesen(context).none { it.first == id } &&
+                    mappen.laden().none { id in it.dokumentIds } && kategorien.lesen(id) == null
+            }
+        } finally {
+            instrumentation.runOnMainSync { activity.finish() }
+            mappen.speichern(vorher)
+            FamilienArchivDaten.indexSpeichern(context, katalog)
+            kategorien.speichern(id, null)
+            datei.delete()
+        }
+    }
+
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
     @Test fun mappenChecklisteGruppiertNachweiseUndSpeichertEindeutigeTreffer() {
         pruefgeraet()
         val katalog = FamilienArchivDaten.indexLesen(context)

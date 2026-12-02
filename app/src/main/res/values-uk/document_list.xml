@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="document_category_none">Без категорії</string>
+    <string name="document_delete_locations">Цей документ пов’язаний з:\n%1$s</string>
+    <string name="document_delete_everywhere">Видалити документ повністю</string>
+    <string name="document_remove_category_only">Вилучити лише з категорії</string>
+    <string name="document_remove_folder_only">Вилучити лише з цієї папки</string>
+    <string name="folder_delete_keep_documents">Оригінали документів залишаються в архіві.</string>
+</resources>
