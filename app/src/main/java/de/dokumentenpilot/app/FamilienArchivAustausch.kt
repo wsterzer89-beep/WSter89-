@@ -339,10 +339,15 @@ internal class FamilienArchivAustausch(
             try {
                 if (!verlaengern()) return false
                 if (kopie == null) empfangen(eintrag, bytes, ::verlaengern)
-                else kopieEmpfangen(eintrag, checkNotNull(wahl), bytes, ::verlaengern)
+                else if (kopie == Kopie.UEBERNEHMEN) {
+                    kopieEmpfangen(eintrag, checkNotNull(wahl), bytes, ::verlaengern)
+                }
                 if (!aktiv()) return false
                 output.writeByte(0)
                 output.flush()
+                if (kopie != null && kopie != Kopie.UEBERNEHMEN) {
+                    kopieEmpfangen(eintrag, checkNotNull(wahl), bytes, ::verlaengern)
+                }
                 return true
             } finally {
                 timeout(150_000)
