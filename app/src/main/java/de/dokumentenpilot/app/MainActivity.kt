@@ -817,10 +817,13 @@ class MainActivity : Activity() {
                 val gespeichert = runCatching {
                     pruefen()
                     if (nurAnalyse) {
-                        val erkannt = OcrHilfe.textAusPdfMitFortschritt(this, datei.pdf) { _, _ -> pruefen() }
-                        check(!erkannt.unvollstaendig && erkannt.text.isNotBlank())
-                        analysierteMappe = checkNotNull(Anforderungsschreiben.zuordnen(
-                            this, checkNotNull(zielMappe), null, erkannt.text, ::pruefen))
+                        analysierteMappe = checkNotNull(Anforderungsschreiben.ausPdf(
+                            this, checkNotNull(zielMappe), null, datei.pdf,
+                            phase = { phase -> runOnUiThread {
+                                if (dialog.isShowing && externerImport === serie && generation == ocrGeneration)
+                                    analyseFortschritt?.phase(phase.anzeige())
+                            } },
+                            pruefen = ::pruefen))
                         return@runCatching null
                     }
                     val aktuell = if (zielMappe == null) emptyList() else ordner.laden()
@@ -855,7 +858,8 @@ class MainActivity : Activity() {
                             weiter = true
                             dialog.dismiss()
                         } else {
-                            analyseFortschritt?.fertig(R.string.request_read_failed)
+                            analyseFortschritt?.fertig(if (gespeichert.exceptionOrNull() is Anforderungsschreiben.ArchivGeaendert)
+                                R.string.ocr_loading_archive else R.string.request_read_failed)
                             dialog.setCancelable(true)
                             listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)
                                 .forEach { dialog.getButton(it).isEnabled = true }
@@ -1950,6 +1954,7 @@ class MainActivity : Activity() {
             ocrStatus = ::mappenOcrText,
             dokumentExtras = ::zusaetzlicheDokumentAktionen,
             texteLaden = ::ocrBeiBedarf,
+            mappeNeuAnzeigen = { id -> archivAenderungEinlesen { mappenMitTextAnzeigen(id) } },
             darstellung = mappenDarstellung
         ).anzeigen(mappeId)
     }
@@ -4499,6 +4504,14 @@ class MainActivity : Activity() {
         assistentFenster.zeigen(dialog)
     }
 
+    private fun Anforderungsschreiben.Phase.anzeige(): Int = when (this) {
+        Anforderungsschreiben.Phase.LESEN -> R.string.assistant_request
+        Anforderungsschreiben.Phase.ANFORDERUNGEN -> R.string.assistant_required
+        Anforderungsschreiben.Phase.ARCHIV -> R.string.assistant_scan
+        Anforderungsschreiben.Phase.ZUORDNUNG -> R.string.assistant_assign
+        Anforderungsschreiben.Phase.PRUEFUNG -> R.string.assistant_list
+    }
+
     private fun archivAnforderungAnalysieren(id: String, mappeId: String) {
         val generation = ocrGeneration
         val arbeit = AssistentArbeitsanzeige(this)
@@ -4513,39 +4526,27 @@ class MainActivity : Activity() {
                 throw InterruptedException() }
             val ergebnis = runCatching {
                 pruefen()
-                val index = if (ocrDatei(id).isFile && !ocrWarteschlange.unvollstaendig(id))
-                    OcrIndexBestand.validiertenTextLesen(this, id, ocrWarteschlange) else null
-                val text = index ?: dokumentEntschluesseln(id).let { pdf ->
-                    try {
-                        val erkannt = OcrHilfe.textAusPdfMitFortschritt(this, pdf) { _, _ -> pruefen() }
-                        // A partial request cannot establish the complete list of required documents.
-                        if (erkannt.unvollstaendig) return@runCatching null
-                        if (erkannt.text.isNotBlank()) synchronized(OcrIndexBestand) {
-                            pruefen()
-                            if ((!ocrDatei(id).isFile || ocrWarteschlange.unvollstaendig(id)) &&
-                                File(filesDir, "dokumente/$id").isFile) {
-                                OcrIndexBestand.speichern(this, id, erkannt.text, ArchivSchluessel.holen(this), ::pruefen)
-                                ocrWarteschlange.abschliessen(id)
-                            }
-                        }
-                        erkannt.text
-                    } finally { pdf.fill(0) }
-                }
-                pruefen()
-                if (text.isBlank()) return@runCatching null
-                Anforderungsschreiben.zuordnen(this, mappeId, id, text, ::pruefen)
-            }.getOrNull()
+                val pdf = dokumentEntschluesseln(id)
+                try {
+                    Anforderungsschreiben.ausPdf(this, mappeId, id, pdf,
+                        phase = { phase -> runOnUiThread {
+                            if (dialog.isShowing && generation == ocrGeneration) arbeit.phase(phase.anzeige())
+                        } },
+                        pruefen = ::pruefen)
+                } finally { pdf.fill(0) }
+            }
             runOnUiThread {
                 if (!dialog.isShowing || !assistentFenster.erlaubt() || generation != ocrGeneration) return@runOnUiThread
                 dialog.dismiss()
-                if (ergebnis == null) {
-                    AlertDialog.Builder(this).setMessage(R.string.request_read_failed)
+                val mappe = ergebnis.getOrNull()
+                if (mappe == null) {
+                    AlertDialog.Builder(this).setMessage(if (ergebnis.exceptionOrNull() is Anforderungsschreiben.ArchivGeaendert)
+                        R.string.ocr_loading_archive else R.string.request_read_failed)
                         .setPositiveButton(R.string.assistant_retry) { _, _ -> archivAnforderungAnalysieren(id, mappeId) }
                         .setNegativeButton(android.R.string.cancel) { _, _ -> archivAenderungEinlesen { mappenMitTextAnzeigen(mappeId) } }
                         .sitzungDialogAnzeigen()
                 } else {
-                    ocrEintragAktualisieren(id)
-                    if (ergebnis.checklistenpunkte().isEmpty()) meldung(getString(R.string.request_no_requirements))
+                    if (mappe.checklistenpunkte().isEmpty()) meldung(getString(R.string.request_no_requirements))
                     archivAenderungEinlesen { mappenMitTextAnzeigen(mappeId) }
                 }
             }

@@ -14,14 +14,17 @@ data class UnterlagenMappe(
     val manuelleNachweise: MutableMap<String, MutableList<String>> = mutableMapOf(),
     val ausgeschlosseneNachweise: MutableMap<String, MutableList<String>> = mutableMapOf(),
     val entferntePunkte: MutableSet<String> = mutableSetOf(),
-    val anforderungsmappe: Boolean = false
+    val anforderungsmappe: Boolean = false,
+    val offeneNachweise: MutableMap<String, MutableList<String>> = mutableMapOf(),
+    val anforderungsQuelle: String? = null,
+    val archivTexteOffen: Boolean = false
 ) {
     fun dokumenteImBestand(bestand: List<Pair<String, String>>) =
         dokumentIds.toHashSet().let { ids -> bestand.filter { it.first in ids }.distinctBy { it.first } }
 
     fun dokumentEntfernen(id: String): Boolean {
         var geaendert = dokumentIds.removeAll { it == id }
-        for (nachweise in listOf(manuelleNachweise, ausgeschlosseneNachweise)) {
+        for (nachweise in listOf(manuelleNachweise, ausgeschlosseneNachweise, offeneNachweise)) {
             nachweise.values.forEach { if (it.removeAll { nachweis -> nachweis == id }) geaendert = true }
         }
         return geaendert
@@ -47,6 +50,7 @@ data class UnterlagenMappe(
         entferntePunkte.add(punkt.schluessel)
         manuelleNachweise.remove(punkt.schluessel)
         ausgeschlosseneNachweise.remove(punkt.schluessel)
+        offeneNachweise.remove(punkt.schluessel)
     }
 
     fun nachweisHinzufuegen(punkt: String, id: String, ersetzen: String? = null): Boolean {
@@ -62,12 +66,14 @@ data class UnterlagenMappe(
 
     fun nachweisEntfernen(art: String, id: String) {
         manuelleNachweise[art]?.removeAll { it == id }
+        offeneNachweise[art]?.removeAll { it == id }
         val liste = ausgeschlosseneNachweise.getOrPut(art) { mutableListOf() }
         if (id !in liste) liste.add(id)
     }
     fun nachweiseZuordnen(art: String, ids: List<String>) {
         manuelleNachweise[art] = ids.distinct().toMutableList()
         ausgeschlosseneNachweise[art]?.removeAll { it in ids }
+        offeneNachweise[art]?.removeAll { it in ids }
     }
     fun nachweisErlaubt(art: String, id: String) = id !in ausgeschlosseneNachweise[art].orEmpty()
 }
@@ -84,6 +90,18 @@ class UnterlagenMappen(private val context: Context) {
         speichern(mappen)
         mappe
     }
+
+    internal fun ergebnisSpeichern(erwartet: UnterlagenMappe, ergebnis: UnterlagenMappe, pruefen: () -> Boolean): Boolean =
+        synchronized(schreibSperre) {
+            val mappen = laden()
+            val index = mappen.indexOfFirst { it.id == erwartet.id }
+            if (index < 0 || mappen[index] != erwartet || !pruefen()) return@synchronized false
+            if (ergebnis != erwartet) {
+                mappen[index] = ergebnis
+                speichern(mappen)
+            }
+            true
+        }
 
     fun importZuordnen(id: String, aktion: (UnterlagenMappe) -> Unit, nachSpeichern: () -> Unit): Boolean =
         synchronized(schreibSperre) {
@@ -187,6 +205,13 @@ class UnterlagenMappen(private val context: Context) {
                     ausgeschlossen[art] = MutableList(liste.length()) { liste.getString(it) }
                 }
             }
+            val offen = mutableMapOf<String, MutableList<String>>()
+            obj.optJSONObject("offeneNachweise")?.let { daten ->
+                daten.keys().forEach { art ->
+                    val liste = daten.optJSONArray(art) ?: return@forEach
+                    offen[art] = MutableList(liste.length()) { liste.getString(it) }
+                }
+            }
             ergebnis.add(
                 UnterlagenMappe(
                     id = obj.getString("id"),
@@ -196,6 +221,9 @@ class UnterlagenMappen(private val context: Context) {
                     anforderungen = anforderungen,
                     manuelleNachweise = manuell,
                     ausgeschlosseneNachweise = ausgeschlossen,
+                    offeneNachweise = offen,
+                    anforderungsQuelle = obj.optString("anforderungsQuelle").takeIf { it.isNotBlank() },
+                    archivTexteOffen = obj.optBoolean("archivTexteOffen"),
                     anforderungsmappe = obj.optBoolean("anforderungsmappe"),
                     entferntePunkte = obj.optJSONArray("entferntePunkte")?.let { array ->
                         (0 until array.length()).map { array.optString(it) }.filter { it.isNotBlank() }.toMutableSet()
@@ -217,6 +245,8 @@ class UnterlagenMappen(private val context: Context) {
             obj.put("dokumentIds", JSONArray(mappe.dokumentIds))
             obj.put("angeforderteUnterlagen", JSONArray(mappe.angeforderteUnterlagen))
             obj.put("anforderungsmappe", mappe.anforderungsmappe)
+            mappe.anforderungsQuelle?.let { obj.put("anforderungsQuelle", it) }
+            if (mappe.archivTexteOffen) obj.put("archivTexteOffen", true)
             obj.put("entferntePunkte", JSONArray(mappe.entferntePunkte))
             obj.put("anforderungen", JSONArray().apply {
                 mappe.anforderungen.forEach { anforderung ->
@@ -243,6 +273,9 @@ class UnterlagenMappen(private val context: Context) {
             })
             obj.put("ausgeschlosseneNachweise", JSONObject().apply {
                 mappe.ausgeschlosseneNachweise.forEach { (art, ids) -> put(art, JSONArray(ids)) }
+            })
+            if (mappe.offeneNachweise.isNotEmpty()) obj.put("offeneNachweise", JSONObject().apply {
+                mappe.offeneNachweise.forEach { (art, ids) -> put(art, JSONArray(ids)) }
             })
             array.put(obj)
         }

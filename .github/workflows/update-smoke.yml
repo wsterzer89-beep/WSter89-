@@ -62,6 +62,10 @@ jobs:
             adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell am instrument -w -e class de.dokumentenpilot.app.FamilienUpdateDatenTest#verschluesseltesArchivUndFreigabenUeberstehenUpdate -e familyUpgrade seed de.dokumentenpilot.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/ocr-background-seed.log"
             grep -F 'OK (1 test)' "$RUNNER_TEMP/ocr-background-seed.log"
+            adb shell am instrument -w -e class de.dokumentenpilot.app.UnterlagenStabilitaetTest -e assemblyStability verify de.dokumentenpilot.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/assembly-stability.log"
+            grep -F 'OK (1 test)' "$RUNNER_TEMP/assembly-stability.log"
+            adb logcat -d -s DokumentenPilotStabil:I | tee "$RUNNER_TEMP/assembly-stability-metrics.log"
+            grep -F '50/50 Soll-Zuordnungen' "$RUNNER_TEMP/assembly-stability-metrics.log"
             adb shell pm grant de.dokumentenpilot.app android.permission.POST_NOTIFICATIONS
             adb shell locksettings set-pin 482619
             for test in automatischeGeraeteanmeldungUndRueckkehrAusAndererApp geteiltePdfKannOhneTextGespeichertUndAlsDuplikatGesteuertWerden zentralesImportmenueZeigtNurVierDokumentquellen mappenChecklisteGruppiertNachweiseUndSpeichertEindeutigeTreffer textlosesKamerafotoWirdUeberActivityResultVerschluesseltAbgelegt hochgeladenesSchreibenWartetAufAnalyseUndVerknuepftBeleg scannerErgebnisWirdVorEntsperrungGesichertUndUeberstehtActivityNeuerstellung archivSucheZeigtFortschrittUndNurAktuelleTiteltreffer renteninformationenInBeidenAssistentenAusVerschluesseltemArchiv hintergrundMenueZeigtDreiGetrennteSchalterUndDauern scanErgaenztAnforderungUndChecklistenpunktOhneDoppelteAblage kategorieloeschenErhaeltDokumentUndMappeBisZurVollstaendigenBestaetigung; do adb shell am force-stop de.dokumentenpilot.app; adb shell input keyevent KEYCODE_HOME; adb shell am instrument -w -e class "de.dokumentenpilot.app.AnmeldungEmailPraxisTest#$test" -e anmeldungPraxis verify de.dokumentenpilot.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/anmeldung-$test.log"; done
@@ -90,5 +94,6 @@ jobs:
             ${{ runner.temp }}/ocr-benchmark.log
             ${{ runner.temp }}/ocr-background-test.log
             ${{ runner.temp }}/anmeldung-*.log
+            ${{ runner.temp }}/assembly-stability*.log
             ${{ runner.temp }}/dp-network-summary.txt
           if-no-files-found: warn

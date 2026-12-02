@@ -5,6 +5,11 @@ import java.io.File
 
 /** Reconciles only index artifacts, using the authoritative local archive catalog. */
 internal object OcrIndexBestand {
+    @Volatile
+    var revision: Long = 0
+        private set
+
+    @Synchronized
     fun speichern(context: Context, id: String, text: String, key: javax.crypto.SecretKey, pruefen: () -> Unit) {
         val klartext = text.toByteArray(Charsets.UTF_8)
         val verschluesselt = try { ArchivKryptografie.verschluesseln(klartext, key) } finally { klartext.fill(0) }
@@ -14,6 +19,7 @@ internal object OcrIndexBestand {
             ausgabe.write(verschluesselt)
             pruefen()
             datei.finishWrite(ausgabe)
+            revision++
         } catch (e: Exception) {
             datei.failWrite(ausgabe)
             throw e
@@ -29,6 +35,7 @@ internal object OcrIndexBestand {
 
     @Synchronized
     fun abgleichen(context: Context, dokumente: List<Pair<String, String>>, queue: OcrWarteschlange): Set<String> {
+        revision++
         val ids = dokumente.map { it.first }.toSet()
         val index = File(context.filesDir, "ocr_index")
         val dateien = index.listFiles().orEmpty().filter { it.isFile }
@@ -63,13 +70,29 @@ internal object OcrIndexBestand {
             OcrHintergrundDienst.ocrLesen(context, id)
         } catch (_: javax.crypto.AEADBadTagException) {
             android.util.AtomicFile(OcrHintergrundDienst.ocrDatei(context, id)).delete()
+            revision++
             if (!queue.enthaelt(id)) queue.abschliessen(id, fehler = true)
             return null
         }
         if (text.isNotBlank()) return text
         android.util.AtomicFile(OcrHintergrundDienst.ocrDatei(context, id)).delete()
+        revision++
         if (!queue.enthaelt(id)) queue.abschliessen(id, keinText = true)
         return null
+    }
+
+    @Synchronized
+    fun textFuerMomentaufnahme(context: Context, id: String, schluessel: () -> javax.crypto.SecretKey): String? {
+        val datei = OcrHintergrundDienst.ocrDatei(context, id)
+        if (!datei.isFile && !File(datei.path + ".bak").isFile) return null
+        val klartext = try {
+            ArchivKryptografie.entschluesseln(android.util.AtomicFile(datei).readFully(), schluessel())
+        } catch (_: javax.crypto.AEADBadTagException) {
+            return null
+        } catch (_: java.io.FileNotFoundException) {
+            return null
+        }
+        return try { klartext.toString(Charsets.UTF_8).takeIf { it.isNotBlank() } } finally { klartext.fill(0) }
     }
 
     fun anzahl(dokumente: List<Pair<String, String>>, textIds: Set<String>): Pair<Int, Int> {

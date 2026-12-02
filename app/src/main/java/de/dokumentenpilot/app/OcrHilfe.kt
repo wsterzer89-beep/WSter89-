@@ -46,6 +46,11 @@ object OcrHilfe {
                                         fortschritt: (Int, Int) -> Unit): Ergebnis =
         textAusPdf(context, pdfDaten, mlKitAktiv = true, fortschritt = fortschritt)
 
+    // A prior ML Kit timeout must never select a different engine for the same request.
+    @Synchronized
+    internal fun textAusAnforderung(context: Context, pdf: ByteArray, pruefen: () -> Unit): Ergebnis =
+        textAusPdf(context, pdf, mlKitAktiv = false, fortschritt = { _, _ -> pruefen() })
+
     @Synchronized
     internal fun textAusPdfFortsetzen(
         context: Context, pdf: ByteArray, stand: OcrZwischenstand,

@@ -40,6 +40,7 @@ internal class MappenOberflaeche(
     private val ocrStatus: (String) -> TextView,
     private val dokumentExtras: (String) -> List<Pair<Int, () -> Unit>>,
     private val texteLaden: (List<String>, () -> Unit) -> Unit,
+    private val mappeNeuAnzeigen: (String) -> Unit,
     private val darstellung: MutableMap<String, MappenDarstellung>
 ) {
     private val verwaltung = UnterlagenMappen(activity)
@@ -176,7 +177,7 @@ internal class MappenOberflaeche(
         val werkzeuge = zeile()
         werkzeuge.addView(aktion(R.string.checklist_auto_assemble) {
             wechseln {
-                mitTexten(mappe, archivDokumente().map { it.first }) { passendeDokumenteSuchen(mappe) }
+                passendeDokumenteSuchen(mappe)
             }
         }, LinearLayout.LayoutParams(0, -2, 1f))
         werkzeuge.addView(mehr(buildList {
@@ -241,20 +242,23 @@ internal class MappenOberflaeche(
                 val faltbar = eintrag.dokumente.size > 1
                 val offen = !faltbar || punkt.schluessel !in zustand.eingeklappt
                 zeilen.add {
+                    val offenZuPruefen = !eintrag.erfuellt && mappe.offeneNachweise[punkt.schluessel].orEmpty()
+                        .any { id -> dokumente.any { it.first == id } }
                     val status = when {
                         eintrag.erfuellt -> R.string.checklist_complete
+                        offenZuPruefen -> R.string.checklist_review_pending
                         eintrag.dokumente.isNotEmpty() -> R.string.checklist_partial
                         !punkt.pflicht -> R.string.checklist_optional
                         else -> R.string.checklist_missing
                     }
                     val statusfarbe = when (status) {
                         R.string.checklist_complete -> DokumentListenStatus.Ocr.VERFUEGBAR.farbe(nacht)
-                        R.string.checklist_partial, R.string.checklist_missing -> DokumentListenStatus.Ocr.TEILWEISE.farbe(nacht)
+                        R.string.checklist_partial, R.string.checklist_missing, R.string.checklist_review_pending -> DokumentListenStatus.Ocr.TEILWEISE.farbe(nacht)
                         else -> DokumentListenStatus.Ocr.AUSSTEHEND.farbe(nacht)
                     }
                     val symbol = when (status) {
                         R.string.checklist_complete -> "✓"
-                        R.string.checklist_partial -> "◐"
+                        R.string.checklist_partial, R.string.checklist_review_pending -> "◐"
                         R.string.checklist_missing -> "!"
                         else -> "○"
                     }
@@ -283,7 +287,7 @@ internal class MappenOberflaeche(
                                     addView(text(activity.getString(R.string.checklist_month_coverage,
                                         monatsAbdeckung, UnterlagenMonate.erwartet(punkt).size), 13f))
                                     if (punkt.ersatzBezugsdatum) addView(text(activity.getString(R.string.checklist_reference_assumed), 13f))
-                                    if (fehlend.isNotEmpty()) addView(text(activity.getString(R.string.checklist_missing_months, fehlend), 13f))
+                                    if (!offenZuPruefen && fehlend.isNotEmpty()) addView(text(activity.getString(R.string.checklist_missing_months, fehlend), 13f))
                                 } else if (punkt.relativeMonate != null || punkt.monatVon != null || punkt.monatBis != null) {
                                     addView(text(activity.getString(R.string.checklist_reference_missing), 13f))
                                 } else if (eintrag.benoetigt > 1 || faltbar)
@@ -633,24 +637,17 @@ internal class MappenOberflaeche(
                 }
             })
             val ergebnis = runCatching {
-                fortschritt.phase(R.string.assistant_required)
-                val anforderungen = mappe.checklistenpunkte()
-                fortschritt.phase(R.string.assistant_assign)
-                val treffer = AutomatischeUnterlagen.vorschlagen(kandidaten, gesichert, mappe,
-                    anforderungen, fortschritt::kandidat)
-                fortschritt.phase(R.string.assistant_list)
-                val titel = kandidaten.toMap()
-                val ids = titel.keys
-                val auswahl = AutomatischeUnterlagen.eindeutigeZuordnungen(mappe, treffer, ids, titel, gesichert)
-                var anzahl = 0
-                val aktualisiert = if (auswahl.isEmpty()) null else verwaltung.aendern(mappe.id) { aktuell ->
-                    AssistentFortschritt.abbruchPruefen()
-                    val bestaetigt = if (aktuell == mappe) auswahl else
-                        AutomatischeUnterlagen.eindeutigeZuordnungen(aktuell, treffer, ids, titel, gesichert)
-                    AutomatischeUnterlagen.uebernehmen(aktuell, bestaetigt, ids)
-                    anzahl = bestaetigt.distinctBy { it.id }.size
-                }
-                Triple(treffer.isNotEmpty(), aktualisiert, anzahl)
+                val aktualisiert = Anforderungsschreiben.erneutZuordnen(activity, mappe.id, { phase ->
+                    fortschritt.phase(when (phase) {
+                        Anforderungsschreiben.Phase.ZUORDNUNG -> R.string.assistant_assign
+                        Anforderungsschreiben.Phase.PRUEFUNG -> R.string.assistant_list
+                        else -> R.string.assistant_scan
+                    })
+                }, AssistentFortschritt::abbruchPruefen)
+                val bisher = mappe.manuelleNachweise.values.flatten().toSet()
+                val neu = aktualisiert?.manuelleNachweise?.values?.flatten().orEmpty().toSet() - bisher
+                val offen = aktualisiert?.offeneNachweise?.values?.any { it.isNotEmpty() } == true
+                Triple(neu.isNotEmpty() || offen, aktualisiert, neu.size)
             }
             activity.runOnUiThread {
                 if (!dialog.isShowing || !zugriffErlaubt()) return@runOnUiThread
@@ -664,7 +661,7 @@ internal class MappenOberflaeche(
                         dialog.dismiss()
                         if (anzahl > 0) Toast.makeText(activity,
                             activity.getString(R.string.checklist_auto_linked, anzahl), Toast.LENGTH_SHORT).sicherZeigen()
-                        mappeOeffnen(aktualisiert)
+                        mappeNeuAnzeigen(aktualisiert.id)
                     } else {
                         weiter.setOnClickListener { dialog.dismiss(); mappeOeffnen(mappe) }
                     }

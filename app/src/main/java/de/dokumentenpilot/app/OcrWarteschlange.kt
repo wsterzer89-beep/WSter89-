@@ -61,6 +61,10 @@ internal class OcrWarteschlange(context: Context) {
 
     fun fehlgeschlagen(id: String): Boolean = prefs.getBoolean("fehler:$id", false)
 
+    fun indexStand(): Map<String, *> = prefs.all.filterKeys {
+        it.startsWith("auftrag:") || it.startsWith("teilweise:")
+    }
+
     fun naechster(ladegeraet: Boolean): Auftrag? {
         if (pausiert || modus == Modus.AUS) return null
         return auftraege().firstOrNull { it.manuell ||

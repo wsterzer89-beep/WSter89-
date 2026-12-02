@@ -36,7 +36,7 @@ internal object AutomatischeUnterlagen {
         return treffer.values.mapNotNull { treffer ->
             // Include confirmed matches when determining ambiguity, but don't offer them again.
             if (treffer.arten.all { treffer.id in mappe.manuelleNachweise[it].orEmpty() }) null else treffer
-        }.sortedByDescending { it.inMappe }
+        }.sortedWith(compareByDescending<Vorschlag> { it.inMappe }.thenBy { it.id })
     }
 
     fun eindeutigeZuordnungen(
@@ -63,7 +63,8 @@ internal object AutomatischeUnterlagen {
                 val ids = AssistentSuche.aktuelleRentenProPerson(belege, texte, art).mapTo(hashSetOf()) { it.first }
                 return@flatMap verfuegbar.filter { it.id in ids }
             }
-            if ((mappe.anforderungsmappe || rentenArt || art == "Energieausweis") && punkt.anzahl == null && !punkt.neuesteZuerst &&
+            if (!punkt.mehrerePersonen && (mappe.anforderungsmappe || rentenArt || art == "Energieausweis") &&
+                punkt.anzahl == null && !punkt.neuesteZuerst &&
                 punkt.namensFilter == null && punkt.jahr == null && punkt.relativeMonate == null && monate.isEmpty()
             ) return@flatMap verfuegbar.filter { it.arten.size == 1 }
             if (punkt.mehrerePersonen) {

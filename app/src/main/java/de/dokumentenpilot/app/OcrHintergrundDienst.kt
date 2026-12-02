@@ -241,13 +241,6 @@ class OcrHintergrundDienst : Service() {
                                 fehlerhaft = erkannt.unvollstaendig && !hatText
                             } else ocrDatei(this, id).delete()
                         }
-                        if (dokumentIdVorhanden(id)) {
-                            auftrag.mappe?.let {
-                                if (erkannt.text.isNotBlank()) runCatching {
-                                    Anforderungsschreiben.zuordnen(this, it, id, erkannt.text) { pruefen() }
-                                }
-                            }
-                        }
                         if (!erkannt.unvollstaendig) stand.loeschen()
                     } finally { pdf.fill(0) }
                 }
