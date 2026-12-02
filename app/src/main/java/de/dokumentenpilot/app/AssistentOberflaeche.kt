@@ -14,7 +14,9 @@ internal class AssistentOberflaeche(
     private val dokumentOeffnen: (String) -> Unit,
     private val dokumenteTeilen: (List<String>) -> Unit,
     private val fenster: AssistentFenster,
-    private val ocrStarten: ((List<String>) -> Unit)?
+    private val ocrStarten: ((List<String>) -> Unit)?,
+    private val indexIds: () -> Set<String>,
+    private val indexText: (String) -> String?
 ) {
     fun anzeigen() {
         val layout = LinearLayout(activity).apply {
@@ -71,7 +73,8 @@ internal class AssistentOberflaeche(
                 val frage = eingabe.text.toString().trim()
                 if (frage.isBlank()) { eingabe.error = activity.getString(R.string.ui_text_070); return@setOnClickListener }
                 val texte = ocrTexte.toMap()
-                val fehlend = dokumente.map { it.first }.filterNot { texte.containsKey(it) }.distinct()
+                val indexiert = indexIds()
+                val fehlend = dokumente.map { it.first }.filterNot { it in texte || it in indexiert }.distinct()
                 val neu = Thread {
                     val aktuell = Thread.currentThread()
                     val fortschritt = AssistentFortschritt(dokumente.size, { phase, geprueft, gesamt, namen ->
@@ -82,7 +85,11 @@ internal class AssistentOberflaeche(
                             }
                         }
                     })
-                    val berechnet = runCatching { suchen(frage, texte, fehlend.isNotEmpty(), fortschritt) }
+                    val berechnet = runCatching {
+                        suchen(frage, texte, fehlend.isNotEmpty(), fortschritt) { id ->
+                            if (id in indexiert) indexText(id) else null
+                        }
+                    }
                     activity.runOnUiThread {
                         if (arbeit !== aktuell || !dialog.isShowing || !fenster.erlaubt()) return@runOnUiThread
                         arbeit = null
@@ -141,14 +148,28 @@ internal class AssistentOberflaeche(
     private data class Ergebnis(val treffer: List<Pair<String, String>>, val zusammenfassung: String? = null)
 
     private fun suchen(
-        text: String, texte: Map<String, String>, unvollstaendig: Boolean, fortschritt: AssistentFortschritt
+        text: String, bekannteTexte: Map<String, String>, unvollstaendig: Boolean, fortschritt: AssistentFortschritt,
+        indexLesen: (String) -> String?
     ): Ergebnis? {
-        val anfrage = AssistentErkennung.erkennen(text) ?: return null
+        if (AssistentSuche.reineDokumentenart(text)) {
+            fortschritt.phase(R.string.assistant_scan)
+            val treffer = AssistentSuche.dokumenteDurchsuchen(dokumente, bekannteTexte, text,
+                fortschritt::dokument, fortschritt::kandidat, indexLesen)
+            return Ergebnis(treffer, treffer.takeIf { it.isNotEmpty() }?.joinToString("\n") { it.second })
+        }
+        if (AssistentErkennung.erkennen(text) == null) return null
         fortschritt.phase(R.string.assistant_required)
         val listenpunkte = UnterlagenErkennung.listenpunkteErkennen(text)
         val anforderungen = if (listenpunkte.isEmpty()) UnterlagenErkennung.anforderungenErkennen(text)
             else listenpunkte.flatMap { it.anforderungen }
         fortschritt.phase(R.string.assistant_scan)
+        if (anforderungen.isEmpty()) return Ergebnis(AssistentSuche.dokumenteDurchsuchen(
+            dokumente, bekannteTexte, text, fortschritt::dokument, fortschritt::kandidat, indexLesen))
+        val texte = bekannteTexte.toMutableMap()
+        for ((id, _) in dokumente) {
+            AssistentFortschritt.abbruchPruefen()
+            if (id !in texte) indexLesen(id)?.let { texte[id] = it }
+        }
         val cache = mutableMapOf<UnterlagenAnforderung, List<Pair<String, String>>>()
         val briefe = mutableMapOf<String, Boolean>()
         val arten = mutableMapOf<String, Set<String>>()
@@ -157,10 +178,7 @@ internal class AssistentOberflaeche(
             AssistentSuche.unterlagenZusammenstellen(dokumente, texte, listOf(anforderung), briefe, arten,
                 fortschritt::dokument, fortschritt::kandidat, unklareRenten)
         }
-        val gefunden = if (listenpunkte.isEmpty()) AssistentSuche.assistentTreffer(
-            dokumente, texte, anfrage, fortschritt::dokument, fortschritt::kandidat, unklareRenten)
-        else anforderungen.flatMap(::trefferFuer).distinctBy { it.first }
-        if (anforderungen.isEmpty() && listenpunkte.isEmpty()) return Ergebnis(gefunden)
+        val gefunden = anforderungen.flatMap(::trefferFuer).distinctBy { it.first }
 
         fortschritt.phase(R.string.assistant_rank)
         anforderungen.distinct().forEach { trefferFuer(it) }

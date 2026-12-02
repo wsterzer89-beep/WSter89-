@@ -413,6 +413,7 @@ class MainActivity : Activity() {
         var anhangMappe: String? = null
         var checklistenZiel: ImportZiel? = null
         var anforderungId: String? = null
+        var analysierteAnforderung: UnterlagenMappe? = null
         var kameraAufnahme: Boolean = false
         var anforderung = false
         var scanDiagnose: ScanDiagnose? = null
@@ -651,6 +652,11 @@ class MainActivity : Activity() {
         importArbeitBeenden()
         externerImport = null
         if (archivExternVeraendert.compareAndSet(true, false)) archivAenderungEinlesen()
+        serie.analysierteAnforderung?.let { mappe ->
+            if (mappe.checklistenpunkte().isEmpty()) meldung(getString(R.string.request_no_requirements))
+            mappenMitTextAnzeigen(mappe.id)
+            return
+        }
         AlertDialog.Builder(this).setTitle(R.string.external_import_title)
             .setMessage(getString(R.string.external_import_summary, serie.gespeichert,
                 serie.doppelt, serie.fehler, serie.uebersprungen) +
@@ -675,8 +681,7 @@ class MainActivity : Activity() {
         serie: ExterneImportSerie, datei: ExternerImport.Datei, standard: String, mappen: List<UnterlagenMappe>
     ) {
         val ordner = UnterlagenMappen(this)
-        val ziele = if (serie.anforderung) listOf(mappenImportKategorie)
-            else kategorien.filter { it != mappenImportKategorie }.ifEmpty { listOf("Allgemein") }
+        val ziele = kategorien.filter { it != mappenImportKategorie }.ifEmpty { listOf("Allgemein") }
         val vorschlag = DokumentTypErkennung.erkennen(datei.name)
         val vorgeschlagen = ziele.indexOfFirst { vorschlag != null && DokumentTypErkennung.erkennen(it) == vorschlag }
         val inhalt = LinearLayout(this).apply {
@@ -717,6 +722,16 @@ class MainActivity : Activity() {
         mappe.setSelection(mappen.indexOfFirst { it.id == (gebundeneMappe ?: serie.anhangMappe) } + 1)
         if (gebundeneMappe != null) mappe.isEnabled = false
         val notiz = importNotizEingabe(inhalt)
+        val archivieren = if (serie.anforderung) android.widget.CheckBox(this).apply {
+            setText(R.string.request_keep_in_archive)
+            kategorie.isEnabled = false
+            notiz.isEnabled = false
+            inhalt.addView(this, 0)
+        } else null
+        val analyseFortschritt = if (archivieren != null) AssistentArbeitsanzeige(this).also {
+            it.layout.visibility = View.GONE
+            inhalt.addView(it.layout, 1)
+        } else null
         var weiter = false
         var speichert = false
         val dialog = AlertDialog.Builder(this)
@@ -724,7 +739,7 @@ class MainActivity : Activity() {
             .setView(ScrollView(this).apply { addView(inhalt) })
             .setNegativeButton(R.string.external_import_cancel, null)
             .setNeutralButton(R.string.external_import_skip) { _, _ -> serie.uebersprungen++; weiter = true }
-            .setPositiveButton(R.string.external_import_save, null)
+            .setPositiveButton(if (archivieren == null) R.string.external_import_save else R.string.request_analyse, null)
             .create()
         externerImportDialog = dialog
         dialog.setOnDismissListener {
@@ -742,6 +757,12 @@ class MainActivity : Activity() {
         }
         dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         dialog.sitzungDialogAnzeigen()
+        archivieren?.setOnCheckedChangeListener { _, gewaehlt ->
+            kategorie.isEnabled = gewaehlt
+            notiz.isEnabled = gewaehlt
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText(
+                if (gewaehlt) R.string.external_import_save else R.string.request_analyse)
+        }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             if (!entsperrt || !appImVordergrund || externerImport !== serie) {
                 dialog.dismiss()
@@ -759,11 +780,16 @@ class MainActivity : Activity() {
             val titel = ExternerImport.dateiname(eingabe, standard)
             val generation = ocrGeneration
             val notizText = notiz.text.toString().trim()
+            val nurAnalyse = archivieren?.isChecked == false
             if (speichert) return@setOnClickListener
             speichert = true
             dialog.setCancelable(false)
             listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)
                 .forEach { dialog.getButton(it).isEnabled = false }
+            if (nurAnalyse) {
+                analyseFortschritt?.layout?.visibility = View.VISIBLE
+                analyseFortschritt?.phase(R.string.request_analyse)
+            }
             duplikatArbeiter.execute {
                 fun pruefen() {
                     serie.signal.throwIfCanceled()
@@ -771,8 +797,16 @@ class MainActivity : Activity() {
                 }
                 var mappenFehler = false
                 var wiederverwendet = false
+                var analysierteMappe: UnterlagenMappe? = null
                 val gespeichert = runCatching {
                     pruefen()
+                    if (nurAnalyse) {
+                        val erkannt = OcrHilfe.textAusPdfMitFortschritt(this, datei.pdf) { _, _ -> pruefen() }
+                        check(!erkannt.unvollstaendig && erkannt.text.isNotBlank())
+                        analysierteMappe = checkNotNull(Anforderungsschreiben.zuordnen(
+                            this, checkNotNull(zielMappe), null, erkannt.text, ::pruefen))
+                        return@runCatching null
+                    }
                     val aktuell = if (zielMappe == null) emptyList() else ordner.laden()
                     val zuordnung = aktuell.firstOrNull { it.id == zielMappe }
                     check(zielMappe == null || zuordnung != null)
@@ -795,6 +829,19 @@ class MainActivity : Activity() {
                         return@runOnUiThread
                     }
                     speichert = false
+                    if (nurAnalyse) {
+                        if (gespeichert.isSuccess) {
+                            serie.analysierteAnforderung = analysierteMappe
+                            weiter = true
+                            dialog.dismiss()
+                        } else {
+                            analyseFortschritt?.fertig(R.string.request_read_failed)
+                            dialog.setCancelable(true)
+                            listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL)
+                                .forEach { dialog.getButton(it).isEnabled = true }
+                        }
+                        return@runOnUiThread
+                    }
                     importDiagnose(if (gespeichert.isFailure) "capture.archive_failed" else if (gespeichert.getOrNull() == null) "capture.archive_declined" else "capture.archive_committed")
                     if (gespeichert.isFailure) {
                         dialog.setCancelable(true)
@@ -1847,7 +1894,8 @@ class MainActivity : Activity() {
             this, dokumente.filter { kategorieVon(it.first) != mappenImportKategorie }, ocrTexte,
             { dokumentId -> dokumentOeffnen(dokumentId) },
             { ids -> mehrereDokumenteTeilen(ids) },
-            assistentFenster, assistentOcrAktion()
+            assistentFenster, assistentOcrAktion(), { ocrBekannteIds.toSet() },
+            { id -> OcrIndexBestand.validiertenTextLesen(this, id, ocrWarteschlange) }
         ).anzeigen()
     }
 
@@ -5382,8 +5430,11 @@ class MainActivity : Activity() {
                     val original = File(ordner, id)
                     if (!original.exists()) datei.renameTo(original)
                 } else {
-                    einstellungen.edit().remove(id).apply()
-                    datei.delete()
+                    if (runCatching {
+                        check(dokumentKategorien.speichern(id, null))
+                        archivDuplikate.entfernen(id)
+                        einstellungen.edit().remove(id).apply()
+                    }.isSuccess) datei.delete()
                 }
                 continue
             }

@@ -20,6 +20,8 @@ internal class ArchivDuplikate(private val context: Context) {
     fun finden(titel: String, pdf: ByteArray, hash: String, quelle: String?, text: String?, pruefen: () -> Unit): Treffer? {
         val name = DokumentDuplikate.titel(titel)
         val ordner = File(context.filesDir, "dokumente")
+        val kategorien = ArchivEinstellungen(context, ArchivEinstellungen.KATEGORIEN)
+        fun archivKandidat(id: String) = kategorien.lesen(id) != MappenImportRegeln.KATEGORIE
         val eintraege = FamilienArchivDaten.indexLesen(context)
         val merkmale = dateiMerkmale.alleLesen()
         var titelTreffer: Treffer? = null
@@ -41,8 +43,9 @@ internal class ArchivDuplikate(private val context: Context) {
             } else ""
             when (DokumentDuplikate.art(DokumentDuplikate.Vergleich(hash, quelle),
                 DokumentDuplikate.Vergleich(vorhandenerHash, quellId), name.isNotEmpty() && name == DokumentDuplikate.titel(vorhanden))) {
-                DokumentDuplikate.Art.IDENTISCH -> return Treffer(id, vorhanden, DokumentDuplikate.Art.IDENTISCH)
-                DokumentDuplikate.Art.TITEL -> if (titelTreffer == null)
+                DokumentDuplikate.Art.IDENTISCH -> if (archivKandidat(id))
+                    return Treffer(id, vorhanden, DokumentDuplikate.Art.IDENTISCH)
+                DokumentDuplikate.Art.TITEL -> if (titelTreffer == null && archivKandidat(id))
                     titelTreffer = Treffer(id, vorhanden, DokumentDuplikate.Art.TITEL)
                 else -> Unit
             }
@@ -69,7 +72,7 @@ internal class ArchivDuplikate(private val context: Context) {
                 gefunden
             }
             if (DokumentDuplikate.art(DokumentDuplikate.Vergleich(hash, text = eingang),
-                    DokumentDuplikate.Vergleich("", text = merkmal), false) == DokumentDuplikate.Art.MOEGLICH) {
+                    DokumentDuplikate.Vergleich("", text = merkmal), false) == DokumentDuplikate.Art.MOEGLICH && archivKandidat(id)) {
                 aehnlicherTreffer = Treffer(id, vorhanden, DokumentDuplikate.Art.MOEGLICH)
                 break
             }

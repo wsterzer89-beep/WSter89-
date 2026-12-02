@@ -24,7 +24,12 @@ internal object AutomatischeUnterlagen {
                         bisher?.arten.orEmpty() + art, kandidat.inMappe,
                         bisher?.deckung.orEmpty() + (art to nachId.getValue(kandidat.id).monate(
                             SynonymKatalog.kanonischeArt(anforderung.dokumentenart) ?: anforderung.dokumentenart)),
-                        (if (anforderung.dokumentenart == "Steuerbescheid") nachId.getValue(kandidat.id).steuerjahr else null) ?: bisher?.datum)
+                        (when {
+                            anforderung.dokumentenart == "Steuerbescheid" -> nachId.getValue(kandidat.id).steuerjahr
+                            DokumentKlassifikation.istRentenArt(anforderung.dokumentenart) ->
+                                nachId.getValue(kandidat.id).rentenausstellung
+                            else -> null
+                        }) ?: bisher?.datum)
                     if (bisher == null && kandidat.id !in bestaetigt) gefunden(kandidat.id to kandidat.titel)
                 }
         }
@@ -51,14 +56,14 @@ internal object AutomatischeUnterlagen {
             }.distinctBy { it.id }
             val monate = UnterlagenMonate.erwartet(punkt)
             val art = SynonymKatalog.kanonischeArt(punkt.dokumentenart) ?: punkt.dokumentenart
-            val rentenArt = art in setOf("Renteninformation", "Rentenbescheid")
+            val rentenArt = DokumentKlassifikation.istRentenArt(art)
             if (punkt.mehrerePersonen && rentenArt) {
                 val belege = belegt.mapNotNull { id -> titel[id]?.let { id to it } } +
                     verfuegbar.filter { it.arten.size == 1 }.map { it.id to it.titel }
                 val ids = AssistentSuche.aktuelleRentenProPerson(belege, texte, art).mapTo(hashSetOf()) { it.first }
                 return@flatMap verfuegbar.filter { it.id in ids }
             }
-            if ((rentenArt || art == "Energieausweis") && punkt.anzahl == null && !punkt.neuesteZuerst &&
+            if ((mappe.anforderungsmappe || rentenArt || art == "Energieausweis") && punkt.anzahl == null && !punkt.neuesteZuerst &&
                 punkt.namensFilter == null && punkt.jahr == null && punkt.relativeMonate == null && monate.isEmpty()
             ) return@flatMap verfuegbar.filter { it.arten.size == 1 }
             if (punkt.mehrerePersonen) {

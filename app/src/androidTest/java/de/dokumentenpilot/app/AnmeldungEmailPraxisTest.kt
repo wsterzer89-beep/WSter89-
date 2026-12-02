@@ -571,24 +571,28 @@ class AnmeldungEmailPraxisTest {
             warte("credential before request upload") { credentialSichtbar() }
             pinEingeben()
             warte("archive opened before request upload") { hatText(activity, R.string.home_archive_total, true) }
-            warte("assistant menu") { dialogKnopf(activity, R.string.menu_assistants) }
-            warte("assembly source") { waehle(R.string.home_collect) }
-            warte("folder name field") { sichtbareAnsicht {
-                if (it is android.widget.EditText) { it.setText(name); true } else false
-            } }
-            warte("confirm folder") { dialogKnopf(activity, R.string.home_next) }
-            warte("three request sources use import buttons") {
-                var bereit = false
-                instrumentation.runOnMainSync {
-                    val knoepfe = fensterInhalte().filterIsInstance<android.widget.Button>()
-                        .filter { it.isShown && '\n' in it.text }.toList()
-                    val quellen = listOf(R.string.request_source_archive, R.string.home_upload_file, R.string.request_source_scan)
-                    bereit = knoepfe.size == 3 && knoepfe.zip(quellen).all { (knopf, res) ->
-                        activity.getString(res) in knopf.text.toString().substringBefore('\n')
+            fun neueAnforderung(mappeName: String) {
+                warte("assistant menu") { dialogKnopf(activity, R.string.menu_assistants) }
+                warte("assembly source") { waehle(R.string.home_collect) }
+                warte("folder name field") { sichtbareAnsicht {
+                    if (it is android.widget.EditText) { it.setText(mappeName); true } else false
+                } }
+                warte("confirm folder") { dialogKnopf(activity, R.string.home_next) }
+                warte("three request sources use import buttons") {
+                    var bereit = false
+                    instrumentation.runOnMainSync {
+                        val knoepfe = fensterInhalte().filterIsInstance<android.widget.Button>()
+                            .filter { it.isShown && '\n' in it.text }.toList()
+                        val quellen = listOf(R.string.request_source_archive, R.string.home_upload_file, R.string.request_source_scan)
+                        bereit = knoepfe.size == 3 && knoepfe.zip(quellen).all { (knopf, res) ->
+                            activity.getString(res) in knopf.text.toString().substringBefore('\n')
+                        }
                     }
+                    bereit
                 }
-                bereit
             }
+            val archivVorAnforderung = FamilienArchivDaten.indexLesen(context)
+            neueAnforderung(name)
             if (scannen) {
                 val ordnerId = mappen.laden().single { it.name == name }.id
                 val uri = android.net.Uri.parse("content://de.dokumentenpilot.app.test.synthetischer-import/request")
@@ -601,15 +605,33 @@ class AnmeldungEmailPraxisTest {
             } else warte("choose upload") { sichtbareAnsicht {
                 it is android.widget.Button && activity.getString(R.string.home_upload_file) in it.text && it.performClick()
             } }
-            warte("confirm request file preview") { dialogKnopf(activity, R.string.external_import_save) }
-            warte("confirm request saved and start analysis") {
-                dialogKnopf(activity, R.string.request_use_existing_button)
-                dialogKnopf(activity, R.string.duplicate_yes)
-                dialogKnopf(activity, android.R.string.ok)
-            }
+            warte("analyze request without archiving") { dialogKnopf(activity, R.string.request_analyse) }
             warte("uploaded request linked its September match") {
                 mappen.laden().firstOrNull { it.name == name }
                     ?.manuelleNachweise?.get("Gehaltsabrechnungen") == listOf(beleg)
+            }
+            assertTrue(FamilienArchivDaten.indexLesen(context) == archivVorAnforderung)
+            if (!scannen) {
+                val mappeId = mappen.laden().single { it.name == name }.id
+                warte("request checklist ready") { dialogKnopf(activity, R.string.ui_text_002) }
+                warte("close folder list") { dialogKnopf(activity, R.string.ui_text_001) }
+                instrumentation.runOnMainSync {
+                    MainActivity::class.java.getDeclaredMethod("mappeEntfernen", String::class.java)
+                        .apply { isAccessible = true }.invoke(activity, mappeId)
+                }
+                check(mappen.laden().none { it.id == mappeId })
+                val zweiteMappe = "$name Wiederholung"
+                neueAnforderung(zweiteMappe)
+                warte("upload same document") { sichtbareAnsicht {
+                    it is android.widget.Button && activity.getString(R.string.home_upload_file) in it.text && it.performClick()
+                } }
+                warte("analyze same file again") { dialogKnopf(activity, R.string.request_analyse) }
+                // A duplicate dialog would block this assertion.
+                warte("repeated upload linked its September match") {
+                    mappen.laden().firstOrNull { it.name == zweiteMappe }
+                        ?.manuelleNachweise?.get("Gehaltsabrechnungen") == listOf(beleg)
+                }
+                assertTrue(FamilienArchivDaten.indexLesen(context) == archivVorAnforderung)
             }
             if (scannen) {
                 val ordnerId = mappen.laden().single { it.name == name }.id

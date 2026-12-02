@@ -93,6 +93,8 @@ object SynonymKatalog {
             "tahmini emeklilik aylığı bildirimi",
             "інформація про прогнозовану пенсію",
             "بيان المعاش التقاعدي المتوقع"),
+        "Rentenauskunft" to setOf("rentenauskunft", "rentenauskuenfte", "renten auskunft", "renten auskuenfte",
+            "pension entitlement statement"),
         "Rentenbescheid" to setOf("rentenbescheid", "rentenbescheide",
             "rentenbewilligungsbescheid", "rentenanpassungsbescheid", "rentenfeststellungsbescheid", "pension award notice",
             "décision de pension",
@@ -434,12 +436,15 @@ object SynonymKatalog {
     private val ocrGetrennteAbrechnung = Regex("""(?<=\p{L})\s+\R\s*(?=abrechnung(?![\p{L}\p{N}]))""")
     private val ocrGetrennteKomposita = Regex("""(?<=\p{L})[ _-]+(?=(?:abrechnung(?:en)?|vereinbarung(?:en)?|vertraege?|vertraegen?|vertraege|vertrag|auszuege?|auszug|bescheide?|bescheid|nachweise?|nachweis)(?![\p{L}\p{N}]))""")
     private val komposita = Regex("""(?<=\p{L})[ _-]+(?=(?:abrechnung(?:en)?|vereinbarung(?:en)?|vertraege?|vertrag|auszuege?|auszug|bescheide?|bescheid|nachweise?|nachweis)(?![\p{L}\p{N}]))""")
-    private val leerraum = Regex("""\s+""")
+    private val bindestriche = Regex("""[‐‑‒–—−]""")
+    private val leerraum = Regex("""[\s\p{Zs}]+""")
 
     /** OCR-Zeilenumbrüche, Umlautvarianten und getrennte Komposita normalisieren. */
     fun normalisieren(text: String): String =
         text.lowercase(java.util.Locale.ROOT)
             .replace("\u00ad", "")
+            .replace(bindestriche, "-")
+            .replace('\u00a0', ' ').replace('\u202f', ' ')
             .replace(ocrNull, "o")
             .replace(ocrEins, "l")
             .replace(ocrSilbentrennung, "")
@@ -476,6 +481,9 @@ object SynonymKatalog {
         val treffer = musterNachArt[art].orEmpty().any { it.fixwort in normal && it.muster.containsMatchIn(normal) }
         return treffer && (art != "Notarieller Kaufvertrag" || fundstellen(normal).any { it.first == art })
     }
+
+    internal fun beginntMit(art: String, normal: String): Boolean =
+        musterNachArt[art].orEmpty().any { it.fixwort in normal && it.muster.matchAt(normal, 0) != null }
 
     fun fundstellen(text: String): List<Pair<String, IntRange>> {
         val normal = normalisieren(text)

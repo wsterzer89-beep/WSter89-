@@ -39,8 +39,50 @@ class SuchqualitaetTest {
             anforderungen).map { it.first }.toSet())
     }
 
+    @Test fun allgemeineEntgeltsucheFindetAuchUndatierteTitelUndMehrereTitelJeMonat() {
+        val dokumente = listOf("a" to "Entgeltnachweis Arbeitgeber Alpha.pdf",
+            "b" to "ENTGELT-NACHWEIS_Arbeitgeber-Beta.pdf",
+            "c" to "Entgeltnachweis Arbeitgeber Alpha 09-2026.pdf",
+            "d" to "Entgeltnachweis Arbeitgeber Alpha Korrektur 09-2026.pdf",
+            "e" to "Lohnsteuerbescheinigung 2026.pdf")
+        val texte = mapOf("a" to "Bitte reichen Sie folgende Unterlagen ein.")
+        val anfrage = checkNotNull(AssistentErkennung.erkennen("Entgeltnachweis"))
+        assertEquals(dokumente.take(4), AssistentSuche.assistentTreffer(dokumente, texte, anfrage))
+        assertEquals(dokumente.take(4), dokumente.filter {
+            AssistentSuche.ocrSuchePasst(it.second, texte[it.first].orEmpty(), "entgeltnachweis")
+        })
+        val anforderungen = UnterlagenErkennung.anforderungenErkennen("Entgeltnachweis")
+        assertFalse(AssistentSuche.unterlagenZusammenstellen(dokumente, texte, anforderungen).any { it.first in setOf("a", "e") })
+    }
+
+    @Test fun titeltrefferWerdenVorDemBedarfsgerechtenIndexzugriffGemeldet() {
+        val archiv = listOf("ocr" to "Scan 12.pdf", "titel" to "Entgeltnachweis Testbetrieb.pdf")
+        val schritte = mutableListOf<String>()
+        val treffer = AssistentSuche.dokumenteDurchsuchen(archiv, emptyMap(), "Entgeltnachweis",
+            geprueft = {}, kandidat = { schritte.add("Treffer ${it.first}") },
+            indexText = { id ->
+                schritte.add("Index $id")
+                "Entgeltabrechnung\nAbrechnungsmonat: 09/2026"
+            })
+        assertEquals(listOf("Treffer titel", "Index ocr", "Treffer ocr"), schritte)
+        assertEquals(listOf("titel", "ocr"), treffer.map { it.first })
+    }
+
+    @Test fun aktuellerRentennachweisWirdNachAusstellungsdatumAutomatischZugeordnet() {
+        val punkt = UnterlagenAnforderung("Renteninformation", null, true)
+        val mappe = UnterlagenMappe("m", "Testmappe", mutableListOf(), anforderungen = mutableListOf(punkt))
+        val belege = listOf("alt" to "Renteninformation A.pdf", "neu" to "Renteninformation B.pdf",
+            "auskunft" to "Rentenauskunft 2026.pdf", "bescheid" to "Rentenbescheid 2026.pdf")
+        val texte = mapOf("alt" to "Ausstellungsdatum: 15.03.2024", "neu" to "Ausstellungsdatum: 15.07.2026")
+        val ids = belege.map { it.first }.toSet()
+        val vorschlaege = AutomatischeUnterlagen.vorschlagen(belege, texte, mappe, listOf(punkt))
+        assertEquals(setOf("alt", "neu"), vorschlaege.map { it.id }.toSet())
+        assertEquals(listOf("neu"), AutomatischeUnterlagen.eindeutigeZuordnungen(
+            mappe, vorschlaege, ids, belege.toMap(), texte).map { it.id })
+    }
+
     @Test fun profilUndEinzelaufrufFindenDieselbenTreffer() {
-        for (anzahl in listOf(50, 100, 500, 1000)) {
+        for (anzahl in listOf(50, 100, 500, 1000, 5000)) {
             val dokumente = renten + (3..anzahl).map { "d$it" to "Synthetische Ablage $it.pdf" }
             val text = "Synthetischer Archivtext ohne Fachbezug. ".repeat(5)
             val suche = "Renteninformation"

@@ -18,13 +18,14 @@ internal object ChecklistenZuordnung {
         val anforderung by lazy(LazyThreadSafetyMode.NONE) {
             UnterlagenSuche.istAnforderungsschreiben(titel, text)
         }
+        val rentenausstellung by lazy(LazyThreadSafetyMode.NONE) { AssistentSuche.rentenDatum(titel, text) }
         val steuerjahr by lazy(LazyThreadSafetyMode.NONE) { AssistentSuche.steuerjahr(titel, text) }
         private val merkmale = DokumentKlassifikation.Merkmale(titel, text)
         private val arten = mutableMapOf<String, Boolean>()
         private val zeitraeume = mutableMapOf<String, Set<Int>>()
 
         fun passt(art: String) = arten.getOrPut(art) {
-            (DokumentKlassifikation.istRentenArt(art) || !anforderung) && merkmale.passt(art)
+            merkmale.passt(art) && (DokumentKlassifikation.istRentenArt(art) || !anforderung)
         }
 
         fun monate(art: String) = zeitraeume.getOrPut(art) { UnterlagenMonate.dokument(art, titel, text) }
@@ -64,6 +65,7 @@ internal object ChecklistenZuordnung {
             } && when {
                 jahr == null -> true
                 kanonisch in setOf("Steuerbescheid", "Steuererklärung", "Lohnsteuerbescheinigung") -> dokument.steuerjahr == jahr
+                kanonisch != null && DokumentKlassifikation.istRentenArt(kanonisch) -> dokument.rentenausstellung?.div(100) == jahr
                 kanonisch in setOf("Gehaltsabrechnungen", "Kontoauszüge", "Einkommensnachweis") ->
                     dokument.monate(kanonisch ?: art).any { it / 100 == jahr }
                 else -> jahr.toString() in dokument.woerter

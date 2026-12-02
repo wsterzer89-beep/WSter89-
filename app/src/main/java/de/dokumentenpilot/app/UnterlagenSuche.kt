@@ -74,10 +74,14 @@ object UnterlagenSuche {
             return true
         }
 
+        return gehaltsMerkmale(text)
+    }
+
+    internal fun gehaltsMerkmale(text: String, datumsText: String = text): Boolean {
         val hatBrutto = brutto.containsMatchIn(text)
         val hatNetto = netto.containsMatchIn(text)
-        val hatAbrechnungsmonat = AssistentDatum.abrechnungsmonat("", text) != null
-        return (hatAbrechnungsmonat && (hatBrutto || hatNetto)) ||
-            (hatBrutto && hatNetto && lohnMerkmal.containsMatchIn(text))
+        if (!hatBrutto && !hatNetto) return false
+        return (hatBrutto && hatNetto && lohnMerkmal.containsMatchIn(text)) ||
+            AssistentDatum.abrechnungsmonat("", datumsText) != null
     }
 }

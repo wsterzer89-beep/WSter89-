@@ -3,7 +3,7 @@ package de.dokumentenpilot.app
 import android.content.Context
 
 internal object Anforderungsschreiben {
-    fun zuordnen(context: Context, mappeId: String, quelle: String, text: String,
+    fun zuordnen(context: Context, mappeId: String, quelle: String?, text: String,
                  pruefen: () -> Unit): UnterlagenMappe? {
         val punkte = UnterlagenErkennung.schreibenErkennen(text, java.time.YearMonth.now())
         val bestand = OcrIndexBestand.dokumenteVorhanden(context, FamilienArchivDaten.indexLesen(context))

@@ -30,7 +30,7 @@ data class UnterlagenMappe(
     fun checklistenpunkte(): List<UnterlagenAnforderung> {
         val punkte = anforderungen + angeforderteUnterlagen.map { UnterlagenAnforderung(it, null, false) }
         return punkte.distinctBy { it.schluessel }.filter { it.schluessel !in entferntePunkte }
-            .map { if (it.dokumentenart == "Gehaltsabrechnungen" && it.anzahl == null)
+            .map { if (!anforderungsmappe && it.dokumentenart == "Gehaltsabrechnungen" && it.anzahl == null)
                 it.copy(anzahl = 3, neuesteZuerst = true) else it }
     }
 

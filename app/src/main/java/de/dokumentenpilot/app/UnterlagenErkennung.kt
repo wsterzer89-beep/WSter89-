@@ -180,7 +180,7 @@ object UnterlagenErkennung {
                 monatBis = zeitraum?.last,
                 namensFilter = Regex("""\b(?:person|arbeitgeber|kontoinhaber|arbeitnehmer|bank|kreditgeber|vertragsinhaber)\s*[:=]\s*["„]([^"“”]{2,100})["“”]""")
                     .findAll(danach).map { it.groupValues[1].trim() }.joinToString(" ").ifBlank {
-                        if (art in setOf("Renteninformation", "Rentenbescheid") &&
+                        if (DokumentKlassifikation.istRentenArt(art) &&
                             !beidePersonen.containsMatchIn(danach)) {
                             val zusatz = danach.trim()
                             personNachArt.matchEntire(zusatz)?.groupValues?.get(1)?.trim()

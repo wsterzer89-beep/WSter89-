@@ -59,7 +59,7 @@ internal class MappenCheckliste(mappe: UnterlagenMappe, dokumente: List<Pair<Str
                 UnterlagenMonate.dokument(art, titel, texte[id].orEmpty())
             }.toSet().size
         } else null
-        val zweiRentenNachweise = punkt.mehrerePersonen && art in setOf("Renteninformation", "Rentenbescheid") &&
+        val zweiRentenNachweise = punkt.mehrerePersonen && DokumentKlassifikation.istRentenArt(art) &&
             AssistentSuche.aktuelleRentenProPerson(zugeordnet, texte, art).size == 2
         Punkt(punkt, zugeordnet, monate - abgedeckt, nachweiseProPerson, gemesseneMonate, zweiRentenNachweise)
     }
