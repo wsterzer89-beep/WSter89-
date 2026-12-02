@@ -2367,23 +2367,26 @@ class MainActivity : Activity() {
         val owner = FamilienGeraeteIdentitaet.laden().fingerprint
         val store = FamilienArchivFreigaben(this)
         val trust = FamilienGeraeteVertrauen(this)
-        fun katalog(): Pair<List<FamilienArchivDaten.Eintrag>, List<String>> {
-            val antwort = java.util.concurrent.CompletableFuture<Pair<List<FamilienArchivDaten.Eintrag>, List<String>>>()
+        fun katalog(id: String? = null): Pair<List<FamilienArchivDaten.Eintrag>, List<String>> {
+            val antwort = java.util.concurrent.CompletableFuture<Pair<List<Pair<String, String>>, List<String>>>()
             runOnUiThread {
                 if (!familienPilotGueltig(pilot) || !entsperrt || !appImVordergrund || !pilot.aktiv()) {
-                    antwort.complete(emptyList<FamilienArchivDaten.Eintrag>() to emptyList())
+                    antwort.complete(emptyList<Pair<String, String>>() to emptyList())
                 } else {
-                    runCatching { familienArchivKatalog(owner) to kategorien.filter { it != mappenImportKategorie } }
-                        .onSuccess { antwort.complete(it) }
-                        .onFailure { antwort.completeExceptionally(it) }
+                    val titel = if (id == null) dokumente.toList() else dokumente.filter { it.first == id }
+                    antwort.complete(titel to kategorien.filter { it != mappenImportKategorie })
                 }
             }
-            return antwort.get(5, java.util.concurrent.TimeUnit.SECONDS)
+            val (titel, ordner) = antwort.get(5, java.util.concurrent.TimeUnit.SECONDS)
+            if (titel.isEmpty() || !pilot.aktiv()) return emptyList<FamilienArchivDaten.Eintrag>() to ordner
+            return FamilienArchivDaten.katalog(this, owner, titel) {
+                dokumentKategorien.lesen(it) ?: "Allgemein"
+            } to ordner
         }
-        fun zugriff(peer: String) = FamilienArchivZugriff(owner,
+        fun zugriff(peer: String, id: String) = FamilienArchivZugriff(owner,
             bestaetigt = { trust.status(it) == FamilienGeraeteVertrauen.Status.BESTAETIGT },
             aktiv = pilot::aktiv,
-            katalog = { katalog().first.map { it.dokument } },
+            katalog = { katalog(id).first.map { it.dokument } },
             freigaben = { store.lesen(owner, peer)?.freigaben.orEmpty() },
             privat = { store.lesen(owner, peer)?.privat.orEmpty() },
             lesen = {
@@ -2428,10 +2431,10 @@ class MainActivity : Activity() {
                 if (regeln == null) emptyList()
                 else FamilienArchivDaten.neuesAngebot(peer, eintraege, kategorien, regeln, bearbeiten = true)
             },
-            lesen = { peer, id, weitergeben -> zugriff(peer).ansehen(peer, id, weitergeben) },
-            darfAnsehen = { peer, id -> zugriff(peer).darfAnsehen(peer, id) },
+            lesen = { peer, id, weitergeben -> zugriff(peer, id).ansehen(peer, id, weitergeben) },
+            darfAnsehen = { peer, id -> zugriff(peer, id).darfAnsehen(peer, id) },
             darfKopie = { peer, id, kopie ->
-                pilot.aktiv() && FamilienArchivDaten.darfKopie(peer, katalog().first, id, kopie, store.lesen(owner, peer))
+                pilot.aktiv() && FamilienArchivDaten.darfKopie(peer, katalog(id).first, id, kopie, store.lesen(owner, peer))
             },
             kopieEmpfangen = { eintrag, anfrage, bytes, verbunden ->
                 familienKopieEmpfangen(pilot, eintrag, anfrage, bytes, verbunden)

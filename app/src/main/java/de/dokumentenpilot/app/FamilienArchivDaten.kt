@@ -91,9 +91,12 @@ internal object FamilienArchivDaten {
             FamilienBerechtigungen.erlaubt(peer, doc, kopie.recht, regeln.freigaben)
     }
 
-    fun vomDatentraeger(context: Context, owner: String): List<Eintrag> {
+    fun vomDatentraeger(context: Context, owner: String, dokumentId: String? = null): List<Eintrag> {
         val kategorien = ArchivEinstellungen(context, ArchivEinstellungen.KATEGORIEN)
-        return katalog(context, owner, indexLesen(context)) { kategorien.lesen(it) ?: "Allgemein" }
+        val index = indexLesen(context)
+        return katalog(context, owner, if (dokumentId == null) index else index.filter { it.first == dokumentId }) {
+            kategorien.lesen(it) ?: "Allgemein"
+        }
     }
 
     fun entschluesseln(context: Context, id: String): ByteArray {

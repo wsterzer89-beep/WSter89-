@@ -198,10 +198,10 @@ class FamilienHintergrundDienst : Service() {
                     fun erlaubt(peer: String) = gestartet && AppSperre.geraetGeschuetzt(this) && aktuell.aktiv() && netz.gueltig() &&
                         (netz.netz == ursprungsNetz?.netz || passtZumUrsprung(netz)) && rechte.erlaubt(peer) && laufzeit.rest(peer) != 0L && manager.areNotificationsEnabled() &&
                         manager.getNotificationChannel(KANAL)?.importance != NotificationManager.IMPORTANCE_NONE
-                    fun katalog() = FamilienArchivDaten.vomDatentraeger(this, owner)
-                    fun zugriff(peer: String) = FamilienArchivZugriff(owner,
+                    fun katalog(id: String? = null) = FamilienArchivDaten.vomDatentraeger(this, owner, id)
+                    fun zugriff(peer: String, id: String) = FamilienArchivZugriff(owner,
                         bestaetigt = { vertrauen.status(it) == FamilienGeraeteVertrauen.Status.BESTAETIGT },
-                        aktiv = { erlaubt(peer) }, katalog = { katalog().map { it.dokument } },
+                        aktiv = { erlaubt(peer) }, katalog = { katalog(id).map { it.dokument } },
                         freigaben = { freigaben.lesen(owner, peer)?.freigaben.orEmpty() },
                         privat = { freigaben.lesen(owner, peer)?.privat.orEmpty() },
                         lesen = { FamilienArchivDaten.entschluesseln(this, it) },
@@ -214,14 +214,14 @@ class FamilienHintergrundDienst : Service() {
                                     bearbeiten = true, loeschen = false)
                             }.orEmpty()
                         },
-                        lesen = { peer, id, liefern -> zugriff(peer).ansehen(peer, id, liefern) },
-                        darfAnsehen = { peer, id -> zugriff(peer).darfAnsehen(peer, id) },
+                        lesen = { peer, id, liefern -> zugriff(peer, id).ansehen(peer, id, liefern) },
+                        darfAnsehen = { peer, id -> zugriff(peer, id).darfAnsehen(peer, id) },
                         auswaehlen = { _, _, _, _ -> null },
                         empfangen = { _, _, _ -> },
                         umbenennen = schreiben::umbenennen,
                         verschieben = schreiben::verschieben,
                         darfKopie = { peer, id, kopie -> erlaubt(peer) &&
-                            FamilienArchivDaten.darfKopie(peer, katalog(), id, kopie, freigaben.lesen(owner, peer)) }
+                            FamilienArchivDaten.darfKopie(peer, katalog(id), id, kopie, freigaben.lesen(owner, peer)) }
                     )
                     aktuell.archivBereitstellen(getSystemService(NsdManager::class.java), archiv, hintergrund = true,
                         zugelassen = ::erlaubt, bereit = { erreichbar = true }) { peer ->
