@@ -404,7 +404,7 @@ class FamilienArchivAustauschTest {
                     FamilienArchivAustausch.Anfrage(id, kopie = kopie)
                 },
                 empfangen = { _, _, _ -> error("Eine Kopie ist keine Vorschau") },
-                kopieEmpfangen = { _, _, bytes -> empfangen = bytes.copyOf() }
+                kopieEmpfangen = { _, _, bytes, _ -> empfangen = bytes.copyOf() }
             )
             val eingang = eingang {
                 writeInt(1)
@@ -431,5 +431,54 @@ class FamilienArchivAustauschTest {
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { it.schreiben() }
         return DataInputStream(ByteArrayInputStream(bytes.toByteArray()))
+    }
+    @Test fun uebernahmeMeldetEchteBytesUndVerarbeitetNurVollstaendigePdfs() {
+        val grossePdf = ByteArray(2 * 1024 * 1024)
+        pdf.copyInto(grossePdf)
+        for (vollstaendig in listOf(true, false)) {
+            val fortschritt = mutableListOf<Int>()
+            var uebernommen = false
+            val kopie = FamilienArchivAustausch.Kopie.UEBERNEHMEN
+            val protokoll = FamilienArchivAustausch(
+                katalog = { emptyList() },
+                lesen = { _, _, _ -> false },
+                darfAnsehen = { _, _ -> false },
+                auswaehlen = { _, angebot, _, _ -> FamilienArchivAustausch.Anfrage(angebot.single().id, kopie = kopie) },
+                empfangen = { _, _, _ -> error("Keine Vorschau") },
+                kopieEmpfangen = { _, _, bytes, verbunden ->
+                    assertTrue(grossePdf.contentEquals(bytes))
+                    assertTrue(verbunden())
+                    uebernommen = true
+                },
+                uebernahmeFortschritt = { position, gesamt ->
+                    assertEquals(grossePdf.size, gesamt)
+                    fortschritt.add(position)
+                }
+            )
+            val eingang = eingang {
+                writeInt(1)
+                writeUTF(id)
+                writeUTF(eintrag.titel)
+                repeat(3) { writeBoolean(false) }
+                writeByte(0)
+                writeBoolean(false)
+                writeUTF("")
+                writeByte(0)
+                writeByte(1 shl kopie.ordinal)
+                writeByte(0)
+                writeInt(grossePdf.size)
+                write(grossePdf, 0, if (vollstaendig) grossePdf.size else grossePdf.size / 2)
+                if (vollstaendig) {
+                    writeBoolean(true)
+                    writeBoolean(true)
+                }
+            }
+            assertEquals(vollstaendig, protokoll.empfangen("peer", eingang, DataOutputStream(ByteArrayOutputStream()),
+                { true }, metadaten = true, erweiterungen = true) {})
+            assertEquals(vollstaendig, uebernommen)
+            assertEquals(0, fortschritt.first())
+            assertTrue(fortschritt.zipWithNext().all { (vorher, nachher) -> vorher < nachher })
+            assertEquals(if (vollstaendig) grossePdf.size else grossePdf.size / 2, fortschritt.last())
+        }
     }
 }

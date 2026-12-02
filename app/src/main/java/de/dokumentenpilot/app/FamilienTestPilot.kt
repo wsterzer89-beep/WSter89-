@@ -103,7 +103,7 @@ internal class FamilienTestPilot(context: android.content.Context) : AutoCloseab
         } finally { close() }
     }
 
-    fun archivOeffnen(nsd: android.net.nsd.NsdManager, geraet: String, archiv: FamilienArchivAustausch, bearbeiten: Boolean = false, verbunden: (String) -> Unit): Boolean {
+    fun archivOeffnen(nsd: android.net.nsd.NsdManager, geraet: String, archiv: FamilienArchivAustausch, bearbeiten: Boolean = false, verbunden: (String, Boolean) -> Unit): Boolean {
         try {
             if (vertrauen.status(geraet) != FamilienGeraeteVertrauen.Status.BESTAETIGT) return false
             val netz = wlan()
@@ -115,7 +115,7 @@ internal class FamilienTestPilot(context: android.content.Context) : AutoCloseab
                     val verbindung = FamilienTestVerbindung.verbinden(ziel.einladung, scope, netz)
                     FamilienTestProtokoll.wiederverbinden(verbindung, false, geraet, ::aktiv, vertrauen, archiv) { peer ->
                         authentifiziert = true
-                        verbunden(peer)
+                        verbunden(peer, ziel.hintergrund)
                     }
                 }.getOrDefault(false)
                 if (authentifiziert || erfolgreich) return erfolgreich

@@ -42,26 +42,29 @@ internal object FamilienArchivWlan {
     internal data class Endpunkt(val einladung: FamilienTestEinladungFormat.Einladung, val hintergrund: Boolean)
 
     internal fun reihenfolge(endpunkte: List<Endpunkt>, bearbeiten: Boolean): List<Endpunkt> =
-        endpunkte.distinct().filter { !bearbeiten || !it.hintergrund }.sortedByDescending { it.hintergrund }
+        endpunkte.distinct().sortedByDescending { it.hintergrund != bearbeiten }
 
     @Suppress("DEPRECATION")
     fun suchen(
         nsd: NsdManager, geraet: String, netz: FamilienTestWlan.Bindung, bearbeiten: Boolean, aktiv: () -> Boolean
     ): List<Endpunkt> {
         val dienste = ArrayBlockingQueue<NsdServiceInfo>(32)
+        val fehlgeschlagen = java.util.concurrent.atomic.AtomicBoolean()
         val listener = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(type: String) = Unit
             override fun onDiscoveryStopped(type: String) = Unit
-            override fun onStartDiscoveryFailed(type: String, error: Int) = Unit
+            override fun onStartDiscoveryFailed(type: String, error: Int) { fehlgeschlagen.set(true) }
             override fun onStopDiscoveryFailed(type: String, error: Int) = Unit
             override fun onServiceFound(info: NsdServiceInfo) { dienste.offer(info) }
             override fun onServiceLost(info: NsdServiceInfo) { dienste.remove(info) }
         }
-        nsd.discoverServices(TYP, NsdManager.PROTOCOL_DNS_SD, listener)
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            nsd.discoverServices(TYP, NsdManager.PROTOCOL_DNS_SD, netz.netz, java.util.concurrent.Executor { it.run() }, listener)
+        } else nsd.discoverServices(TYP, NsdManager.PROTOCOL_DNS_SD, listener)
         var ende = SystemClock.elapsedRealtime() + 10_000L
         val gefunden = mutableListOf<Endpunkt>()
         try {
-            while (aktiv() && SystemClock.elapsedRealtime() < ende) {
+            while (!fehlgeschlagen.get() && aktiv() && SystemClock.elapsedRealtime() < ende) {
                 val dienst = dienste.poll(350, TimeUnit.MILLISECONDS) ?: continue
                 val antwort = java.util.concurrent.CompletableFuture<NsdServiceInfo?>()
                 nsd.resolveService(dienst, object : NsdManager.ResolveListener {
@@ -80,9 +83,12 @@ internal object FamilienArchivWlan {
                 // The reconnect protocol does not use an invitation token.
                 val einladung = FamilienTestEinladungFormat.Einladung(host.hostAddress ?: continue, info.port, "A".repeat(43), pin)
                 val hintergrund = info.attributes.containsKey("hintergrund")
-                if (bearbeiten && hintergrund) continue
                 gefunden.add(Endpunkt(einladung, hintergrund))
-                if (bearbeiten || gefunden.map { it.hintergrund }.distinct().size == 2) break
+                // Keep a short window for other endpoints, including a foreground service
+                // with more operations when only a background service has replied so far.
+                val sammelzeit = if (hintergrund != bearbeiten) 700L else 1_700L
+                ende = minOf(ende, SystemClock.elapsedRealtime() + sammelzeit)
+                if (gefunden.map { it.hintergrund }.distinct().size == 2) break
                 if (gefunden.size == 1) ende = minOf(ende, SystemClock.elapsedRealtime() + 3_000L)
             }
             return if (aktiv()) reihenfolge(gefunden, bearbeiten) else emptyList()

@@ -19,7 +19,8 @@ internal class FamilienArchivAustausch(
     private val lokalePdf: (String) -> LokalePdf? = { null },
     private val pdfEinreichen: (String, String, String, ByteArray) -> Boolean = { _, _, _, _ -> false },
     private val darfKopie: (String, String, Kopie) -> Boolean = { _, _, _ -> false },
-    private val kopieEmpfangen: (Eintrag, Anfrage, ByteArray) -> Unit = { _, _, _ -> }
+    private val kopieEmpfangen: (Eintrag, Anfrage, ByteArray, () -> Boolean) -> Unit = { _, _, _, _ -> },
+    private val uebernahmeFortschritt: (Int, Int) -> Unit = { _, _ -> }
 ) {
     enum class Kopie(val opcode: Int, val recht: FamilienBerechtigungen.Aktion) {
         UEBERNEHMEN(6, FamilienBerechtigungen.Aktion.UEBERNEHMEN),
@@ -311,7 +312,22 @@ internal class FamilienArchivAustausch(
         if (groesse !in 5..MAX_PDF || !aktiv()) return false
         val bytes = ByteArray(groesse)
         try {
-            input.readFully(bytes)
+            if (kopie == Kopie.UEBERNEHMEN) {
+                var position = 0
+                var gemeldet = 0
+                uebernahmeFortschritt(0, groesse)
+                while (position < groesse) {
+                    if (!aktiv()) return false
+                    val gelesen = input.read(bytes, position, minOf(256 * 1024, groesse - position))
+                    if (gelesen == -1) return false
+                    position += gelesen
+                    val prozent = (position.toLong() * 100 / groesse).toInt()
+                    if (prozent > gemeldet) {
+                        gemeldet = prozent
+                        uebernahmeFortschritt(position, groesse)
+                    }
+                }
+            } else input.readFully(bytes)
             if (!aktiv() || !istPdf(bytes)) return false
             fun verlaengern(): Boolean {
                 if (!aktiv()) return false
@@ -323,10 +339,10 @@ internal class FamilienArchivAustausch(
             try {
                 if (!verlaengern()) return false
                 if (kopie == null) empfangen(eintrag, bytes, ::verlaengern)
+                else kopieEmpfangen(eintrag, checkNotNull(wahl), bytes, ::verlaengern)
                 if (!aktiv()) return false
                 output.writeByte(0)
                 output.flush()
-                if (kopie != null) kopieEmpfangen(eintrag, checkNotNull(wahl), bytes)
                 return true
             } finally {
                 timeout(150_000)

@@ -270,6 +270,9 @@ class MainActivity : Activity() {
     private var familienArchivAntwort: java.util.concurrent.CompletableFuture<FamilienArchivAustausch.Anfrage?>? = null
 
     private fun familienAbbrechen() {
+        familienVerbindungsversuch++
+        familienVerbindet = false
+        familienUebernahmeBeenden()
         familienEmpfangBeenden()
         familienTeilen = false
         familienAktivierung?.complete(false)
@@ -961,6 +964,7 @@ class MainActivity : Activity() {
                 androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
             ocrAkkuBeobachtet = true
         }
+        if (entsperrt && familienGeteiltSeite && familienPilot == null) familienGeteiltAnzeigen()
         ocrNaechstenStarten()
     }
 
@@ -987,7 +991,6 @@ class MainActivity : Activity() {
         if (externerImport?.aktiv == true || externerImportDialog != null) externenImportVerwerfen()
         familienSuchtext = ""
         familienArchivNavigation = null
-        familienGeteiltSeite = false
         familienZuletzt.clear()
         familienEmpfangBeenden()
         if (!familienTeilen) familienAbbrechen()
@@ -2008,6 +2011,11 @@ class MainActivity : Activity() {
         }
         layout.addView(familienKopf("Mit mir geteilt") { onBackPressed() })
         layout.addView(status)
+        val laufend = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+            visibility = View.GONE
+        }
+        layout.addView(laufend, LinearLayout.LayoutParams(-1, dp(4)))
         layout.addView(ScrollView(this).apply { addView(inhalt) })
         val namen = familienNamen()
         if (namen.isEmpty()) status.text = "Noch kein Familiengerät gekoppelt."
@@ -2015,11 +2023,17 @@ class MainActivity : Activity() {
             inhalt.addView(dunkelblauerButton(name) {
                 AlertDialog.Builder(this).setTitle(name)
                     .setItems(arrayOf("Archiv öffnen", "Archiv mit Löschanfragen und Einreichen öffnen")) { _, i ->
-                        familienPartnerarchivOeffnen(peer, status, bearbeiten = i == 1)
+                        familienPartnerarchivOeffnen(peer, status, laufend, bearbeiten = i == 1)
                     }.setNegativeButton(android.R.string.cancel, null).familienSicherAnzeigen()
             })
         }
         setContentView(layout)
+        val auswahl = familienLetzteVerbindung.getString("letztes_archiv", null)
+        val ziel = auswahl?.takeIf { it in namen } ?: namen.keys.singleOrNull()
+        if (ziel != null && familienPilot == null) {
+            familienPartnerarchivOeffnen(ziel, status, laufend,
+                bearbeiten = ziel == auswahl && familienLetzteVerbindung.getBoolean("letztes_archiv_bearbeiten", false))
+        }
     }
 
     private fun familienHintergrundStatus(peer: String, rechte: FamilienHintergrundRechte): String {
@@ -2254,47 +2268,92 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun familienPartnerarchivOeffnen(peer: String, status: TextView, wiederholung: Boolean = false, bearbeiten: Boolean = false) {
-        if (!familienArchivTestVerfuegbar || !entsperrt || !appImVordergrund || familienPilot != null) return
-        val pilot = FamilienTestPilot(this)
-        familienPilot = pilot
-        familienArchivNavigation = FamilienArchivNavigation()
+    private var familienVerbindungsversuch = 0
+    private var familienVerbindet = false
+
+    private fun familienPartnerarchivOeffnen(
+        peer: String, status: TextView, laufend: android.widget.ProgressBar, bearbeiten: Boolean = false
+    ) {
+        if (!familienArchivTestVerfuegbar || !entsperrt || !appImVordergrund || familienPilot != null || familienVerbindet) return
+        val auftrag = ++familienVerbindungsversuch
         familienSuchtext = ""
         familienSuchbereich = 0
+        familienArchivNavigation = FamilienArchivNavigation()
         val name = familienName(peer)
-        status.text = "$name · Verbindung wird hergestellt …"
-        var lokalesDokument: String? = null
-        Thread {
-            val cm = getSystemService(android.net.ConnectivityManager::class.java)
-            val netz = runCatching { FamilienTestWlan.erfassen(cm) }.getOrNull()
-            val verbunden = netz != null && runCatching {
-                pilot.wlanUeberwachen(cm)
-                pilot.archivOeffnen(getSystemService(android.net.nsd.NsdManager::class.java), peer,
-                    familienArchivAustausch(pilot, wiederverbinden = true) { lokalesDokument = it }, bearbeiten = bearbeiten) { geraet ->
-                        familienLetzteVerbindung.edit().putLong(geraet, System.currentTimeMillis()).apply()
-                        runOnUiThread { if (familienPilot === pilot) status.text = "$name · Verbunden" }
-                    }
-            }.getOrDefault(false)
-            pilot.close()
-            runOnUiThread {
-                if (familienPilot !== pilot) return@runOnUiThread
-                familienPilot = null
-                familienArchivNavigation = null
-                familienSuchtext = ""
-                if (!entsperrt || !appImVordergrund) return@runOnUiThread
-                if (!verbunden && !wiederholung && familienGeteiltSeite && netz?.gueltig() == true) {
-                    familienPartnerarchivOeffnen(peer, status, wiederholung = true, bearbeiten = bearbeiten)
-                    return@runOnUiThread
-                }
-                status.text = if (verbunden) "$name · Gekoppelt"
-                    else "$name momentan nicht erreichbar · WLAN und Archivfreigabe prüfen und erneut antippen"
-                lokalesDokument?.let {
-                    familienEmpfangBeenden()
-                    familienSeite = false
-                    dokumentOeffnen(it)
-                }
+        val cm = getSystemService(android.net.ConnectivityManager::class.java)
+        fun gueltig() = auftrag == familienVerbindungsversuch && entsperrt && appImVordergrund &&
+            familienGeteiltSeite && status.isAttachedToWindow
+        fun versuchen(nummer: Int) {
+            if (!gueltig()) {
+                familienVerbindet = false
+                return
             }
-        }.start()
+            familienVerbindet = true
+            laufend.visibility = View.VISIBLE
+            status.text = if (nummer == 0) "$name · Verbindung wird hergestellt …"
+                else "$name · Verbindung wird wiederhergestellt …"
+            val pilot = FamilienTestPilot(this)
+            familienPilot = pilot
+            var lokalesDokument: String? = null
+            Thread {
+                val wlan = runCatching { FamilienTestWlan.erfassen(cm) }.isSuccess
+                val verbunden = wlan && runCatching {
+                    pilot.wlanUeberwachen(cm)
+                    pilot.archivOeffnen(getSystemService(android.net.nsd.NsdManager::class.java), peer,
+                        familienArchivAustausch(pilot, wiederverbinden = true) { lokalesDokument = it }, bearbeiten = bearbeiten) { geraet, hintergrund ->
+                        familienLetzteVerbindung.edit().putLong(geraet, System.currentTimeMillis())
+                            .putString("letztes_archiv", geraet).putBoolean("letztes_archiv_bearbeiten", bearbeiten).apply()
+                        runOnUiThread {
+                            if (familienPilot === pilot && gueltig()) {
+                                laufend.visibility = View.GONE
+                                status.text = if (hintergrund) "$name · Verbunden · Hintergrundzugriff autorisiert"
+                                    else "$name · Verbunden"
+                            }
+                        }
+                    }
+                }.getOrDefault(false)
+                pilot.close()
+                runOnUiThread {
+                    if (familienPilot !== pilot) return@runOnUiThread
+                    familienPilot = null
+                    val uebernahmeUnterbrochen = familienUebernahme != null
+                    familienUebernahmeBeenden()
+                    if (!gueltig()) {
+                        familienVerbindet = false
+                        return@runOnUiThread
+                    }
+                    if (uebernahmeUnterbrochen) meldung("Dokument konnte nicht vollständig übernommen werden. Versuche es erneut.")
+                    if (!verbunden && nummer < 2) {
+                        laufend.visibility = View.VISIBLE
+                        status.text = "$name · Verbindung wird wiederhergestellt …"
+                        sperrHandler.postDelayed({
+                            if (gueltig()) versuchen(nummer + 1)
+                        }, if (nummer == 0) 500L else 1_500L)
+                        return@runOnUiThread
+                    }
+                    familienVerbindet = false
+                    laufend.visibility = View.GONE
+                    familienArchivNavigation = null
+                    familienSuchtext = ""
+                    status.text = when {
+                        verbunden -> "$name · Gekoppelt"
+                        !wlan -> "WLAN nicht verfügbar · Erneut versuchen"
+                        else -> "$name derzeit nicht erreichbar · Erneut versuchen"
+                    }
+                    status.setOnClickListener {
+                        status.setOnClickListener(null)
+                        familienPartnerarchivOeffnen(peer, status, laufend, bearbeiten)
+                    }
+                    lokalesDokument?.let {
+                        familienEmpfangBeenden()
+                        familienSeite = false
+                        familienGeteiltSeite = false
+                        dokumentOeffnen(it)
+                    }
+                }
+            }.start()
+        }
+        versuchen(0)
     }
 
     private fun familienArchivKatalog(owner: String) =
@@ -2374,7 +2433,21 @@ class MainActivity : Activity() {
             darfKopie = { peer, id, kopie ->
                 pilot.aktiv() && FamilienArchivDaten.darfKopie(peer, katalog().first, id, kopie, store.lesen(owner, peer))
             },
-            kopieEmpfangen = { eintrag, anfrage, bytes -> familienKopieEmpfangen(pilot, eintrag, anfrage, bytes) },
+            kopieEmpfangen = { eintrag, anfrage, bytes, verbunden ->
+                familienKopieEmpfangen(pilot, eintrag, anfrage, bytes, verbunden)
+            },
+            uebernahmeFortschritt = { position, gesamt ->
+                val prozent = (position.toLong() * 100 / gesamt).toInt()
+                familienUebernahme?.let { arbeit ->
+                    runOnUiThread {
+                        if (familienUebernahme === arbeit && familienPilot === pilot) {
+                            arbeit.text.text = "Dokument wird übertragen … $prozent %"
+                            arbeit.balken.isIndeterminate = false
+                            arbeit.balken.progress = prozent
+                        }
+                    }
+                }
+            },
             auswaehlen = { peer, eintraege, importZiele, verbunden ->
                 familienArchivDokumentWaehlen(pilot, peer, eintraege, importZiele, lokalOeffnen, verbunden, wiederverbinden)
             },
@@ -2541,6 +2614,7 @@ class MainActivity : Activity() {
     private fun archivImportSchreiben(
         titel: String, pdf: ByteArray, kategorie: String, quelle: String? = null,
         text: String? = null, vorhandenesVerknuepfen: Boolean = false, wiederverwendet: () -> Unit = {},
+        vorSchreiben: () -> Unit = {},
         pruefen: () -> Unit
     ): String? {
         check(android.os.Looper.myLooper() != mainLooper)
@@ -2557,6 +2631,7 @@ class MainActivity : Activity() {
             if (verknuepfen) { wiederverwendet(); return treffer.id }
         }
         pruefen()
+        vorSchreiben()
         return archivPdfSchreiben("${UUID.randomUUID()}.dp", titel, pdf, kategorie, pruefen, hash, quelle)
     }
 
@@ -2702,10 +2777,141 @@ class MainActivity : Activity() {
         return id
     }
 
+    private data class FamilienUebernahme(
+        val dialog: AlertDialog, val text: TextView, val balken: android.widget.ProgressBar,
+        val generation: Int, val kategorie: String,
+        val abgebrochen: java.util.concurrent.atomic.AtomicBoolean = java.util.concurrent.atomic.AtomicBoolean()
+    )
+
+    @Volatile private var familienUebernahme: FamilienUebernahme? = null
+
+    private fun familienUebernahmeAnzeigen(pilot: FamilienTestPilot, anfrage: FamilienArchivAustausch.Anfrage): Boolean {
+        if (familienUebernahme != null) return false
+        val ziel = anfrage.eigeneKategorie?.takeIf { it in kategorien && it != mappenImportKategorie } ?: return false
+        val text = TextView(this).apply { this.text = "Berechtigung wird überprüft …" }
+        val balken = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            isIndeterminate = true
+        }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+            addView(text)
+            addView(balken)
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("Ins eigene Archiv übernehmen").setView(layout)
+            .setNegativeButton(android.R.string.cancel, null).sitzungDialogAnzeigen()
+        val arbeit = FamilienUebernahme(dialog, text, balken, ocrGeneration, ziel)
+        familienUebernahme = arbeit
+        fun abbrechen() {
+            if (familienUebernahme === arbeit) {
+                familienUebernahmeBeenden()
+                pilot.close()
+            }
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener { abbrechen() }
+        dialog.setOnCancelListener { abbrechen() }
+        return true
+    }
+
+    private fun familienUebernahmeBeenden() {
+        val arbeit = familienUebernahme ?: return
+        familienUebernahme = null
+        arbeit.abgebrochen.set(true)
+        arbeit.dialog.dismiss()
+    }
+
+    private fun familienUebernehmen(
+        pilot: FamilienTestPilot, eintrag: FamilienArchivAustausch.Eintrag,
+        anfrage: FamilienArchivAustausch.Anfrage, bytes: ByteArray, verbunden: () -> Boolean
+    ) {
+        val arbeit = familienUebernahme ?: return
+        fun pruefen() {
+            check(!arbeit.abgebrochen.get() && arbeit.generation == ocrGeneration && appImVordergrund &&
+                familienPilot === pilot && pilot.aktiv())
+        }
+        fun phase(text: String) = runOnUiThread {
+            if (familienUebernahme === arbeit) {
+                arbeit.text.text = text
+                arbeit.balken.isIndeterminate = true
+            }
+        }
+        pruefen()
+        // The socket thread keeps the authenticated lease alive while the existing import worker serializes writes.
+        val kopie = bytes.copyOf()
+        val ergebnis = java.util.concurrent.CompletableFuture<Result<Pair<String, Boolean>?>>()
+        try {
+            duplikatArbeiter.execute {
+                val gespeichert = try {
+                    runCatching {
+                        pruefen()
+                        phase("Dokument und Duplikate werden überprüft …")
+                        familienPdfRenderer(kopie).use { check(it.pageCount > 0) }
+                        val verwaltung = UnterlagenMappen(this)
+                        val mappeId = anfrage.eigeneMappe
+                        if (mappeId != null) check(verwaltung.laden().any { it.id == mappeId })
+                        val id = archivImportSchreiben(pdfDateiname(eintrag.titel.take(196)), kopie,
+                            arbeit.kategorie, vorSchreiben = { phase("Dokument wird verschlüsselt und abgelegt …") },
+                            pruefen = ::pruefen) ?: return@runCatching null
+                        archivExternVeraendert.set(true)
+                        val mitMappe = runCatching {
+                            if (mappeId != null) {
+                                checkNotNull(verwaltung.aendern(mappeId) { it.dokumentIds.add(id) })
+                            } else anfrage.neueMappe?.let { name ->
+                                val mappen = verwaltung.laden()
+                                val neu = verwaltung.neueMappe(name)
+                                neu.dokumentIds.add(id)
+                                verwaltung.speichern(mappen + neu)
+                            }
+                        }.isSuccess
+                        id to mitMappe
+                    }
+                } finally { kopie.fill(0) }
+                ergebnis.complete(gespeichert)
+                runOnUiThread {
+                    val aktuell = familienUebernahme === arbeit
+                    if (aktuell) familienUebernahmeBeenden()
+                    if (!entsperrt || !appImVordergrund || arbeit.generation != ocrGeneration) return@runOnUiThread
+                    gespeichert.onSuccess { fertig ->
+                        if (fertig != null) {
+                            if (archivExternVeraendert.compareAndSet(true, false)) archivAenderungEinlesen()
+                            importOcrEinreihen(fertig.first)
+                            if (aktuell) meldung(if (fertig.second) "Dokument wurde ins eigene Archiv übernommen."
+                                else getString(R.string.external_import_folder_failed))
+                        }
+                    }.onFailure {
+                        if (aktuell) meldung("Dokument konnte nicht übernommen werden. Versuche es erneut.")
+                    }
+                }
+            }
+        } catch (e: java.util.concurrent.RejectedExecutionException) {
+            kopie.fill(0)
+            throw e
+        }
+        try {
+            while (true) {
+                try {
+                    ergebnis.get(600, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    return
+                } catch (_: java.util.concurrent.TimeoutException) {
+                    pruefen()
+                    check(verbunden())
+                }
+            }
+        } catch (e: Exception) {
+            arbeit.abgebrochen.set(true)
+            throw e
+        }
+    }
+
     private fun familienKopieEmpfangen(
         pilot: FamilienTestPilot, eintrag: FamilienArchivAustausch.Eintrag,
-        anfrage: FamilienArchivAustausch.Anfrage, bytes: ByteArray
+        anfrage: FamilienArchivAustausch.Anfrage, bytes: ByteArray, verbunden: () -> Boolean
     ) {
+        if (anfrage.kopie == FamilienArchivAustausch.Kopie.UEBERNEHMEN) {
+            familienUebernehmen(pilot, eintrag, anfrage, bytes, verbunden)
+            return
+        }
         val puffer = bytes.copyOf()
         runOnUiThread {
             var behalten = false
@@ -2713,49 +2919,7 @@ class MainActivity : Activity() {
                 if (!entsperrt || !appImVordergrund || familienPilot !== pilot) return@runOnUiThread
                 val titel = pdfDateiname(eintrag.titel.take(196))
                 when (anfrage.kopie) {
-                    FamilienArchivAustausch.Kopie.UEBERNEHMEN -> {
-                        val ziel = anfrage.eigeneKategorie?.takeIf { it in kategorien && it != mappenImportKategorie }
-                            ?: return@runOnUiThread
-                        val generation = ocrGeneration
-                        duplikatArbeiter.execute {
-                            val ergebnis = runCatching {
-                                fun pruefen() {
-                                    check(generation == ocrGeneration && appImVordergrund && familienPilot === pilot)
-                                }
-                                pruefen()
-                                val verwaltung = UnterlagenMappen(this)
-                                val mappeId = anfrage.eigeneMappe
-                                if (mappeId != null) check(verwaltung.laden().any { it.id == mappeId })
-                                val id = archivImportSchreiben(titel, puffer, ziel, pruefen = ::pruefen)
-                                    ?: return@runCatching null
-                                archivExternVeraendert.set(true)
-                                val mitMappe = runCatching {
-                                    if (mappeId != null) {
-                                        checkNotNull(verwaltung.aendern(mappeId) { it.dokumentIds.add(id) })
-                                    } else anfrage.neueMappe?.let { name ->
-                                        val mappen = verwaltung.laden()
-                                        val neu = verwaltung.neueMappe(name)
-                                        neu.dokumentIds.add(id)
-                                        verwaltung.speichern(mappen + neu)
-                                    }
-                                }.isSuccess
-                                id to mitMappe
-                            }
-                            puffer.fill(0)
-                            runOnUiThread {
-                                if (!entsperrt || !appImVordergrund || generation != ocrGeneration) return@runOnUiThread
-                                ergebnis.onSuccess { ergebnisPaar ->
-                                    if (ergebnisPaar != null) {
-                                        if (archivExternVeraendert.compareAndSet(true, false)) archivAenderungEinlesen()
-                                        importOcrEinreihen(ergebnisPaar.first)
-                                        meldung(if (ergebnisPaar.second) "PDF wurde verschlüsselt ins eigene Archiv übernommen."
-                                            else getString(R.string.external_import_folder_failed))
-                                    }
-                                }.onFailure { meldung(getString(R.string.ui_text_045)) }
-                            }
-                        }
-                        behalten = true
-                    }
+                    FamilienArchivAustausch.Kopie.UEBERNEHMEN -> Unit
                     FamilienArchivAustausch.Kopie.VERSENDEN -> {
                         val uri = FamilienKopieProvider.bereitstellen(this, titel, puffer)
                         behalten = true
@@ -2909,6 +3073,8 @@ class MainActivity : Activity() {
                 familienPilot === pilot && pilot.aktiv()
             fun ausfuehren(anfrage: FamilienArchivAustausch.Anfrage) {
                 if (!weiterhinAktiv()) return
+                if (anfrage.kopie == FamilienArchivAustausch.Kopie.UEBERNEHMEN &&
+                    !familienUebernahmeAnzeigen(pilot, anfrage)) return
                 navi.merken(scroll.scrollY)
                 antwort.complete(anfrage)
                 dialog.dismiss()
@@ -6048,8 +6214,7 @@ class MainActivity : Activity() {
             return
         }
         if (familienGeteiltSeite) {
-            familienPilot?.close()
-            familienPilot = null
+            familienAbbrechen()
             familienArchivNavigation = null
             familienTestAnzeigen()
         } else if (familienSeite) {

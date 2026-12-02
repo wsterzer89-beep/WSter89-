@@ -18,7 +18,7 @@ class FamilienArchivEndpunktTest {
     @Test fun bearbeitungVerbleibtBeimVorhandenenVordergrundpfad() {
         val oberflaeche = endpunkt(10001, false)
         val dienst = endpunkt(10002, true)
-        assertEquals(listOf(oberflaeche), FamilienArchivWlan.reihenfolge(listOf(dienst, oberflaeche), bearbeiten = true))
-        assertEquals(emptyList<FamilienArchivWlan.Endpunkt>(), FamilienArchivWlan.reihenfolge(listOf(dienst), bearbeiten = true))
+        assertEquals(listOf(oberflaeche, dienst), FamilienArchivWlan.reihenfolge(listOf(dienst, oberflaeche), bearbeiten = true))
+        assertEquals(listOf(dienst), FamilienArchivWlan.reihenfolge(listOf(dienst), bearbeiten = true))
     }
 }

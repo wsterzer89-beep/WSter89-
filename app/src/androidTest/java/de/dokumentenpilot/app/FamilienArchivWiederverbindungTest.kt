@@ -158,6 +158,25 @@ class FamilienArchivWiederverbindungTest {
         assertTrue(laufzeit.aktive { true }.isEmpty())
     }
 
+    @Test fun zwanzigNeueSitzungenNutzenDieselbeHintergrundAutorisierung() {
+        val geraete = TestGeraete("zwanzig")
+        val laufzeit = FamilienHintergrundLaufzeit { 1_000L }
+        val peer = geraete.client.fingerprint
+        laufzeit.aktivieren(peer, FamilienFreigabedauer.UNBEGRENZT)
+        val erlaubt: (String) -> Boolean = { laufzeit.rest(it) != 0L }
+        repeat(20) {
+            assertEquals(true to true, geraete.verbinden(zugelassen = erlaubt) { _, katalog, _, verbunden ->
+                assertTrue(verbunden())
+                assertEquals(geraete.eintraege, katalog)
+                null
+            })
+        }
+        laufzeit.beenden(peer)
+        assertEquals(false to false, geraete.verbinden(zugelassen = erlaubt) { _, _, _, _ ->
+            error("Ein beendeter Hintergrundzugriff darf sich nicht erneut verbinden")
+        })
+    }
+
     private class TestGeraete(
         private val kennung: String = "",
         private val server: FamilienGeraeteIdentitaet = FamilienGeraeteIdentitaet.nurTransporttest()
