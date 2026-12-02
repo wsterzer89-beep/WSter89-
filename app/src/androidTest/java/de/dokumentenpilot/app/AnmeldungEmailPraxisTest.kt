@@ -296,19 +296,27 @@ class AnmeldungEmailPraxisTest {
         val katalog = FamilienArchivDaten.indexLesen(context)
         val id = java.util.UUID.randomUUID().toString() + ".dp"
         val titel = "Synthetische Löschprobe.pdf"
+        val nurMappe = java.util.UUID.randomUUID().toString() + ".dp"
         val ordner = java.io.File(context.filesDir, "dokumente")
         val datei = ordner.resolve(id)
         ordner.resolve(katalog.first().first).copyTo(datei)
+        ordner.resolve(katalog.first().first).copyTo(ordner.resolve(nurMappe))
         val kategorien = ArchivEinstellungen(context, ArchivEinstellungen.KATEGORIEN)
         val mappen = UnterlagenMappen(context)
         val vorher = mappen.laden()
         val erste = mappen.neueMappe("Erste synthetische Mappe").apply {
             dokumentIds.addAll(listOf(id, id, java.util.UUID.randomUUID().toString() + ".dp"))
         }
-        val zweite = mappen.neueMappe("Zweite synthetische Mappe").apply { dokumentIds.add(id) }
-        mappen.speichern(vorher + listOf(erste, zweite))
-        FamilienArchivDaten.indexSpeichern(context, katalog + (id to titel))
+        val punkt = UnterlagenAnforderung("Synthetischer Nachweis", 1, false)
+        val zweite = mappen.neueMappe("Zweite synthetische Mappe").apply {
+            punktSpeichern(punkt, 0)
+            nachweisHinzufuegen(punkt.schluessel, id)
+        }
+        val dritte = mappen.neueMappe("Mappe mit internem Scan").apply { dokumentIds.add(nurMappe) }
+        mappen.speichern(vorher + listOf(erste, zweite, dritte))
+        FamilienArchivDaten.indexSpeichern(context, katalog + listOf(id to titel, nurMappe to "Interner synthetischer Scan.pdf"))
         assertTrue(kategorien.speichern(id, "Arbeit"))
+        assertTrue(kategorien.speichern(nurMappe, MappenImportRegeln.KATEGORIE))
         val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         try {
@@ -373,14 +381,25 @@ class AnmeldungEmailPraxisTest {
             warte("confirm complete deletion") { dialogKnopf(activity, R.string.ui_text_006) }
             warte("document removed everywhere") {
                 !datei.exists() && FamilienArchivDaten.indexLesen(context).none { it.first == id } &&
-                    mappen.laden().none { id in it.dokumentIds } && kategorien.lesen(id) == null
+                    mappen.laden().none { id in it.dokumentIds || it.manuelleNachweise.values.any { ids -> id in ids } } &&
+                    kategorien.lesen(id) == null
             }
+            instrumentation.runOnMainSync {
+                MainActivity::class.java.getDeclaredMethod("mappeEntfernen", String::class.java)
+                    .apply { isAccessible = true }.invoke(activity, dritte.id)
+            }
+            assertTrue(mappen.laden().none { it.id == dritte.id })
+            assertTrue(FamilienArchivDaten.indexLesen(context).any { it.first == nurMappe })
+            assertTrue(kategorien.lesen(nurMappe) == MappenImportRegeln.OHNE_KATEGORIE_PRIVAT)
+            assertTrue(FamilienArchivDaten.entschluesseln(context, nurMappe).also { it.fill(0) }.isNotEmpty())
         } finally {
             instrumentation.runOnMainSync { activity.finish() }
             mappen.speichern(vorher)
             FamilienArchivDaten.indexSpeichern(context, katalog)
             kategorien.speichern(id, null)
+            kategorien.speichern(nurMappe, null)
             datei.delete()
+            ordner.resolve(nurMappe).delete()
         }
     }
 
