@@ -5429,9 +5429,13 @@ class MainActivity : Activity() {
                 if (neu != null && entsperrt && appImVordergrund && generation == ocrGeneration && revision == archivRevision) {
                     dokumente.clear()
                     dokumente.addAll(neu.first)
+                    val vorhandeneIds = dokumente.mapTo(hashSetOf()) { it.first }
+                    ocrBekannteIds.retainAll(vorhandeneIds)
+                    ocrTexte.keys.retainAll(vorhandeneIds)
                     kategorieCache.clear()
                     kategorieCache.putAll(neu.second)
                     if (startseiteAktiv && !familienSeite) startseiteAnzeigen() else listeAktualisieren()
+                    ocrStatusAktualisieren()
                     fertig()
                 }
             }
@@ -6300,17 +6304,14 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun mappeLoeschplan(mappeId: String): MappenImportRegeln.Loeschplan {
-        val mappen = UnterlagenMappen(this).laden()
-        val bestand = OcrIndexBestand.dokumenteVorhanden(this, FamilienArchivDaten.indexLesen(this))
-        return MappenImportRegeln.loeschplan(mappen.single { it.id == mappeId }, mappen, bestand,
-            dokumentKategorien.alleLesen())
-    }
-
     private fun mappeLoeschdialog(mappeId: String) {
         if (!entsperrt || !appImVordergrund) return
-        val name = UnterlagenMappen(this).laden().firstOrNull { it.id == mappeId }?.name ?: return
-        val plan = runCatching { mappeLoeschplan(mappeId) }.getOrElse {
+        val (name, plan) = runCatching {
+            val mappen = UnterlagenMappen(this).laden()
+            val mappe = mappen.single { it.id == mappeId }
+            val bestand = OcrIndexBestand.dokumenteVorhanden(this, FamilienArchivDaten.indexLesen(this))
+            mappe.name to MappenImportRegeln.loeschplan(mappe, mappen, bestand, dokumentKategorien.alleLesen())
+        }.getOrElse {
             meldung(getString(R.string.ui_text_047))
             return
         }
@@ -6356,6 +6357,7 @@ class MainActivity : Activity() {
                         check(generation == ocrGeneration)
                         mappeEntfernen(mappeId, plan)
                     }
+                    if (erfolg.getOrNull() != false) archivExternVeraendert.set(true)
                     runOnUiThread {
                         fortschritt.dismiss()
                         if (!entsperrt || !appImVordergrund || generation != ocrGeneration || isDestroyed) return@runOnUiThread
@@ -6365,8 +6367,7 @@ class MainActivity : Activity() {
                         }
                         if (erfolg.isFailure) meldung(getString(R.string.ui_text_047))
                         archivAenderungEinlesen {
-                            val aktuelleIds = dokumente.mapTo(hashSetOf()) { it.first }
-                            geloeschteDokumenteAnzeigen(plan.loeschen.map { it.first }.filterNot { it in aktuelleIds })
+                            archivExternVeraendert.set(false)
                             mappenDarstellung.remove(mappeId)
                             mappenStartenAnzeigen()
                         }
