@@ -19,10 +19,14 @@ internal object FamilienTestVerbindung {
         context.init(null, arrayOf(FamilienTestTls(einladung.fingerprint)), null)
         val raw = scope.registrieren(Socket())
         var tls: SSLSocket? = null
+        var phase = "CLIENT_WLAN"
         try {
             bindung?.peerPruefen(java.net.InetAddress.getByName(einladung.host))
             bindung?.netz?.bindSocket(raw)
+            phase = "CLIENT_TCP"
             raw.connect(InetSocketAddress(einladung.host, einladung.port), 5000)
+            FamilienWlanDiagnose.ereignis("CLIENT_TCP_OK")
+            phase = "CLIENT_TLS"
             raw.soTimeout = 5000
             val socket = context.socketFactory.createSocket(raw, einladung.host, einladung.port, true) as SSLSocket
             tls = socket
@@ -33,8 +37,10 @@ internal object FamilienTestVerbindung {
             socket.startHandshake()
             check(socket.session.protocol == "TLSv1.3")
             bindung?.pruefen()
+            FamilienWlanDiagnose.ereignis("CLIENT_TLS_OK")
             return socket
         } catch (e: Exception) {
+            FamilienWlanDiagnose.ereignis(phase + "_FEHLER")
             runCatching { tls?.close() }
             runCatching { raw.close() }
             throw e

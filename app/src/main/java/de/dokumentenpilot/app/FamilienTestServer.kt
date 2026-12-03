@@ -41,9 +41,10 @@ internal class FamilienTestServer private constructor(
     }
 
     /** TLS authenticates the server only; token and explicit confirmation must follow. */
-    fun annehmen(scope: FamilienTestLebenszyklus): SSLSocket {
+    fun annehmen(scope: FamilienTestLebenszyklus, angenommen: () -> Unit = {}): SSLSocket {
         val peer = scope.registrieren(server.accept() as SSLSocket)
         try {
+            angenommen()
             bindung?.peerPruefen(peer.inetAddress)
             peer.useClientMode = false
             peer.enabledProtocols = arrayOf("TLSv1.3")

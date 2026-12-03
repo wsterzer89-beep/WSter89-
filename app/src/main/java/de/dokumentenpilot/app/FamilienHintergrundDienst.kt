@@ -14,6 +14,7 @@ import android.net.nsd.NsdManager
 import android.os.IBinder
 import android.os.Build
 import android.os.SystemClock
+import android.os.PowerManager
 
 internal class FamilienHintergrundRechte(
     private val prefs: android.content.SharedPreferences, private val vertrauen: FamilienGeraeteVertrauen
@@ -44,6 +45,47 @@ class FamilienHintergrundDienst : Service() {
     private val signal = java.util.concurrent.Semaphore(0)
     @Volatile private var gestartet = false
     @Volatile private var erreichbar = false
+    @Volatile private var cpu: PowerManager.WakeLock? = null
+    private val cpuErneuern = Runnable { cpuAktualisieren() }
+
+    private fun cpuAktualisieren() {
+        timer.removeCallbacks(cpuErneuern)
+        val aktive = laufzeit.aktive(rechte::erlaubt)
+        val manager = getSystemService(NotificationManager::class.java)
+        if (!gestartet || aktive.isEmpty() || !AppSperre.geraetGeschuetzt(this) ||
+            !manager.areNotificationsEnabled() ||
+            manager.getNotificationChannel(KANAL)?.importance == NotificationManager.IMPORTANCE_NONE) {
+            cpuFreigeben()
+            if (gestartet) abbrechen()
+            return
+        }
+        val lease = FamilienStandby.aufschub(aktive.map(laufzeit::rest)) ?: run {
+            abbrechen()
+            return
+        }
+        try {
+            val lock = cpu ?: getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "DokumentenPilot:Familienarchiv")
+                .apply { setReferenceCounted(false) }.also { cpu = it }
+            val warAktiv = lock.isHeld
+            lock.acquire(lease.dauer)
+            if (!warAktiv) FamilienWlanDiagnose.ereignis("CPU_AKTIV")
+        } catch (_: RuntimeException) {
+            FamilienWlanDiagnose.ereignis("CPU_FEHLER")
+        }
+        timer.postDelayed(cpuErneuern, lease.pruefung)
+    }
+
+    private fun cpuFreigeben() {
+        timer.removeCallbacks(cpuErneuern)
+        cpu?.let {
+            if (it.isHeld) {
+                it.release()
+                FamilienWlanDiagnose.ereignis("CPU_FREIGEGEBEN")
+            }
+        }
+        cpu = null
+    }
 
     private fun aufwecken() {
         if (signal.availablePermits() == 0) signal.release()
@@ -57,12 +99,38 @@ class FamilienHintergrundDienst : Service() {
         if (aktive.isEmpty()) abbrechen()
         else {
             pilot?.archivSitzungenBeenden { it !in aktive }
+            cpuAktualisieren()
+            if (!gestartet) return
             aktive.mapNotNull(laufzeit::rest).minOrNull()?.let {
                 timer.postDelayed(ablauf, it.coerceAtLeast(1L))
             }
         }
     }
     private val timer = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private val stromBeobachter = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val strom = context.getSystemService(PowerManager::class.java)
+            val code = when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> "BILDSCHIRM_AUS"
+                Intent.ACTION_SCREEN_ON -> "BILDSCHIRM_AN"
+                PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED -> if (strom.isDeviceIdleMode) "DOZE_AN" else "DOZE_AUS"
+                PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> if (strom.isPowerSaveMode) "ENERGIESPAREN_AN" else "ENERGIESPAREN_AUS"
+                else -> return
+            }
+            FamilienWlanDiagnose.ereignis(code)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        androidx.core.content.ContextCompat.registerReceiver(this, stromBeobachter, android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
+            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        }, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -186,6 +254,7 @@ class FamilienHintergrundDienst : Service() {
                         wartet = true
                         benachrichtigungAktualisieren(wartet = true)
                     }
+                    FamilienWlanDiagnose.ereignis("WLAN_NICHT_AUTORISIERT")
                     fehler = 0
                     signal.acquire()
                     continue
@@ -240,7 +309,7 @@ class FamilienHintergrundDienst : Service() {
                     }
                 } catch (_: Exception) {
                     if (aktiv() && netz.gueltig()) {
-                        fehler++
+                        fehler = (fehler + 1).coerceAtMost(7)
                         letzteMeldung = "WLAN-Ankündigung nicht verfügbar. Der Dienst versucht die Bereitstellung erneut."
                         FamilienWlanDiagnose.ereignis("BEREITSTELLUNG_FEHLER")
                     }
@@ -252,12 +321,7 @@ class FamilienHintergrundDienst : Service() {
                 }
                 if (fehler > 0 && aktiv() && netz.gueltig()) {
                     benachrichtigungAktualisieren(wartet = true)
-                    if (fehler >= 3) {
-                        letzteMeldung = "WLAN-Ankündigung nicht verfügbar. Der Dienst wartet auf eine Netzwerkänderung."
-                        signal.drainPermits()
-                        if (aktiv() && netz.gueltig()) signal.acquire()
-                        fehler = 0
-                    } else signal.tryAcquire(fehler * 1_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    signal.tryAcquire(FamilienStandby.wartezeit(fehler), java.util.concurrent.TimeUnit.MILLISECONDS)
                 }
             }
         } catch (_: Exception) {
@@ -272,6 +336,7 @@ class FamilienHintergrundDienst : Service() {
         if (gestartet) FamilienWlanDiagnose.ereignis("AUTORISIERUNGEN_BEENDET")
         gestartet = false
         erreichbar = false
+        cpuFreigeben()
         laufzeit.alleBeenden()
         pilot?.close()
         aufwecken()
@@ -286,11 +351,13 @@ class FamilienHintergrundDienst : Service() {
 
     override fun onDestroy() {
         FamilienWlanDiagnose.ereignis("DIENST_STOP")
+        unregisterReceiver(stromBeobachter)
         timer.removeCallbacksAndMessages(null)
         if (gestartet && laufzeit.aktive(rechte::erlaubt).isNotEmpty() && letzteMeldung == null)
             letzteMeldung = "Der Hintergrunddienst ist nicht mehr verfügbar. Aktiviere ihn bei Bedarf erneut."
         gestartet = false
         erreichbar = false
+        cpuFreigeben()
         laufzeit.alleBeenden()
         pilot?.close()
         aufwecken()
@@ -317,6 +384,12 @@ class FamilienHintergrundDienst : Service() {
             it.gestartet && it.erreichbar && it.pilot?.aktiv() == true && AppSperre.geraetGeschuetzt(it) &&
                 manager.areNotificationsEnabled() && manager.getNotificationChannel(KANAL)?.importance != NotificationManager.IMPORTANCE_NONE
         } == true
+
+        internal fun diagnoseStatus(): Triple<Boolean, Boolean, Boolean> {
+            val dienst = instanz ?: return Triple(false, false, false)
+            return Triple(dienst.gestartet, dienst.gestartet && dienst.laufzeit.aktive(dienst.rechte::erlaubt).isNotEmpty(),
+                dienst.cpu?.isHeld == true)
+        }
 
         internal fun netzErlaubt(netz: FamilienTestWlan.Bindung) = instanz?.passtZumUrsprung(netz) ?: true
         internal fun rest(peer: String): Long? {

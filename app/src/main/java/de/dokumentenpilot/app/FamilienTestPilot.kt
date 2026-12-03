@@ -93,7 +93,9 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
             while (aktiv()) {
                 if (worker != null && !kapazitaet.tryAcquire(300, java.util.concurrent.TimeUnit.MILLISECONDS)) continue
                 val verbindung = try {
-                    server.annehmen(scope)
+                    server.annehmen(scope) {
+                        if (hintergrund) FamilienWlanDiagnose.ereignis("TCP_ANNAHME")
+                    }
                 } catch (_: SocketTimeoutException) {
                     if (worker != null) kapazitaet.release()
                     continue
@@ -124,7 +126,13 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
         try {
             if (vertrauen.status(geraet) != FamilienGeraeteVertrauen.Status.BESTAETIGT) return false
             val netz = wlan()
-            val ziele = FamilienArchivWlan.suchen(nsd, geraet, netz, bearbeiten, ::aktiv)
+            FamilienWlanDiagnose.ereignis("CLIENT_NSD_SUCHT")
+            val ziele = try {
+                FamilienArchivWlan.suchen(nsd, geraet, netz, bearbeiten, ::aktiv)
+            } catch (fehler: Exception) {
+                if (aktiv()) FamilienWlanDiagnose.ereignis("CLIENT_NSD_FEHLER")
+                throw fehler
+            }
             if (ziele.isEmpty() && aktiv()) FamilienWlanDiagnose.ereignis("CLIENT_KEIN_ENDPUNKT")
             for (ziel in ziele) {
                 if (!aktiv()) break
@@ -133,9 +141,11 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
                     val verbindung = FamilienTestVerbindung.verbinden(ziel.einladung, scope, netz)
                     FamilienTestProtokoll.wiederverbinden(verbindung, false, geraet, ::aktiv, vertrauen, archiv) { peer ->
                         authentifiziert = true
+                        FamilienWlanDiagnose.ereignis("CLIENT_AUTH_OK")
                         verbunden(peer, ziel.hintergrund)
                     }
                 }.getOrDefault(false)
+                if (authentifiziert && !erfolgreich && aktiv()) FamilienWlanDiagnose.ereignis("CLIENT_ARCHIV_FEHLER")
                 if (authentifiziert || erfolgreich) return erfolgreich
             }
             if (ziele.isNotEmpty() && aktiv()) FamilienWlanDiagnose.ereignis("CLIENT_KEINE_AUTHENTIFIZIERTE_SITZUNG")

@@ -1979,6 +1979,30 @@ class MainActivity : Activity() {
         dialog.sitzungDialogAnzeigen()
     }
 
+    private fun familienDiagnose(inhalt: LinearLayout) {
+        val bericht = TextView(this).apply {
+            setTextColor(sekundaerTextfarbe)
+            setPadding(dp(8), dp(4), dp(8), dp(12))
+            setTextIsSelectable(true)
+            visibility = View.GONE
+        }
+        val aktualisieren = object : Runnable {
+            override fun run() {
+                if (!bericht.isAttachedToWindow || !entsperrt || !appImVordergrund ||
+                    bericht.visibility != View.VISIBLE) return
+                val neu = FamilienWlanDiagnose.bericht(this@MainActivity)
+                if (bericht.text.toString() != neu) bericht.text = neu
+                bericht.postDelayed(this, 2_000L)
+            }
+        }
+        inhalt.addView(dunkelblauerButton("Verbindungsdiagnose") {
+            bericht.removeCallbacks(aktualisieren)
+            bericht.visibility = if (bericht.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            if (bericht.visibility == View.VISIBLE) aktualisieren.run()
+        })
+        inhalt.addView(bericht)
+    }
+
     private fun familienTestAnzeigen() {
         if (!entsperrt || !appImVordergrund) return
         familienSeite = true
@@ -1994,6 +2018,7 @@ class MainActivity : Activity() {
         }
         inhalt.addView(status)
         familienStatusAnzeige = status
+        if (familienArchivTestVerfuegbar) familienDiagnose(inhalt)
         fun karte(symbol: String, titel: String, info: String, oeffnen: () -> Unit) {
             val karte = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -2095,6 +2120,7 @@ class MainActivity : Activity() {
         layout.addView(laufend, LinearLayout.LayoutParams(-1, dp(4)))
         layout.addView(ScrollView(this).apply { addView(inhalt) })
         val namen = familienNamen()
+        if (familienArchivTestVerfuegbar) familienDiagnose(inhalt)
         if (namen.isEmpty()) status.text = "Noch kein Familiengerät gekoppelt."
         for ((peer, name) in namen) {
             inhalt.addView(dunkelblauerButton(name) {
