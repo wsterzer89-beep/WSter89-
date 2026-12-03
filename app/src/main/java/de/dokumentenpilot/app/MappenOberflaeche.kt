@@ -668,7 +668,7 @@ internal class MappenOberflaeche(
                         }
                         if (anzahl > 0 && ocrZiele.isEmpty()) {
                             dialog.dismiss()
-                            Toast.makeText(activity, R.string.checklist_auto_linked, anzahl, Toast.LENGTH_SHORT).sicherZeigen()
+                            Toast.makeText(activity, activity.getString(R.string.checklist_auto_linked, anzahl), Toast.LENGTH_SHORT).sicherZeigen()
                             mappeNeuAnzeigen(aktualisiert.id)
                         }
                     } else {
