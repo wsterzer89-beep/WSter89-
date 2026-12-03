@@ -4015,6 +4015,7 @@ class MainActivity : Activity() {
                     .setMessage(listOf(familienRechteText(zugriff.rechte), herkunft).filter { it.isNotBlank() }.joinToString("\n\n"))
                     .setNegativeButton(R.string.ui_text_002, null).create()
                 dialog.setOnDismissListener {
+                    if (!entsperrt || !appImVordergrund) uebersicht.dismiss()
                     if (familienDialog === dialog) familienDialog = uebersicht.takeIf { it.isShowing }
                 }
                 dialog.familienSicherAnzeigen()
