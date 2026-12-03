@@ -42,8 +42,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Tests und Android Lint vor der APK-Auslieferung
-        run: gradle testDebugUnitTest lintDebug :app:processReleaseMainManifest --no-daemon --stacktrace
+      - name: Tests, Lint, Debug und Release bauen
+        run: gradle testDebugUnitTest lintDebug assembleDebug assembleRelease bundleRelease --no-daemon --stacktrace
       - name: Vergleich der Manifest-Berechtigungen mit PR 8
         run: |
           git fetch --depth=1 origin f4e6ea9045e5771c4d0588128f0ba66f41a2fc0e
@@ -72,4 +72,30 @@ jobs:
             app/build/test-results/
             app/build/reports/lint-results-debug.html
           if-no-files-found: ignore
-      # The candidate is built only by Android Update Smoke to execute the mandatory device checks.
+      - name: Signatur der Debug-Test-APK pruefen
+        if: success()
+        run: |
+          set -euo pipefail
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          test -n "$apksigner"
+          for apk in app/build/outputs/apk/debug/*.apk; do
+            "$apksigner" verify --verbose --print-certs "$apk"
+            sha256sum "$apk"
+          done
+      - name: Installierbare Debug-Test-APK separat bereitstellen
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dokumentenpilot-debug-geraetetest
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - name: APK und AAB bereitstellen
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dokumentenpilot-test-builds
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
