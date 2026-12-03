@@ -19,3 +19,10 @@ Den Host einmal entsperren, Hintergrundzugriff aktivieren und im Familienarchiv 
 Mit gesperrtem Host nach 5, 30 und 60 Minuten sowie nach mehreren Stunden wiederholen. Danach WLAN-Unterbrechung, Client-Neustart, gleichzeitige Clients, Ablauf und Widerruf prüfen. Bei einem neuen Android-Netz ist die Rückkehr nur möglich, wenn der bereits bestätigte sichere Zugangspunkt erkannt wird. Android oder der Gerätehersteller kann den Prozess beenden. Nach einer erzwungenen Beendigung oder einem Host-Neustart ist eine erneute bewusste Aktivierung erforderlich. Das gilt auch bei deaktiviertem Benachrichtigungskanal.
 
 Der automatisierte Android-Test verwendet denselben TLS-Listener für 30 neue Sitzungen mit PDF-Übertragung und prüft anschließend die Ablehnung nach Widerruf. Die Autorisierungsuhr wird über mehrere Stunden vorgestellt. Dieser Test prüft das Protokoll und die Übertragung unter Android. Physisches WLAN, Gerätesperre und OEM-Energiesparverhalten gehören zur Geräteabnahme.
+
+## Ergebnisse der Vorprüfung
+
+- 206 Unit-Tests bestanden. Android Lint meldete 0 Fehler. Debug- und Release-Build waren erfolgreich. [Qualitätslauf](https://github.com/wsterzer89-beep/WSter89-/actions/runs/47194497129)
+- Auf Android 15 (API 35) waren 30 von 30 neuen TLS-Sitzungen mit PDF-Übertragung über denselben Listener erfolgreich. Gesamtzeit 7,589 s, Median 228 ms, Maximum 332 ms. Nach Widerruf wurde der nächste Verbindungsaufbau abgelehnt. Die simulierte Autorisierungsuhr deckte 3 h 52 min ab.
+- Die Android-Update-, Archiv-, Freigabe- und anderen Regressionstests im selben Lauf waren erfolgreich, darunter 50 von 50 korrekte Wiederholungen der Unterlagenzusammenstellung. [Emulator-Vorprüfung](https://github.com/wsterzer89-beep/WSter89-/actions/runs/47194480599)
+- Die Messung gilt für den Emulator und seine lokale Transportverbindung. Standby, WLAN-Wiederkehr und Langzeitstabilität auf zwei physischen Geräten wurden noch nicht gemessen.
