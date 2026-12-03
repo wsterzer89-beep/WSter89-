@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="family_outgoing">ما شاركته</string>
+    <string name="family_outgoing_description">إدارة الأذونات والاستثناءات الخاصة</string>
+    <string name="family_rule_count">القواعد والأذونات (%1$d)</string>
+    <string name="family_access_count">المستندات المتاحة (%1$d)</string>
+    <string name="family_background_line">الوصول في الخلفية · %1$s</string>
+    <string name="family_right_view">عرض</string>
+    <string name="family_right_edit">تحرير</string>
+    <string name="family_right_copy">نسخ إلى أرشيفي</string>
+    <string name="family_right_send">إرسال</string>
+    <string name="family_right_search">بحث</string>
+    <string name="family_right_assistant">المساعد</string>
+    <string name="family_right_export">تصدير</string>
+    <string name="family_right_delete">طلب الحذف</string>
+    <string name="family_right_submit">تقديم PDF</string>
+    <string name="family_future_documents">تضمين المستندات المستقبلية</string>
+    <string name="family_allowed">مسموح</string>
+    <string name="family_not_allowed">غير مسموح</string>
+    <string name="family_access_grouping">تجميع المستندات</string>
+    <string name="family_by_categories">حسب الفئة</string>
+    <string name="family_by_folders">حسب المجلد</string>
+    <string name="family_all_documents">كل المستندات</string>
+    <string name="family_access_search">البحث في المستندات المتاحة</string>
+    <string name="family_add_share">إضافة المشاركة أو توسيعها</string>
+    <string name="family_edit_rule">تحرير قاعدة المشاركة</string>
+    <string name="family_revoke_rule">إلغاء قاعدة المشاركة</string>
+    <string name="family_without_folder">بلا مجلد</string>
+    <string name="family_no_results">لا توجد مستندات مطابقة</string>
+    <string name="family_effective_rights">الأذونات الفعلية</string>
+    <string name="family_private_count">الاستثناءات الخاصة (%1$d)</string>
+    <string name="family_manage_private">إدارة الاستثناءات الخاصة</string>
+</resources>

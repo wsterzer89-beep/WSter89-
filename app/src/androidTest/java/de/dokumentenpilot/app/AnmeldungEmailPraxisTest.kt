@@ -109,10 +109,16 @@ class AnmeldungEmailPraxisTest {
                 warte("assistants menu") { dialogKnopf(activity, R.string.menu_assistants) }
                 warte("document assistant") { sichtbareAnsicht {
                     if (it !is android.widget.TextView || it.text.toString() != activity.getString(R.string.home_assistant)) false
-                    else (it.parent as? android.widget.ListView)?.let { liste ->
-                        val position = liste.getPositionForView(it)
-                        position >= 0 && liste.performItemClick(it, position, liste.getItemIdAtPosition(position))
-                    } == true
+                    else {
+                        var zeile: android.view.View = it
+                        while (zeile.parent is android.view.View && zeile.parent !is android.widget.ListView) {
+                            zeile = zeile.parent as android.view.View
+                        }
+                        (zeile.parent as? android.widget.ListView)?.let { liste ->
+                            val position = liste.getPositionForView(zeile)
+                            position >= 0 && liste.performItemClick(zeile, position, liste.getItemIdAtPosition(position))
+                        } == true
+                    }
                 } }
                 warte("enter general pension request") { sichtbareAnsicht {
                     if (it !is android.widget.EditText) false else {
@@ -209,6 +215,102 @@ class AnmeldungEmailPraxisTest {
             val editor = prefs.edit()
             if (altePeers == null) editor.remove("weitere_peers") else editor.putStringSet("weitere_peers", altePeers)
             editor.commit()
+        }
+    }
+
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
+    @Test fun ausgehendeFreigabenZeigenEindeutigeDokumenteUndBehaltenDenSuchzustand() {
+        pruefgeraet()
+        val katalog = FamilienArchivDaten.indexLesen(context)
+        val ordner = java.io.File(context.filesDir, "dokumente")
+        val belege = listOf("Synthetischer Freigabebeleg.pdf", "Synthetisch ausgeschlossen.pdf").map { titel ->
+            val id = "${java.util.UUID.randomUUID()}.dp"
+            ordner.resolve(katalog.first().first).copyTo(ordner.resolve(id))
+            id to titel
+        }
+        val id = belege.first().first
+        val privat = belege.last().first
+        val name = "Alpha Synthetisches Familienmitglied"
+        val peer = FamilienGeraeteIdentitaet.nurTransporttest().fingerprint
+        val zweiterPeer = FamilienGeraeteIdentitaet.nurTransporttest().fingerprint
+        val owner = FamilienGeraeteIdentitaet.laden().fingerprint
+        val vertrauen = FamilienGeraeteVertrauen(context)
+        val store = FamilienArchivFreigaben(context)
+        val prefs = context.getSharedPreferences(ArchivEinstellungen.NAMEN, 0)
+        val vorher = prefs.getStringSet("weitere_peers", null)?.toSet()
+        FamilienArchivDaten.indexSpeichern(context, katalog + belege)
+        try {
+            assertTrue(vertrauen.weiteresGeraetBestaetigen(peer))
+            assertTrue(vertrauen.geraeteNameSpeichern(peer, name))
+            assertTrue(vertrauen.weiteresGeraetBestaetigen(zweiterPeer))
+            assertTrue(vertrauen.geraeteNameSpeichern(zweiterPeer, "Beta Synthetisches Familienmitglied"))
+            val docs = belege.map { FamilienBerechtigungen.Dokument(it.first, owner, "Allgemein") }
+            val ansehen = FamilienBerechtigungen.Aktion.ANSEHEN
+            val regeln = listOf(
+                FamilienBerechtigungen.Freigabe(peer, FamilienBerechtigungen.Bereich.GESAMTES_ARCHIV, "",
+                    setOf(ansehen), setOf(id, privat), archivEigentuemerId = owner),
+                FamilienBerechtigungen.Freigabe(peer, FamilienBerechtigungen.Bereich.DOKUMENT, id,
+                    setOf(ansehen, FamilienBerechtigungen.Aktion.UEBERNEHMEN), archivEigentuemerId = owner)
+            )
+            assertTrue(store.speichern(owner, peer, FamilienArchivFreigaben.Regeln(regeln, setOf(privat)), docs))
+            val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            try {
+                warte("credential before outgoing shares") { credentialSichtbar() }
+                pinEingeben()
+                warte("archive opened before outgoing shares") { hatText(activity, R.string.home_archive_total, true) }
+                instrumentation.runOnMainSync {
+                    MainActivity::class.java.getDeclaredMethod("familienFreigabenZentral",
+                        FamilienFreigabeAnzeige.Navigation::class.java).apply { isAccessible = true }
+                        .invoke(activity, FamilienFreigabeAnzeige.Navigation())
+                }
+                warte("named member card opens") { sichtbareAnsicht {
+                    it is android.widget.Button && it.text.toString() == name && it.performClick()
+                } }
+                fun knopfMit(res: Int, anzahl: Int) = sichtbareAnsicht {
+                    it is android.widget.Button && it.text.toString().endsWith(activity.getString(res, anzahl)) && it.performClick()
+                }
+                warte("two rules are grouped") { knopfMit(R.string.family_rule_count, 2) }
+                warte("overlap counts as only one accessible document") { knopfMit(R.string.family_access_count, 1) }
+                warte("select all documents") { sichtbareAnsicht {
+                    if (it is android.widget.Spinner && it.contentDescription == activity.getString(R.string.family_access_grouping)) {
+                        it.setSelection(2)
+                        true
+                    } else false
+                } }
+                warte("enter title fragment") { sichtbareAnsicht {
+                    if (it is android.widget.EditText && it.hint == activity.getString(R.string.family_access_search)) {
+                        it.setText("Freigabebeleg")
+                        true
+                    } else false
+                } }
+                warte("accessible row exposes existing management menu") { sichtbareAnsicht {
+                    it.contentDescription == activity.getString(R.string.document_actions_for, belege.first().second) &&
+                        it.performClick()
+                } }
+                warte("effective permissions menu") { sichtbareAnsicht {
+                    if (it !is android.widget.TextView || it.text.toString() != activity.getString(R.string.family_effective_rights)) false
+                    else (it.parent as? android.widget.ListView)?.let { liste ->
+                        val position = liste.getPositionForView(it)
+                        position >= 0 && liste.performItemClick(it, position, liste.getItemIdAtPosition(position))
+                    } == true
+                } }
+                warte("return to the accessible documents") { dialogKnopf(activity, R.string.ui_text_002) }
+                warte("search restored") { sichtbareAnsicht {
+                    it is android.widget.EditText && it.text.toString() == "Freigabebeleg"
+                } }
+                assertTrue(store.lesen(owner, peer)?.freigaben == regeln)
+            } finally { instrumentation.runOnMainSync { activity.finish() } }
+        } finally {
+            listOf(peer, zweiterPeer).forEach {
+                store.entfernen(it)
+                vertrauen.geraeteNameSpeichern(it, "")
+            }
+            prefs.edit().apply {
+                if (vorher == null) remove("weitere_peers") else putStringSet("weitere_peers", vorher)
+            }.commit()
+            FamilienArchivDaten.indexSpeichern(context, katalog)
+            belege.forEach { ordner.resolve(it.first).delete() }
         }
     }
 

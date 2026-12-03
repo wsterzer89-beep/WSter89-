@@ -42,6 +42,35 @@ class FamilienFreigabeUebersichtTest {
         assertEquals(setOf(Aktion.ANSEHEN, Aktion.ASSISTENT), fuerGamma.single().rechte)
     }
 
+    @Test fun gruppenUndSucheNutzenNurWirksameZugriffeUndZaehlenEindeutigeDateien() {
+        val a = eintrag("a").copy(titel = "Synthetischer Übertrag.pdf", mappen = mapOf("mappe" to "Belege", "zweite" to "Archiv"))
+        val b = eintrag("b").copy(titel = "Synthetischer Privatbeleg.pdf")
+        val c = eintrag("c", "Familie").let {
+            it.copy(dokument = it.dokument.copy(mappenIds = emptySet()), mappen = emptyMap())
+        }
+        val archiv = regel(alpha, Bereich.GESAMTES_ARCHIV, "", Aktion.ANSEHEN, automatisch = true)
+        val kategorie = regel(alpha, Bereich.KATEGORIE, "Verträge", Aktion.ANSEHEN, Aktion.UEBERNEHMEN)
+        val direkt = regel(alpha, Bereich.DOKUMENT, "a", Aktion.ANSEHEN, Aktion.WEITERGEBEN)
+        val regeln = FamilienArchivFreigaben.Regeln(listOf(archiv, kategorie, direkt), setOf("b"))
+        val katalog = listOf(a, a, b, c)
+        val zugriffe = FamilienFreigabeUebersicht.zugriffe(alpha, katalog, regeln, emptyList())
+        val anzeige = FamilienDokumentAnzeige.Bestand(zugriffe + zugriffe)
+        val gruppe = FamilienDokumentAnzeige.Gruppierung.entries
+        val kategorien = anzeige.gruppen(gruppe[0], "", "Ohne Mappe") { it }
+        assertEquals(mapOf("Familie" to 1, "Verträge" to 1), kategorien.associate { it.name to it.dokumente.size })
+        val mappen = anzeige.gruppen(gruppe[1], "", "Ohne Mappe") { it }
+        assertEquals(mapOf("Belege" to 1, "Archiv" to 1, "Ohne Mappe" to 1),
+            mappen.associate { it.name to it.dokumente.size })
+        assertEquals(2, anzeige.gruppen(gruppe[2], "", "Ohne Mappe") { it }.single().dokumente.size)
+        val treffer = anzeige.gruppen(gruppe[2], "UEBERTRAG", "Ohne Mappe") { it }.single().dokumente.single()
+        assertEquals(setOf(Aktion.ANSEHEN, Aktion.UEBERNEHMEN, Aktion.WEITERGEBEN), treffer.rechte)
+        assertTrue(anzeige.gruppen(gruppe[2], "Privatbeleg", "Ohne Mappe") { it }.single().dokumente.isEmpty())
+        assertEquals(listOf("b"), FamilienDokumentAnzeige.ausnahmen(katalog, regeln).map { it.dokument.id })
+        val nachLoeschung = FamilienFreigabeUebersicht.zugriffe(alpha, listOf(b, c), regeln, emptyList())
+        assertEquals(listOf("c"), FamilienDokumentAnzeige.Bestand(nachLoeschung)
+            .gruppen(gruppe[2], "", "Ohne Mappe") { it }.single().dokumente.map { it.eintrag.dokument.id })
+    }
+
     @Test fun widerrufZeigtVerbleibendenZugriffUndGeaenderteRechte() {
         val a = eintrag("a")
         val b = eintrag("b")

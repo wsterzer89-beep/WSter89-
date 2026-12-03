@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="family_outgoing">Partagés par moi</string>
+    <string name="family_outgoing_description">Gérer les autorisations et les exceptions privées</string>
+    <string name="family_rule_count">Règles et autorisations (%1$d)</string>
+    <string name="family_access_count">Documents accessibles (%1$d)</string>
+    <string name="family_background_line">Accès en arrière-plan · %1$s</string>
+    <string name="family_right_view">Consulter</string>
+    <string name="family_right_edit">Modifier</string>
+    <string name="family_right_copy">Copier dans mes archives</string>
+    <string name="family_right_send">Envoyer</string>
+    <string name="family_right_search">Rechercher</string>
+    <string name="family_right_assistant">Assistant</string>
+    <string name="family_right_export">Exporter</string>
+    <string name="family_right_delete">Demander la suppression</string>
+    <string name="family_right_submit">Déposer des PDF</string>
+    <string name="family_future_documents">Inclure les futurs documents</string>
+    <string name="family_allowed">Autorisé</string>
+    <string name="family_not_allowed">Non autorisé</string>
+    <string name="family_access_grouping">Grouper les documents</string>
+    <string name="family_by_categories">Par catégorie</string>
+    <string name="family_by_folders">Par dossier</string>
+    <string name="family_all_documents">Tous les documents</string>
+    <string name="family_access_search">Rechercher les documents accessibles</string>
+    <string name="family_add_share">Ajouter ou étendre un partage</string>
+    <string name="family_edit_rule">Modifier la règle</string>
+    <string name="family_revoke_rule">Révoquer la règle</string>
+    <string name="family_without_folder">Sans dossier</string>
+    <string name="family_no_results">Aucun document correspondant</string>
+    <string name="family_effective_rights">Autorisations effectives</string>
+    <string name="family_private_count">Exceptions privées (%1$d)</string>
+    <string name="family_manage_private">Gérer les exceptions privées</string>
+</resources>
