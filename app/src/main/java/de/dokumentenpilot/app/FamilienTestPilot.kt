@@ -5,7 +5,7 @@ import java.net.SocketTimeoutException
 import java.util.Base64
 
 /** Worker-thread controller for synthetic pilot only. Close on UI cancellation or lock. */
-internal class FamilienTestPilot(context: android.content.Context) : AutoCloseable {
+internal class FamilienTestPilot(context: android.content.Context, private val listenerDauerMinuten: Long = 10) : AutoCloseable {
     @Volatile private var bindung: FamilienTestWlan.Bindung? = null
     private fun wlan(): FamilienTestWlan.Bindung = checkNotNull(bindung).also { it.pruefen() }
     private val freigaben = FamilienGeraeteFreigaben(context)
@@ -15,9 +15,12 @@ internal class FamilienTestPilot(context: android.content.Context) : AutoCloseab
         archivPeers.forEach { (socket, peer) -> if (betroffen(peer)) runCatching { socket.close() } }
     }
 
-    private val scope = FamilienTestLebenszyklus()
+    private val scope = FamilienTestLebenszyklus(listenerDauerMinuten)
     private val sitzung = FamilienTestSitzung { SystemClock.elapsedRealtime() }
-    init { scope.registrieren(AutoCloseable { sitzung.beenden() }) }
+    init {
+        FamilienWlanDiagnose.initialisieren(context)
+        scope.registrieren(AutoCloseable { sitzung.beenden() })
+    }
 
     fun einladen(adresse: String, anzeigen: (String) -> Unit, aktivieren: () -> Boolean = { true }, pdfEmpfangen: ((String, ByteArray) -> Unit)? = null, weitereAufnahme: Boolean = false, archiv: FamilienArchivAustausch? = null, bestaetigen: (String, String) -> Boolean): Boolean {
         try {
@@ -60,20 +63,24 @@ internal class FamilienTestPilot(context: android.content.Context) : AutoCloseab
     ) {
         try {
             val netz = wlan()
-            val identitaet = scope.registrieren(FamilienTestIdentitaet.erstellen())
+            val identitaet = scope.registrieren(FamilienTestIdentitaet.erstellen(if (hintergrund) listenerDauerMinuten + 2 else 10))
             val server = scope.registrieren(FamilienTestServer(identitaet, netz))
+            if (hintergrund) FamilienWlanDiagnose.ereignis("SERVER_START")
             val lokal = FamilienGeraeteIdentitaet.laden().fingerprint
-            scope.registrieren(FamilienArchivWlan.anmelden(nsd, server.port, lokal, identitaet.fingerprint, hintergrund))
+            scope.registrieren(FamilienArchivWlan.anmelden(nsd, server.port, lokal, identitaet.fingerprint, hintergrund, netz.netz))
             if (aktiv()) bereit()
             fun austauschen(verbindung: javax.net.ssl.SSLSocket) {
                 try {
-                    runCatching {
+                    val erfolgreich = runCatching {
                         FamilienTestProtokoll.wiederverbinden(verbindung, true, null, ::aktiv, vertrauen, archiv,
                             zugelassen = zugelassen) { peer ->
+                            if (hintergrund) FamilienWlanDiagnose.ereignis("AUTH_OK")
                             archivPeers[verbindung] = peer
                             verbunden(peer)
                         }
                     }
+                    if (hintergrund && !erfolgreich.getOrDefault(false))
+                        FamilienWlanDiagnose.ereignis("SITZUNG_ABGELEHNT_ODER_UNTERBROCHEN")
                 } finally {
                     archivPeers.remove(verbindung)
                     scope.entfernen(verbindung)
@@ -85,10 +92,17 @@ internal class FamilienTestPilot(context: android.content.Context) : AutoCloseab
             val kapazitaet = java.util.concurrent.Semaphore(4)
             while (aktiv()) {
                 if (worker != null && !kapazitaet.tryAcquire(300, java.util.concurrent.TimeUnit.MILLISECONDS)) continue
-                val verbindung = try { server.annehmen(scope) } catch (_: Exception) {
+                val verbindung = try {
+                    server.annehmen(scope)
+                } catch (_: SocketTimeoutException) {
                     if (worker != null) kapazitaet.release()
                     continue
+                } catch (_: Exception) {
+                    if (worker != null) kapazitaet.release()
+                    if (hintergrund && aktiv()) FamilienWlanDiagnose.ereignis("TLS_ANNAHME_FEHLER")
+                    continue
                 }
+                if (hintergrund) FamilienWlanDiagnose.ereignis("TLS_ANNAHME_OK")
                 if (worker == null) austauschen(verbindung)
                 else try {
                     worker.execute {
@@ -100,7 +114,10 @@ internal class FamilienTestPilot(context: android.content.Context) : AutoCloseab
                     kapazitaet.release()
                 }
             }
-        } finally { close() }
+        } finally {
+            close()
+            if (hintergrund) FamilienWlanDiagnose.ereignis("SERVER_STOP")
+        }
     }
 
     fun archivOeffnen(nsd: android.net.nsd.NsdManager, geraet: String, archiv: FamilienArchivAustausch, bearbeiten: Boolean = false, verbunden: (String, Boolean) -> Unit): Boolean {
@@ -108,6 +125,7 @@ internal class FamilienTestPilot(context: android.content.Context) : AutoCloseab
             if (vertrauen.status(geraet) != FamilienGeraeteVertrauen.Status.BESTAETIGT) return false
             val netz = wlan()
             val ziele = FamilienArchivWlan.suchen(nsd, geraet, netz, bearbeiten, ::aktiv)
+            if (ziele.isEmpty() && aktiv()) FamilienWlanDiagnose.ereignis("CLIENT_KEIN_ENDPUNKT")
             for (ziel in ziele) {
                 if (!aktiv()) break
                 var authentifiziert = false
@@ -120,13 +138,17 @@ internal class FamilienTestPilot(context: android.content.Context) : AutoCloseab
                 }.getOrDefault(false)
                 if (authentifiziert || erfolgreich) return erfolgreich
             }
+            if (ziele.isNotEmpty() && aktiv()) FamilienWlanDiagnose.ereignis("CLIENT_KEINE_AUTHENTIFIZIERTE_SITZUNG")
             return false
         } finally { close() }
     }
 
     fun wlanUeberwachen(cm: android.net.ConnectivityManager) {
+        wlanUeberwachen(FamilienTestWlan.erfassen(cm))
+    }
+
+    fun wlanUeberwachen(netz: FamilienTestWlan.Bindung) {
         check(bindung == null)
-        val netz = FamilienTestWlan.erfassen(cm)
         bindung = netz
         scope.registrieren(FamilienTestWlan.beobachten(netz, this))
         netz.pruefen()

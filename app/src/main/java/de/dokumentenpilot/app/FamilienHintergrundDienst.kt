@@ -77,6 +77,7 @@ class FamilienHintergrundDienst : Service() {
             abbrechen()
             return START_NOT_STICKY
         }
+        FamilienWlanDiagnose.initialisieren(this)
         val peer = intent.getStringExtra(GERAET)
         if (peer == null || !startAuftraege.remove(peer, intent.getLongExtra(AUFTRAG, 0L))) {
             if (!gestartet) stopSelf(startId)
@@ -105,8 +106,8 @@ class FamilienHintergrundDienst : Service() {
             if (!gestartet && Build.VERSION.SDK_INT >= 29) {
                 val typ = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
                     if (zugangspunkt != null) android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
-                startForeground(87, benachrichtigung(wartet = false), typ)
-            } else if (!gestartet) startForeground(87, benachrichtigung(wartet = false))
+                startForeground(87, benachrichtigung(wartet = true), typ)
+            } else if (!gestartet) startForeground(87, benachrichtigung(wartet = true))
         } catch (_: RuntimeException) {
             letzteMeldung = "Android hat den Start des Hintergrunddienstes abgelehnt."
             abbrechen()
@@ -122,6 +123,7 @@ class FamilienHintergrundDienst : Service() {
             ursprungsNetz = Ursprung(netz.netz, zugangspunkt)
             gestartet = true
             instanz = this
+            FamilienWlanDiagnose.ereignis("DIENST_START")
             Thread({ bereitstellen(cm) }, "Familienarchiv-WLAN").start()
         }
         ablaufPlanen()
@@ -133,7 +135,7 @@ class FamilienHintergrundDienst : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return Notification.Builder(this, KANAL)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(if (wartet) "Familienarchiv wartet auf das ursprüngliche WLAN" else "Familienarchiv im WLAN verfügbar")
+            .setContentTitle(if (wartet) "Familienarchiv im WLAN derzeit nicht erreichbar" else "Familienarchiv im WLAN verfügbar")
             .setContentText("Bestätigte, freigegebene Geräte können Dokumente lesen.")
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Alle Hintergrundzugriffe beenden", ende).build())
@@ -172,6 +174,7 @@ class FamilienHintergrundDienst : Service() {
             manager.areNotificationsEnabled() && manager.getNotificationChannel(KANAL)?.importance != NotificationManager.IMPORTANCE_NONE
         var beobachtet = false
         var wartet = false
+        var fehler = 0
         try {
             val owner = FamilienGeraeteIdentitaet.laden().fingerprint
             cm.registerDefaultNetworkCallback(callback)
@@ -183,18 +186,20 @@ class FamilienHintergrundDienst : Service() {
                         wartet = true
                         benachrichtigungAktualisieren(wartet = true)
                     }
+                    fehler = 0
                     signal.acquire()
                     continue
                 }
-                if (wartet) {
-                    wartet = false
-                    benachrichtigungAktualisieren(wartet = false)
-                }
-                val aktuell = FamilienTestPilot(this)
+                wartet = false
+                val aktuell = FamilienTestPilot(this, listenerDauerMinuten = 12 * 60L)
+                val multicast = applicationContext.getSystemService(android.net.wifi.WifiManager::class.java)
+                    .createMulticastLock("DokumentenPilot-Familienarchiv")
                 pilot = aktuell
                 try {
                     if (!aktiv()) break
-                    if (runCatching { aktuell.wlanUeberwachen(cm) }.isFailure || !netz.gueltig()) continue
+                    aktuell.wlanUeberwachen(netz)
+                    multicast.setReferenceCounted(false)
+                    multicast.acquire()
                     fun erlaubt(peer: String) = gestartet && AppSperre.geraetGeschuetzt(this) && aktuell.aktiv() && netz.gueltig() &&
                         (netz.netz == ursprungsNetz?.netz || passtZumUrsprung(netz)) && rechte.erlaubt(peer) && laufzeit.rest(peer) != 0L && manager.areNotificationsEnabled() &&
                         manager.getNotificationChannel(KANAL)?.importance != NotificationManager.IMPORTANCE_NONE
@@ -224,14 +229,35 @@ class FamilienHintergrundDienst : Service() {
                             FamilienArchivDaten.darfKopie(peer, katalog(id), id, kopie, freigaben.lesen(owner, peer)) }
                     )
                     aktuell.archivBereitstellen(getSystemService(NsdManager::class.java), archiv, hintergrund = true,
-                        zugelassen = ::erlaubt, bereit = { erreichbar = true }) { peer ->
+                        zugelassen = ::erlaubt, bereit = {
+                            fehler = 0
+                            erreichbar = true
+                            letzteMeldung = null
+                            benachrichtigungAktualisieren(wartet = false)
+                        }) { peer ->
                         getSharedPreferences("familien_letzte_verbindung", MODE_PRIVATE).edit()
                             .putLong(peer, System.currentTimeMillis()).apply()
+                    }
+                } catch (_: Exception) {
+                    if (aktiv() && netz.gueltig()) {
+                        fehler++
+                        letzteMeldung = "WLAN-Ankündigung nicht verfügbar. Der Dienst versucht die Bereitstellung erneut."
+                        FamilienWlanDiagnose.ereignis("BEREITSTELLUNG_FEHLER")
                     }
                 } finally {
                     erreichbar = false
                     aktuell.close()
+                    if (multicast.isHeld) runCatching { multicast.release() }
                     pilot = null
+                }
+                if (fehler > 0 && aktiv() && netz.gueltig()) {
+                    benachrichtigungAktualisieren(wartet = true)
+                    if (fehler >= 3) {
+                        letzteMeldung = "WLAN-Ankündigung nicht verfügbar. Der Dienst wartet auf eine Netzwerkänderung."
+                        signal.drainPermits()
+                        if (aktiv() && netz.gueltig()) signal.acquire()
+                        fehler = 0
+                    } else signal.tryAcquire(fehler * 1_000L, java.util.concurrent.TimeUnit.MILLISECONDS)
                 }
             }
         } catch (_: Exception) {
@@ -243,6 +269,7 @@ class FamilienHintergrundDienst : Service() {
     }
 
     private fun abbrechen() {
+        if (gestartet) FamilienWlanDiagnose.ereignis("AUTORISIERUNGEN_BEENDET")
         gestartet = false
         erreichbar = false
         laufzeit.alleBeenden()
@@ -252,9 +279,13 @@ class FamilienHintergrundDienst : Service() {
         stopSelf()
     }
 
-    override fun onTimeout(startId: Int, fgsType: Int) = abbrechen()
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        FamilienWlanDiagnose.ereignis("ANDROID_DIENST_TIMEOUT")
+        abbrechen()
+    }
 
     override fun onDestroy() {
+        FamilienWlanDiagnose.ereignis("DIENST_STOP")
         timer.removeCallbacksAndMessages(null)
         if (gestartet && laufzeit.aktive(rechte::erlaubt).isNotEmpty() && letzteMeldung == null)
             letzteMeldung = "Der Hintergrunddienst ist nicht mehr verfügbar. Aktiviere ihn bei Bedarf erneut."
@@ -314,6 +345,7 @@ class FamilienHintergrundDienst : Service() {
         internal fun geraetBeenden(peer: String) {
             startAuftraege.remove(peer)
             instanz?.let {
+                FamilienWlanDiagnose.ereignis("INDIVIDUELLER_ZUGRIFF_BEENDET")
                 it.laufzeit.beenden(peer)
                 it.ablaufPlanen()
             }

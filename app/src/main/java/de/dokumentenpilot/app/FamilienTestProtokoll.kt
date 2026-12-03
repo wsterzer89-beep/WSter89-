@@ -122,12 +122,18 @@ internal object FamilienTestProtokoll {
         output.flush()
         if (input.readUTF() != "DokumentenPilot/WLAN-Archiv/2") return false
         val fingerprint = identitaet(input, output, server, aktiv,
-            lokalesGeraet, peer, "DokumentenPilot/WLAN-Archiv/2") ?: return false
+            lokalesGeraet, peer, "DokumentenPilot/WLAN-Archiv/2") ?: run {
+            FamilienWlanDiagnose.ereignis("AUTH_IDENTITAET_ABGELEHNT")
+            return false
+        }
         fun erlaubt() = aktiv() && vertrauen.status(fingerprint) == FamilienGeraeteVertrauen.Status.BESTAETIGT && zugelassen(fingerprint)
         val lokal = erlaubt() && (erwartet == null || erwartet == fingerprint)
         output.writeBoolean(lokal)
         output.flush()
-        if (!input.readBoolean() || !lokal || !erlaubt()) return false
+        if (!input.readBoolean() || !lokal || !erlaubt()) {
+            FamilienWlanDiagnose.ereignis("AUTH_VERTRAUEN_ODER_AUTORISIERUNG_ABGELEHNT")
+            return false
+        }
 
         verbunden(fingerprint)
         // One reader per connection. Both devices can independently initiate a connection.

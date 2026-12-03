@@ -158,23 +158,42 @@ class FamilienArchivWiederverbindungTest {
         assertTrue(laufzeit.aktive { true }.isEmpty())
     }
 
-    @Test fun zwanzigNeueSitzungenNutzenDieselbeHintergrundAutorisierung() {
-        val geraete = TestGeraete("zwanzig")
-        val laufzeit = FamilienHintergrundLaufzeit { 1_000L }
+    @Test fun dreissigNeueTlsSitzungenUeberDenselbenListenerOeffnenEinPdf() {
+        val geraete = TestGeraete("dreissig")
+        val zeit = java.util.concurrent.atomic.AtomicLong()
+        val laufzeit = FamilienHintergrundLaufzeit(zeit::get)
         val peer = geraete.client.fingerprint
         laufzeit.aktivieren(peer, FamilienFreigabedauer.UNBEGRENZT)
         val erlaubt: (String) -> Boolean = { laufzeit.rest(it) != 0L }
-        repeat(20) {
-            assertEquals(true to true, geraete.verbinden(zugelassen = erlaubt) { _, katalog, _, verbunden ->
-                assertTrue(verbunden())
-                assertEquals(geraete.eintraege, katalog)
-                null
+        val dauer = mutableListOf<Long>()
+        geraete.listener { tls, listener ->
+            repeat(30) { lauf ->
+                // The authorization clock spans four hours. Wall-clock and Android idle
+                // behavior are covered separately on physical devices.
+                zeit.set(lauf * 8L * 60_000)
+                val beginn = android.os.SystemClock.elapsedRealtime()
+                val empfangen = mutableListOf<String>()
+                var angefragt = false
+                assertEquals(true to true, geraete.verbinden(empfangen = empfangen, zugelassen = erlaubt,
+                    bestehenderListener = tls to listener) { _, katalog, _, verbunden ->
+                    assertTrue(verbunden())
+                    assertEquals(geraete.eintraege, katalog)
+                    if (angefragt) null else {
+                        angefragt = true
+                        FamilienArchivAustausch.Anfrage(katalog.first().id)
+                    }
+                })
+                assertEquals(listOf(geraete.eintraege.first().id), empfangen)
+                assertFalse(listener.isClosed)
+                dauer.add(android.os.SystemClock.elapsedRealtime() - beginn)
+            }
+            laufzeit.beenden(peer)
+            assertEquals(false to false, geraete.verbinden(zugelassen = erlaubt,
+                bestehenderListener = tls to listener) { _, _, _, _ ->
+                error("Ein beendeter Hintergrundzugriff darf sich nicht erneut verbinden")
             })
         }
-        laufzeit.beenden(peer)
-        assertEquals(false to false, geraete.verbinden(zugelassen = erlaubt) { _, _, _, _ ->
-            error("Ein beendeter Hintergrundzugriff darf sich nicht erneut verbinden")
-        })
+        android.util.Log.i("DokumentenPilotFamilie", "TEST_30_VON_30 Gesamt-ms=${dauer.sum()} Median-ms=${dauer.sorted()[15]} Max-ms=${dauer.max()}")
     }
 
     private class TestGeraete(
@@ -198,67 +217,77 @@ class FamilienArchivWiederverbindungTest {
             return FamilienGeraeteVertrauen.nurTest(prefs).also { assertTrue(it.bestaetigen(peer)) }
         }
 
+        fun <T> listener(block: (FamilienTestIdentitaet, SSLServerSocket) -> T): T {
+            val loopback = InetAddress.getLoopbackAddress()
+            return FamilienTestIdentitaet.erstellen().use { tls ->
+                (tls.context.serverSocketFactory.createServerSocket(0, 4, loopback) as SSLServerSocket).use { listener ->
+                    listener.enabledProtocols = arrayOf("TLSv1.3")
+                    listener.soTimeout = 5_000
+                    block(tls, listener)
+                }
+            }
+        }
+
         fun verbinden(
             empfangen: MutableList<String> = mutableListOf(),
             erwartet: String = server.fingerprint,
             beiVorschau: ((() -> Boolean) -> Unit)? = null,
             zugelassen: (String) -> Boolean = { true },
+            bestehenderListener: Pair<FamilienTestIdentitaet, SSLServerSocket>? = null,
             auswahl: (String, List<FamilienArchivAustausch.Eintrag>, List<String>, () -> Boolean) -> FamilienArchivAustausch.Anfrage?
         ): Pair<Boolean, Boolean> {
+            if (bestehenderListener == null) return listener { tls, listener ->
+                verbinden(empfangen, erwartet, beiVorschau, zugelassen, tls to listener, auswahl)
+            }
+            val (tls, listener) = bestehenderListener
+            val loopback = InetAddress.getLoopbackAddress()
             val executor = Executors.newSingleThreadExecutor()
             try {
-                FamilienTestIdentitaet.erstellen().use { tls ->
-                    val loopback = InetAddress.getLoopbackAddress()
-                    (tls.context.serverSocketFactory.createServerSocket(0, 1, loopback) as SSLServerSocket).use { listener ->
-                        listener.enabledProtocols = arrayOf("TLSv1.3")
-                        listener.soTimeout = 5_000
-                        val serverResult = executor.submit<Boolean> {
-                            (listener.accept() as SSLSocket).use { peer ->
-                                peer.soTimeout = 5_000
-                                peer.startHandshake()
-                                val archiv = FamilienArchivAustausch(
-                                    katalog = { eintraege },
-                                    lesen = { _, id, liefern ->
-                                        val dokument = checkNotNull(FamilienTestPdf.erstellen("demo-1"))
-                                        try { liefern(dokument) } finally { dokument.fill(0) }
-                                        eintraege.any { it.id == id }
-                                    },
-                                    darfAnsehen = { _, id -> eintraege.any { it.id == id } },
-                                    auswaehlen = { _, _, _, _ -> error("Eigentümer zeigt keine Liste") },
-                                    empfangen = { _, _, _ -> error("Eigentümer empfängt kein PDF") }
-                                )
-                                FamilienTestProtokoll.wiederverbinden(peer, true, null, { true }, serverVertrauen, archiv, server, zugelassen = zugelassen)
-                            }
-                        }
-                        val context = SSLContext.getInstance("TLSv1.3").apply {
-                            init(null, arrayOf(FamilienTestTls(tls.fingerprint)), null)
-                        }
-                        (context.socketFactory.createSocket(loopback, listener.localPort) as SSLSocket).use { peer ->
-                            peer.enabledProtocols = arrayOf("TLSv1.3")
-                            peer.soTimeout = 5_000
-                            peer.startHandshake()
-                            val archiv = FamilienArchivAustausch(
-                                katalog = { error("Anfragendes Gerät liefert keinen Katalog") },
-                                lesen = { _, _, _ -> false },
-                                darfAnsehen = { _, _ -> false },
-                                auswaehlen = auswahl,
-                                empfangen = { dokument, bytes, verlaengern ->
-                                    assertFalse(bytes.isEmpty())
-                                    assertTrue(verlaengern())
-                                    empfangen.add(dokument.id)
-                                    beiVorschau?.invoke(verlaengern)
-                                }
-                            )
-                            val clientResult = try {
-                                FamilienTestProtokoll.wiederverbinden(peer, false, erwartet,
-                                    { true }, clientVertrauen, archiv, client)
-                            } catch (fehler: java.io.IOException) {
-                                if (beiVorschau == null) throw fehler
-                                false
-                            }
-                            return serverResult.get(10, TimeUnit.SECONDS) to clientResult
-                        }
+                val serverResult = executor.submit<Boolean> {
+                    (listener.accept() as SSLSocket).use { peer ->
+                        peer.soTimeout = 5_000
+                        peer.startHandshake()
+                        val archiv = FamilienArchivAustausch(
+                            katalog = { eintraege },
+                            lesen = { _, id, liefern ->
+                                val dokument = checkNotNull(FamilienTestPdf.erstellen("demo-1"))
+                                try { liefern(dokument) } finally { dokument.fill(0) }
+                                eintraege.any { it.id == id }
+                            },
+                            darfAnsehen = { _, id -> eintraege.any { it.id == id } },
+                            auswaehlen = { _, _, _, _ -> error("Eigentümer zeigt keine Liste") },
+                            empfangen = { _, _, _ -> error("Eigentümer empfängt kein PDF") }
+                        )
+                        FamilienTestProtokoll.wiederverbinden(peer, true, null, { true }, serverVertrauen, archiv, server, zugelassen = zugelassen)
                     }
+                }
+                val context = SSLContext.getInstance("TLSv1.3").apply {
+                    init(null, arrayOf(FamilienTestTls(tls.fingerprint)), null)
+                }
+                (context.socketFactory.createSocket(loopback, listener.localPort) as SSLSocket).use { peer ->
+                    peer.enabledProtocols = arrayOf("TLSv1.3")
+                    peer.soTimeout = 5_000
+                    peer.startHandshake()
+                    val archiv = FamilienArchivAustausch(
+                        katalog = { error("Anfragendes Gerät liefert keinen Katalog") },
+                        lesen = { _, _, _ -> false },
+                        darfAnsehen = { _, _ -> false },
+                        auswaehlen = auswahl,
+                        empfangen = { dokument, bytes, verlaengern ->
+                            assertFalse(bytes.isEmpty())
+                            assertTrue(verlaengern())
+                            empfangen.add(dokument.id)
+                            beiVorschau?.invoke(verlaengern)
+                        }
+                    )
+                    val clientResult = try {
+                        FamilienTestProtokoll.wiederverbinden(peer, false, erwartet,
+                            { true }, clientVertrauen, archiv, client)
+                    } catch (fehler: java.io.IOException) {
+                        if (beiVorschau == null) throw fehler
+                        false
+                    }
+                    return serverResult.get(10, TimeUnit.SECONDS) to clientResult
                 }
             } finally {
                 executor.shutdownNow()

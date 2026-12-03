@@ -25,7 +25,7 @@ internal class FamilienTestIdentitaet private constructor(
         private var bereinigt = false
 
         @Synchronized
-        fun erstellen(): FamilienTestIdentitaet {
+        fun erstellen(gueltigMinuten: Long = 10): FamilienTestIdentitaet {
             if (!bereinigt) {
                 val alt = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
                 val muster = Regex("familien_pilot_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
@@ -45,7 +45,7 @@ internal class FamilienTestIdentitaet private constructor(
                         .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_NONE)
                         .setCertificateSubject(X500Principal("CN=DokumentenPilot Test"))
                         .setCertificateNotBefore(Date(now - 60000))
-                        .setCertificateNotAfter(Date(now + 600000))
+                        .setCertificateNotAfter(Date(now + gueltigMinuten * 60_000L))
                         .build())
                     generateKeyPair()
                 }

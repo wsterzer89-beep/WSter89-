@@ -58,6 +58,8 @@ jobs:
             adb shell "run-as de.dokumentenpilot.app cat files/upgrade-marker.txt" | grep -Fx synthetic-upgrade-marker
             adb shell am start -W -n de.dokumentenpilot.app/.MainActivity
             gradle connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.familyUpgrade=verify --no-daemon
+            adb logcat -d -s DokumentenPilotFamilie:I | grep -F 'TEST_30_VON_30' | tee "$RUNNER_TEMP/familien-wiederverbindung.log"
+            grep -F 'TEST_30_VON_30' "$RUNNER_TEMP/familien-wiederverbindung.log"
             adb install app/build/outputs/apk/debug/app-debug.apk
             adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell am instrument -w -e class de.dokumentenpilot.app.FamilienUpdateDatenTest#verschluesseltesArchivUndFreigabenUeberstehenUpdate -e familyUpgrade seed de.dokumentenpilot.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/ocr-background-seed.log"
@@ -95,5 +97,6 @@ jobs:
             ${{ runner.temp }}/ocr-background-test.log
             ${{ runner.temp }}/anmeldung-*.log
             ${{ runner.temp }}/assembly-stability*.log
+            ${{ runner.temp }}/familien-wiederverbindung.log
             ${{ runner.temp }}/dp-network-summary.txt
           if-no-files-found: warn

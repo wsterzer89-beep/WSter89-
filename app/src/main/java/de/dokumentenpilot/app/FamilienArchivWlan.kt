@@ -12,10 +12,11 @@ internal object FamilienArchivWlan {
     private const val TYP = "_dp-archiv._tcp."
     private val fingerprint = Regex("[0-9a-f]{64}")
 
-    fun anmelden(nsd: NsdManager, port: Int, geraet: String, pin: String, hintergrund: Boolean): AutoCloseable {
+    fun anmelden(nsd: NsdManager, port: Int, geraet: String, pin: String, hintergrund: Boolean, netz: android.net.Network): AutoCloseable {
         val info = NsdServiceInfo().apply {
             serviceName = "dp-" + UUID.randomUUID()
             serviceType = TYP
+            if (android.os.Build.VERSION.SDK_INT >= 33) network = netz
             setPort(port)
             setAttribute("geraet", geraet)
             setAttribute("tls", pin)
@@ -29,11 +30,16 @@ internal object FamilienArchivWlan {
             override fun onUnregistrationFailed(info: NsdServiceInfo, error: Int) = Unit
         }
         nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
-        val anmeldung = AutoCloseable { runCatching { nsd.unregisterService(listener) } }
+        val anmeldung = AutoCloseable {
+            runCatching { nsd.unregisterService(listener) }
+            if (hintergrund) FamilienWlanDiagnose.ereignis("NSD_ABMELDUNG")
+        }
         try {
             check(registriert.get(5, TimeUnit.SECONDS))
+            if (hintergrund) FamilienWlanDiagnose.ereignis("NSD_REGISTRIERT")
             return anmeldung
         } catch (fehler: Exception) {
+            if (hintergrund) FamilienWlanDiagnose.ereignis("NSD_REGISTRIERUNG_FEHLER")
             anmeldung.close()
             throw fehler
         }
@@ -67,13 +73,25 @@ internal object FamilienArchivWlan {
             while (!fehlgeschlagen.get() && aktiv() && SystemClock.elapsedRealtime() < ende) {
                 val dienst = dienste.poll(350, TimeUnit.MILLISECONDS) ?: continue
                 val antwort = java.util.concurrent.CompletableFuture<NsdServiceInfo?>()
-                nsd.resolveService(dienst, object : NsdManager.ResolveListener {
+                val aufloesen = object : NsdManager.ResolveListener {
                     override fun onResolveFailed(info: NsdServiceInfo, error: Int) { antwort.complete(null) }
                     override fun onServiceResolved(info: NsdServiceInfo) { antwort.complete(info) }
-                })
-                val info = try { antwort.get(2, TimeUnit.SECONDS) }
-                           catch (_: java.util.concurrent.TimeoutException) { continue }
-                           ?: continue
+                }
+                val aufloesenBis = minOf(ende, SystemClock.elapsedRealtime() + 2_000L)
+                nsd.resolveService(dienst, aufloesen)
+                val info = try {
+                    while (aktiv() && SystemClock.elapsedRealtime() < ende && !antwort.isDone) {
+                        try {
+                            antwort.get(250, TimeUnit.MILLISECONDS)
+                        } catch (_: java.util.concurrent.TimeoutException) {
+                            if (SystemClock.elapsedRealtime() >= aufloesenBis) break
+                        }
+                    }
+                    antwort.getNow(null)
+                } finally {
+                    if (!antwort.isDone && android.os.Build.VERSION.SDK_INT >= 34)
+                        runCatching { nsd.stopServiceResolution(aufloesen) }
+                } ?: continue
                 if (info.attributes["geraet"]?.toString(Charsets.US_ASCII) != geraet) continue
                 val pin = info.attributes["tls"]?.toString(Charsets.US_ASCII) ?: continue
                 val hosts = if (android.os.Build.VERSION.SDK_INT >= 34) info.hostAddresses else listOfNotNull(info.host)

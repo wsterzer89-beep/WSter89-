@@ -4,13 +4,13 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /** Owns pilot resources only. UI must close this scope on lock, stop or cancellation. */
-internal class FamilienTestLebenszyklus : AutoCloseable {
+internal class FamilienTestLebenszyklus(dauerMinuten: Long = 10) : AutoCloseable {
     private val ressourcen = mutableListOf<AutoCloseable>()
     private var beendet = false
     private val timer = Executors.newSingleThreadScheduledExecutor()
 
     init {
-        timer.schedule({ close() }, 10, TimeUnit.MINUTES)
+        timer.schedule({ close() }, dauerMinuten, TimeUnit.MINUTES)
     }
 
     fun <T : AutoCloseable> registrieren(resource: T): T {
