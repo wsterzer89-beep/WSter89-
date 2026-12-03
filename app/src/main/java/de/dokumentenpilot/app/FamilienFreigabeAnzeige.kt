@@ -173,7 +173,7 @@ internal class FamilienFreigabeAnzeige(
         umfangName: (Freigabe) -> String, kategorieName: (String) -> String,
         hinzufuegen: () -> Unit, privatVerwalten: () -> Unit, geteiltMit: () -> Unit,
         bearbeiten: (Freigabe) -> Unit, widerrufen: (Freigabe) -> Unit,
-        dokumentDetails: (Zugriff) -> Unit, dokumentVerwalten: (Zugriff) -> Unit, zurueck: () -> Unit
+        dokumentDetails: (Zugriff, AlertDialog) -> Unit, dokumentVerwalten: (Zugriff) -> Unit, zurueck: () -> Unit
     ): AlertDialog {
         val adapter = Zeilen()
         val liste = liste(adapter)
@@ -292,9 +292,11 @@ internal class FamilienFreigabeAnzeige(
                                                 menu.add(0, 0, 0, R.string.family_effective_rights)
                                                 menu.add(0, 1, 1, R.string.family_edit_rule)
                                                 setOnMenuItemClickListener { eintrag ->
-                                                    if (zugriffErlaubt()) wechseln {
-                                                        if (eintrag.itemId == 0) dokumentDetails(zugriff)
-                                                        else dokumentVerwalten(zugriff)
+                                                    if (zugriffErlaubt()) {
+                                                        when (eintrag.itemId) {
+                                                            0 -> dokumentDetails(zugriff, dialog)
+                                                            1 -> wechseln { dokumentVerwalten(zugriff) }
+                                                        }
                                                     }
                                                     true
                                                 }

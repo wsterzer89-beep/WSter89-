@@ -4009,12 +4009,15 @@ class MainActivity : Activity() {
             hinzufuegen = ::hinzufuegen, privatVerwalten = ::privatVerwalten,
             geteiltMit = { familienGeteiltMit(FamilienBerechtigungen.Bereich.GESAMTES_ARCHIV, "", peer, ::detailsNeu) },
             bearbeiten = { rechte(it.bereich, it.bereichId) }, widerrufen = ::widerrufen,
-            dokumentDetails = { zugriff ->
+            dokumentDetails = { zugriff, uebersicht ->
                 val herkunft = zugriff.urspruenge.joinToString("\n") { umfangName(it.bereich, it.bereichId) }
-                AlertDialog.Builder(this).setTitle(zugriff.eintrag.titel)
+                val dialog = AlertDialog.Builder(this).setTitle(zugriff.eintrag.titel)
                     .setMessage(listOf(familienRechteText(zugriff.rechte), herkunft).filter { it.isNotBlank() }.joinToString("\n\n"))
-                    .setNegativeButton(R.string.ui_text_002) { _, _ -> detailsNeu() }
-                    .setOnCancelListener { detailsNeu() }.familienSicherAnzeigen()
+                    .setNegativeButton(R.string.ui_text_002, null).create()
+                dialog.setOnDismissListener {
+                    if (familienDialog === dialog) familienDialog = uebersicht.takeIf { it.isShowing }
+                }
+                dialog.familienSicherAnzeigen()
             },
             dokumentVerwalten = { zugriff ->
                 familienGeteiltMit(FamilienBerechtigungen.Bereich.DOKUMENT, zugriff.eintrag.dokument.id, peer, ::detailsNeu)
