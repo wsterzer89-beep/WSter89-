@@ -282,22 +282,30 @@ class AnmeldungEmailPraxisTest {
                     it.contentDescription == activity.getString(R.string.document_actions_for, belege.first().second) &&
                         it.performClick()
                 } }
-                var menuePunkt: Pair<Int, Int>? = null
-                warte("effective permissions menu") {
+                warte("select effective permissions in document menu") {
+                    var geklickt = false
                     instrumentation.runOnMainSync {
                         val eintrag = android.view.inspector.WindowInspector.getGlobalWindowViews()
                             .asSequence().flatMap(::inhalt).filterIsInstance<android.widget.TextView>()
                             .firstOrNull { it.isShown && it.text.toString() == activity.getString(R.string.family_effective_rights) }
                         if (eintrag != null) {
-                            val position = IntArray(2)
-                            eintrag.getLocationOnScreen(position)
-                            menuePunkt = position[0] + eintrag.width / 2 to position[1] + eintrag.height / 2
+                            var zeile: android.view.View = eintrag
+                            while (zeile.parent is android.view.View && zeile.parent !is android.widget.ListView) {
+                                zeile = zeile.parent as android.view.View
+                            }
+                            val liste = zeile.parent as? android.widget.ListView
+                            if (liste != null) {
+                                val position = liste.getPositionForView(zeile)
+                                geklickt = position >= 0 && liste.performItemClick(zeile, position, liste.getItemIdAtPosition(position))
+                            }
                         }
                     }
-                    menuePunkt != null
+                    geklickt
                 }
-                val (x, y) = checkNotNull(menuePunkt)
-                shell("input tap $x $y")
+                warte("effective permissions dialog opened") { sichtbareAnsicht {
+                    it is android.widget.TextView && it.id == android.R.id.message &&
+                        it.text.contains("Ins eigene Archiv übernehmen")
+                } }
                 warte("return to the accessible documents") { dialogKnopf(activity, R.string.ui_text_002) }
                 warte("search restored") { sichtbareAnsicht {
                     it is android.widget.EditText && it.text.toString() == "Freigabebeleg"
