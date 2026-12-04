@@ -31,15 +31,12 @@ internal class FamilienArchivNavigation {
             }.groupBy({ it.first }, { it.second }).toSortedMap()
 
         fun aktionen(eintrag: FamilienArchivAustausch.Eintrag): List<String> = buildList {
-            add("Öffnen")
-            if (eintrag.umbenennbar) add("Umbenennen")
-            if (eintrag.zielKategorien.isNotEmpty()) add("Verschieben")
+            add("Dokument öffnen")
+            if (eintrag.umbenennbar || eintrag.zielKategorien.isNotEmpty()) add("Bearbeiten")
             if (FamilienArchivAustausch.Kopie.UEBERNEHMEN in eintrag.kopien) add("Ins eigene Archiv übernehmen")
             if (FamilienArchivAustausch.Kopie.VERSENDEN in eintrag.kopien) add("Versenden")
             if (FamilienArchivAustausch.Kopie.EXPORTIEREN in eintrag.kopien) add("Exportieren")
-            if (eintrag.assistent) add("Assistent")
             add("Dokumenteninformationen")
-            if (eintrag.loeschbar) add("Löschung anfragen")
         }
 
         fun geraetenamen(namen: List<String?>): List<String> {

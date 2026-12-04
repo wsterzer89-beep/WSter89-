@@ -35,9 +35,15 @@ class FamilienArchivNavigationTest {
     }
 
     @Test fun dokumentmenueZeigtNurUnterstuetzteAktionen() {
-        assertEquals(listOf("Öffnen", "Dokumenteninformationen"), FamilienArchivNavigation.aktionen(a))
-        assertEquals(listOf("Öffnen", "Umbenennen", "Verschieben", "Dokumenteninformationen", "Löschung anfragen"),
-            FamilienArchivNavigation.aktionen(a.copy(umbenennbar = true, zielKategorien = listOf("Ziel"), loeschbar = true)))
+        assertEquals(listOf("Dokument öffnen", "Dokumenteninformationen"), FamilienArchivNavigation.aktionen(a))
+        assertEquals(listOf("Dokument öffnen", "Bearbeiten", "Ins eigene Archiv übernehmen", "Versenden",
+            "Exportieren", "Dokumenteninformationen"), FamilienArchivNavigation.aktionen(a.copy(
+            assistent = true, umbenennbar = true, zielKategorien = listOf("Ziel"), loeschbar = true,
+            kopien = FamilienArchivAustausch.Kopie.entries.toSet())))
+        assertEquals(listOf("Dokument öffnen", "Bearbeiten", "Dokumenteninformationen"),
+            FamilienArchivNavigation.aktionen(a.copy(zielKategorien = listOf("Ziel"))))
+        assertEquals(listOf("Dokument öffnen", "Dokumenteninformationen"),
+            FamilienArchivNavigation.aktionen(a.copy(assistent = true, loeschbar = true)))
     }
 
     @Test fun hintergrundKatalogRespektiertPrivateAusnahmenUndZeigtKeineBearbeitung() {

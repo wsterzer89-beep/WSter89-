@@ -6,6 +6,7 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -213,6 +214,64 @@ class AnmeldungEmailPraxisTest {
     }
 
     @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
+    @Test fun familienarchivOeffnetDirektUndZeigtOfflineZusammenfassung() {
+        pruefgeraet()
+        val trust = FamilienGeraeteVertrauen(context)
+        val peer = FamilienGeraeteIdentitaet.nurTransporttest().fingerprint
+        val prefs = context.getSharedPreferences(ArchivEinstellungen.NAMEN, 0)
+        val vorher = prefs.getStringSet("weitere_peers", null)?.toSet()
+        val bestand = FamilienSynchronbestand(context)
+        val name = "Synthetische Freigabeperson"
+        val titel = "Synthetischer Offline-Beleg"
+        try {
+            assertTrue(trust.weiteresGeraetBestaetigen(peer))
+            assertTrue(trust.geraeteNameSpeichern(peer, name))
+            assertTrue(bestand.speichern(peer, listOf(FamilienArchivAustausch.Eintrag(
+                "${java.util.UUID.randomUUID()}.dp", titel, false, false,
+                quellKategorie = "Synthetische Kategorie", mappen = listOf("Synthetische Mappe"))), emptyList()))
+            val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            try {
+                warte("credential before incoming shares") { credentialSichtbar() }
+                pinEingeben()
+                warte("archive opened before incoming shares") { hatText(activity, R.string.home_archive_total, true) }
+                instrumentation.runOnMainSync {
+                    MainActivity::class.java.getDeclaredMethod("familienGeteiltAnzeigen")
+                        .apply { isAccessible = true }.invoke(activity)
+                }
+                warte("offline counts before a successful connection") { sichtbareAnsicht {
+                    it is android.widget.TextView && it.text.contains("Dokumente 1 · Kategorien 1 · Mappen 1")
+                } }
+                assertTrue(sichtbareAnsicht { it is android.widget.TextView && it.text.toString() == name })
+                assertFalse(sichtbareAnsicht { it is android.widget.TextView && it.text.contains(titel) })
+                warte("direct archive action without mode dialog") { sichtbareAnsicht {
+                    if (it !is android.widget.Button || it.text.toString() != "Archiv öffnen") false
+                    else {
+                        it.performClick()
+                        assertTrue(fensterInhalte().filterIsInstance<android.widget.TextView>()
+                            .any { ansicht -> ansicht.text.toString() == "Archiv wird geöffnet …" })
+                        true
+                    }
+                } }
+                assertFalse(sichtbareAnsicht {
+                    it is android.widget.TextView && it.text.toString() == "Archiv mit Löschanfragen und Einreichen öffnen"
+                })
+                warte("cached catalogue remains available during the connection attempt") { sichtbareAnsicht {
+                    it is android.widget.Button && it.text.toString() == "Letzten Bestand ansehen" && it.performClick()
+                } }
+                warte("cached title remains in its details") { sichtbareAnsicht {
+                    it is android.widget.TextView && it.text.contains(titel)
+                } }
+            } finally { instrumentation.runOnMainSync { activity.finish() } }
+        } finally {
+            bestand.entfernen(peer)
+            trust.geraeteNameSpeichern(peer, "")
+            prefs.edit().apply {
+                if (vorher == null) remove("weitere_peers") else putStringSet("weitere_peers", vorher)
+            }.commit()
+        }
+    }
+
     @Test fun ausgehendeFreigabenZeigenEindeutigeDokumenteUndBehaltenDenSuchzustand() {
         pruefgeraet()
         val katalog = FamilienArchivDaten.indexLesen(context)
