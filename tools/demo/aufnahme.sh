@@ -35,7 +35,7 @@ aufnahme() {
 }
 
 aufnahme start "SYNTHETISCHES ARCHIV"
-aufnahme archiv "Alle Kategorien"
+aufnahme archiv "Alle Dokumente"
 aufnahme scan "Dokument scannen"
 aufnahme suche "Unterlagen suchen"
 tippen() {
@@ -73,4 +73,4 @@ aufnahme eingang "Simulierter Freigabebestand"
 aufnahme freigaben "Jona Beispiel"
 aufnahme mitglieder "Jona Beispiel"
 aufnahme hintergrund "Simulierte Zugriffe"
-aufnahme anforderung "Unterlagen automatisch zusammenstellen"
+aufnahme anforderung "Neue Unterlagenmappe"
