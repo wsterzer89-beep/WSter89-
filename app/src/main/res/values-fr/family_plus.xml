@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="family_plus_title">DokumentenPilot Plus</string>
+    <string name="family_plus_rule">Chaque membre participant a besoin de sa propre activation de DokumentenPilot Plus pour utiliser le partage familial.</string>
+    <string name="family_plus_price">Paiement unique de %1$s par utilisateur, sans frais mensuels.</string>
+    <string name="family_plus_price_loading">Chargement du prix Google Play…</string>
+    <string name="family_plus_price_unknown">Le prix local Google Play est indisponible. Tarif prévu en Allemagne : paiement unique de 3,99 € par utilisateur, sans frais mensuels.</string>
+    <string name="family_plus_unavailable">Cette version ne permet pas encore les achats ni leur restauration.</string>
+</resources>

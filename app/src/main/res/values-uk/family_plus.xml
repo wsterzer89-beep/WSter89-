@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="family_plus_title">DokumentenPilot Plus</string>
+    <string name="family_plus_rule">Для сімейного доступу кожному учаснику потрібна власна активація DokumentenPilot Plus.</string>
+    <string name="family_plus_price">Одноразовий платіж %1$s за користувача без щомісячної плати.</string>
+    <string name="family_plus_price_loading">Завантаження ціни Google Play…</string>
+    <string name="family_plus_price_unknown">Місцева ціна Google Play наразі недоступна. Запланована ціна в Німеччині — одноразовий платіж 3,99 € за користувача без щомісячної плати.</string>
+    <string name="family_plus_unavailable">У цій версії покупки та їх відновлення поки недоступні.</string>
+</resources>

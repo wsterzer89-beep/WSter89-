@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="family_plus_title">DokumentenPilot Plus</string>
+    <string name="family_plus_rule">Aile paylaşımını kullanmak için katılan her aile üyesinin kendi DokumentenPilot Plus lisansına sahip olması gerekir.</string>
+    <string name="family_plus_price">Kullanıcı başına tek seferlik %1$s, aylık ücret yok.</string>
+    <string name="family_plus_price_loading">Google Play fiyatı yükleniyor…</string>
+    <string name="family_plus_price_unknown">Yerel Google Play fiyatı şu anda kullanılamıyor. Almanya için planlanan ücret kullanıcı başına tek seferlik 3,99 €, aylık ücret yok.</string>
+    <string name="family_plus_unavailable">Bu sürümde satın alma ve geri yükleme henüz kullanılamıyor.</string>
+</resources>
