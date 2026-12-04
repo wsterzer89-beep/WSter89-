@@ -2028,6 +2028,7 @@ class MainActivity : Activity() {
         val lizenzStatus = TextView(this).apply { setTextColor(sekundaerTextfarbe) }
         inhalt.addView(lizenzStatus)
         val play = PlusPlayPreis(this) { zustand ->
+            if (zustand != PlusPlayPreis.Zustand.FREI) plusWerbung.freigeben(false)
             lizenzStatus.text = getString(when (zustand) {
                 PlusPlayPreis.Zustand.PRUEFT -> R.string.plus_checking
                 PlusPlayPreis.Zustand.FREI -> R.string.plus_free
@@ -2039,7 +2040,11 @@ class MainActivity : Activity() {
             })
         }
         lizenzStatus.text = getString(R.string.family_plus_unavailable)
-        val kaufen = dunkelblauerButton(getString(R.string.plus_buy)) { play.kaufen(this) }
+        val kaufen = dunkelblauerButton(getString(R.string.plus_buy)) {
+            plusWerbung.freigeben(false)
+            plusZuletztGeprueft = -1L
+            play.kaufen(this)
+        }
         if (play.konfiguriert) {
             kaufen.isEnabled = false
             inhalt.addView(kaufen)

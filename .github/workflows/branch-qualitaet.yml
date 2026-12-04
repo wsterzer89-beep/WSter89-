@@ -89,6 +89,20 @@ jobs:
           name: dokumentenpilot-debug-geraetetest
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+      - name: Paketkennungen beider Varianten pruefen
+        run: |
+          set -euo pipefail
+          aapt2="$(find "$ANDROID_HOME/build-tools" -type f -name aapt2 | sort -V | tail -n 1)"
+          "$aapt2" dump badging app/build/outputs/apk/debug/app-debug.apk > "$RUNNER_TEMP/test-badging.txt"
+          "$aapt2" dump badging app/build/outputs/apk/release/app-release-unsigned.apk > "$RUNNER_TEMP/release-badging.txt"
+          grep -F "package: name='de.dokumentenpilot.app'" "$RUNNER_TEMP/test-badging.txt"
+          grep -F "package: name='de.dokumentenpilot.app.play'" "$RUNNER_TEMP/release-badging.txt"
+      - name: Signierbares Release-AAB separat bereitstellen
+        uses: actions/upload-artifact@v4
+        with:
+          name: dokumentenpilot-release-aab
+          path: app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
       - name: APK und AAB bereitstellen
         if: success()
         uses: actions/upload-artifact@v4

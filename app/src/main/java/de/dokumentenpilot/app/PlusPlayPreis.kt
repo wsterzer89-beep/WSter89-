@@ -75,6 +75,10 @@ internal class PlusPlayPreis(context: Context, private val status: (Zustand) -> 
 
     fun kaufen(activity: Activity) {
         if (!konfiguriert || arbeitet || produkt == null || angebot == null) return
+        if (dienst.nachweis() != null) {
+            melden(Zustand.AKTIV)
+            return
+        }
         arbeitet = true
         status(Zustand.PRUEFT)
         verbinden {
@@ -83,7 +87,7 @@ internal class PlusPlayPreis(context: Context, private val status: (Zustand) -> 
                 else {
                     val parameter = BillingFlowParams.ProductDetailsParams.newBuilder()
                         .setProductDetails(checkNotNull(produkt))
-                        .setOfferToken(checkNotNull(angebot).offerToken)
+                        .setOfferToken(checkNotNull(checkNotNull(angebot).offerToken))
                         .build()
                     val result = client.launchBillingFlow(activity, BillingFlowParams.newBuilder()
                         .setProductDetailsParamsList(listOf(parameter)).build())
