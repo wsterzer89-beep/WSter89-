@@ -56,7 +56,10 @@ def panorama(dest, source, logo, title, subtitle):
     w, h = dest.size
     mark = ImageOps.contain(logo, (h // 5, h // 5))
     dest.paste(mark, (w // 18, h // 12), mark)
-    draw.multiline_text((w // 18, h * 33 // 100), title, font=font(h // 11, True), spacing=6, fill=WHITE)
+    title_size = h // 11
+    while max(draw.textlength(line, font=font(title_size, True)) for line in title.splitlines()) > w * 54 // 100:
+        title_size -= 1
+    draw.multiline_text((w // 18, h * 33 // 100), title, font=font(title_size, True), spacing=6, fill=WHITE)
     draw.multiline_text((w // 18, h * 65 // 100), subtitle, font=font(h // 23), spacing=5, fill=TEAL)
     with Image.open(source) as screenshot:
         frame(dest, screenshot, (w * 63 // 100, h // 17, w * 32 // 100, h * 87 // 100))

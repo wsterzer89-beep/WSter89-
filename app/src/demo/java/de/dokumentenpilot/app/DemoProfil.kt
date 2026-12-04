@@ -106,10 +106,16 @@ internal object DemoProfil {
             val freigegeben = belege.filter { it.kategorie == kategorie[i] }.take(i + 2)
             val rechte = setOf(FamilienBerechtigungen.Aktion.ANSEHEN, FamilienBerechtigungen.Aktion.SUCHEN) +
                 if (i == 0) setOf(FamilienBerechtigungen.Aktion.UEBERNEHMEN) else emptySet()
-            check(regeln.speichern(owner, peer, FamilienArchivFreigaben.Regeln(listOf(
-                FamilienBerechtigungen.Freigabe(peer, FamilienBerechtigungen.Bereich.KATEGORIE,
-                    kategorie[i], rechte, freigegeben.map { it.id }.toSet(), archivEigentuemerId = owner)),
-                emptySet()), katalog))
+            val freigaben = buildList {
+                add(FamilienBerechtigungen.Freigabe(peer, FamilienBerechtigungen.Bereich.KATEGORIE,
+                    kategorie[i], rechte, freigegeben.map { it.id }.toSet(), archivEigentuemerId = owner))
+                if (i == 0) add(FamilienBerechtigungen.Freigabe(peer, FamilienBerechtigungen.Bereich.MAPPE,
+                    MAPPE, setOf(FamilienBerechtigungen.Aktion.ANSEHEN), mappe, archivEigentuemerId = owner))
+                if (i == 1) add(FamilienBerechtigungen.Freigabe(peer, FamilienBerechtigungen.Bereich.DOKUMENT,
+                    belege.first { it.kategorie == "Finanzen" }.id, rechte, archivEigentuemerId = owner))
+            }
+            check(regeln.speichern(owner, peer, FamilienArchivFreigaben.Regeln(freigaben,
+                if (i == 0) setOf(freigegeben.last().id) else emptySet()), katalog))
             check(FamilienSynchronbestand(context).speichern(peer, freigegeben.map {
                 FamilienArchivAustausch.Eintrag(it.id, it.titel, true, false,
                     quellKategorie = it.kategorie, mappen = listOf("Beispiel-Freigaben"))

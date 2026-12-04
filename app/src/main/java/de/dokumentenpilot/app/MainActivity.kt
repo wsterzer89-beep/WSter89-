@@ -920,7 +920,13 @@ class MainActivity : Activity() {
             "eingang" -> familienGeteiltAnzeigen()
             "mitglieder" -> familienMehrgeraeteAnzeigen()
             "freigaben" -> familienFreigabenZentral()
-            "regeln" -> familienNamen().keys.firstOrNull()?.let { familienArchivRegelnAnzeigen(it) }
+            "regeln" -> familienNamen().keys.firstOrNull()?.let { peer ->
+                val navigation = FamilienFreigabeAnzeige.Navigation()
+                navigation.details[peer] = FamilienFreigabeAnzeige.Zustand().apply {
+                    offeneRegeln.add(FamilienBerechtigungen.Bereich.KATEGORIE to "Immobilien")
+                }
+                familienArchivRegelnAnzeigen(peer, navigation = navigation)
+            }
             "hintergrund" -> familienHintergrundAnzeigen()
             "plus" -> familienPlusAnzeigen()
         }

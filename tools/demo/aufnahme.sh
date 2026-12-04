@@ -8,11 +8,13 @@ adb shell wm density 420
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
 adb shell settings put system screen_off_timeout 1800000
+adb shell cmd locale set-app-locales de.dokumentenpilot.app.demo --user 0 --locales de-DE
 adb shell am start -W -n "$component"
 
 erwarte() {
     local muster="$1"
     for versuch in {1..15}; do
+        adb shell rm -f /sdcard/dp-demo.xml
         adb shell uiautomator dump /sdcard/dp-demo.xml >/dev/null 2>&1 || true
         if adb exec-out cat /sdcard/dp-demo.xml | grep -F "$muster" >/dev/null; then return; fi
         sleep 1
@@ -32,14 +34,42 @@ aufnahme() {
 }
 
 aufnahme start "SYNTHETISCHES ARCHIV"
-aufnahme archiv "Entgeltabrechnung"
+aufnahme archiv "Alle Kategorien"
 aufnahme scan "Dokument scannen"
-aufnahme suche 'class="android.widget.EditText"'
+aufnahme suche "Unterlagen suchen"
+tippen() {
+    local muster="$1" attribut="${2:-text}"
+    adb exec-out cat /sdcard/dp-demo.xml > "$out/fenster.xml"
+    local coords
+    coords="$(python3 - "$out/fenster.xml" "$muster" "$attribut" <<'PY_INNER'
+import re
+import sys
+import xml.etree.ElementTree as ET
+datei, muster, attribut = sys.argv[1:]
+node = next(n for n in ET.parse(datei).iter("node") if muster in n.get(attribut, ""))
+x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+print((x1 + x2) // 2, (y1 + y2) // 2)
+PY_INNER
+)"
+    read -r x y <<< "$coords"
+    adb shell input tap "$x" "$y"
+}
+tippen "android.widget.EditText" class
+adb shell input text Energieausweis
+adb shell input keyevent KEYCODE_BACK
+erwarte "Unterlagen suchen"
+tippen "Unterlagen suchen"
+erwarte "Ergebnisse ansehen"
+tippen "Ergebnisse ansehen"
+erwarte "Energieausweis Wohnhaus"
+adb exec-out screencap -p > "$out/suche.png"
+rm -f "$out/fenster.xml"
 aufnahme mappe "Baufinanzierung"
 aufnahme familie "Meine Familie"
-aufnahme regeln "Jona Beispiel"
+aufnahme regeln "Immobilien"
 aufnahme plus "In der Demo freigeschaltet"
 aufnahme eingang "Simulierter Freigabebestand"
 aufnahme freigaben "Jona Beispiel"
 aufnahme mitglieder "Jona Beispiel"
 aufnahme hintergrund "Simulierte Zugriffe"
+aufnahme anforderung "Unterlagen automatisch zusammenstellen"
