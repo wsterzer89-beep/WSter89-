@@ -222,7 +222,7 @@ class MainActivity : Activity() {
         java.util.WeakHashMap<android.app.Dialog, Boolean>())
 
     private fun android.app.Dialog.sitzungDialogAnzeigen() {
-        window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (!DemoProfil.aktiv) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         sitzungDialoge.add(this)
         show()
     }
@@ -360,12 +360,13 @@ class MainActivity : Activity() {
                             .setPositiveButton("Schließen", null)
                             .setOnDismissListener { inhalt.removeAllViews(); vorschauen.forEach { it.recycle() }; vorschauen.clear() }
                             .create()
-                        vorschauDialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        if (!DemoProfil.aktiv) vorschauDialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                         familienDialog = vorschauDialog
                         vorschauDialog.sitzungDialogAnzeigen()
     }
 
     private fun familienBeitreten(code: String, weitereAufnahme: Boolean = false, mitArchiv: Boolean = false) {
+        if (DemoProfil.aktiv) return
         if (!entsperrt || !appImVordergrund) return
         if (!familienArchivTestVerfuegbar) return
         familienAbbrechen()
@@ -675,7 +676,7 @@ class MainActivity : Activity() {
             }.create().apply {
                 externerImportDialog = this
                 setOnDismissListener { if (externerImportDialog === this) externerImportDialog = null }
-                window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                if (!DemoProfil.aktiv) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 show()
             }
     }
@@ -767,7 +768,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (!DemoProfil.aktiv) dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         dialog.sitzungDialogAnzeigen()
         archivieren?.setOnCheckedChangeListener { _, gewaehlt ->
             kategorie.isEnabled = gewaehlt
@@ -904,8 +905,33 @@ class MainActivity : Activity() {
         eingang.data = null
     }
 
+    private fun demoAnsicht(ziel: String) {
+        if (!DemoProfil.aktiv || !entsperrt || !appImVordergrund) return
+        sitzungDialoge.toList().forEach { it.dismiss() }
+        assistentFenster.schliessen()
+        startseiteAnzeigen()
+        when (ziel) {
+            "archiv" -> dokumentenAnsichtAnzeigen("Alle Kategorien")
+            "scan" -> importMenue()
+            "suche" -> assistentStarten()
+            "mappe" -> mappenMitTextAnzeigen(DemoProfil.MAPPE)
+            "anforderung" -> unterlagenZusammenstellenStarten()
+            "familie" -> familienTestAnzeigen()
+            "eingang" -> familienGeteiltAnzeigen()
+            "mitglieder" -> familienMehrgeraeteAnzeigen()
+            "freigaben" -> familienFreigabenZentral()
+            "regeln" -> familienNamen().keys.firstOrNull()?.let { familienArchivRegelnAnzeigen(it) }
+            "hintergrund" -> familienHintergrundAnzeigen()
+            "plus" -> familienPlusAnzeigen()
+        }
+    }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
+        if (DemoProfil.aktiv) {
+            intent.getStringExtra("demo_screen")?.let(::demoAnsicht)
+            return
+        }
         if (externerIntentMerken(intent)) {
             if (entsperrt) externenImportFortsetzen() else sperrbildschirmAnzeigen()
         } else {
@@ -964,9 +990,9 @@ class MainActivity : Activity() {
             }
         }
         cacheDir.listFiles()?.filter { it.isFile && it.name.startsWith("familien-test-") && it.name.endsWith(".pdf") }?.forEach { it.delete() }
-        if (savedInstanceState == null && !externerIntentMerken(intent)) familienLinkMerken(intent)
+        if (!DemoProfil.aktiv && savedInstanceState == null && !externerIntentMerken(intent)) familienLinkMerken(intent)
         Thread { OcrHilfe.alteTempDateienEntfernen(applicationContext) }.start()
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (!DemoProfil.aktiv) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         androidx.core.content.ContextCompat.registerReceiver(this, bildschirmAus,
             android.content.IntentFilter(Intent.ACTION_SCREEN_OFF),
             androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -1030,6 +1056,10 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         appImVordergrund = true
+        if (DemoProfil.aktiv) {
+            if (!entsperrt) anmeldungErfolgreich()
+            return
+        }
         plusPruefen()
         OcrHintergrundDienst.beobachter = ocrBeobachter
         OcrHintergrundDienst.hinweis = { if (entsperrt && appImVordergrund) meldung(getString(it)) }
@@ -1280,7 +1310,7 @@ class MainActivity : Activity() {
     }
 
     private fun anmeldungErfolgreich(neueMethode: AppSperre.Methode? = null, aenderung: AppSperre.Anmeldung? = null) {
-        if (!appImVordergrund || !AppSperre.geraetGeschuetzt(this)) return
+        if (!appImVordergrund || !DemoProfil.aktiv && !AppSperre.geraetGeschuetzt(this)) return
         if (neueMethode != null || aenderung != null) {
             if (aenderung == null) entsperrungAnwenden(neueMethode)
             else {
@@ -1306,6 +1336,7 @@ class MainActivity : Activity() {
                     javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
                         .init(javax.crypto.Cipher.ENCRYPT_MODE, schluesselHolen(erzeugenErlaubt = false))
                 }
+                DemoProfil.vorbereiten(this)
                 ArchivEinstellungen.migrieren(this)
                 val kategorien = kategorienLesen()
                 val dokumente = FamilienArchivDaten.indexLesen(this)
@@ -1321,7 +1352,7 @@ class MainActivity : Activity() {
                 if (generation != ocrGeneration || !appImVordergrund || isDestroyed || isFinishing) return@runOnUiThread
                 archivVorbereitung = false
                 val stand = gelesen.getOrNull()
-                if (stand == null || !AppSperre.geraetGeschuetzt(this)) {
+                if (stand == null || !DemoProfil.aktiv && !AppSperre.geraetGeschuetzt(this)) {
                     FamilienHintergrundDienst.beenden(this)
                     OcrHintergrundDienst.hintergrundBeenden()
                     sperrHinweis = R.string.lock_key_unavailable
@@ -2019,6 +2050,16 @@ class MainActivity : Activity() {
             setPadding(dp(20), dp(12), dp(20), dp(12))
         }
         inhalt.addView(titelText(getString(R.string.family_plus_rule)))
+        if (DemoProfil.aktiv) {
+            inhalt.addView(titelText("In der Demo freigeschaltet"))
+            inhalt.addView(TextView(this).apply {
+                text = "Einmaliger Plus-Kauf · ohne monatliche Kosten\nDemo mit synthetischen Beispielen"
+                setTextColor(sekundaerTextfarbe)
+            })
+            AlertDialog.Builder(this).setTitle(R.string.family_plus_title).setView(inhalt)
+                .setNegativeButton(android.R.string.cancel, null).familienSicherAnzeigen()
+            return
+        }
         val preis = TextView(this).apply {
             setTextColor(sekundaerTextfarbe)
             text = getString(R.string.family_plus_price_loading)
@@ -2233,7 +2274,7 @@ class MainActivity : Activity() {
         val wartend = ArrayDeque<String>()
         var aktuellerAbgleich: String? = null
         fun synchronisieren() {
-            if (!sichtbar() || familienPilot != null || familienVerbindet || wartend.isEmpty()) return
+            if (DemoProfil.aktiv || !sichtbar() || familienPilot != null || familienVerbindet || wartend.isEmpty()) return
             val peer = wartend.removeFirst()
             aktuellerAbgleich = peer
             familienPartnerarchivOeffnen(peer, verbindungsstatus.getValue(peer), laufend, nurSynchronisieren = true) {
@@ -2269,14 +2310,14 @@ class MainActivity : Activity() {
             karte.addView(titelText(name))
             val verbindung = TextView(this).apply {
                 setTextColor(sekundaerTextfarbe)
-                text = "Verbindung noch nicht geprüft"
+                text = if (DemoProfil.aktiv) "Simulierter Freigabebestand" else "Verbindung noch nicht geprüft"
             }
             verbindungsstatus[peer] = verbindung
             karte.addView(verbindung)
             val zeile = TextView(this).apply { setTextColor(sekundaerTextfarbe) }
             zeilen[peer] = zeile
             karte.addView(zeile)
-            karte.addView(dunkelblauerButton("Archiv öffnen") { archivOeffnen(peer) })
+            karte.addView(dunkelblauerButton("Archiv öffnen") { if (DemoProfil.aktiv) anzeigen(peer, oeffnen = true) else archivOeffnen(peer) })
             karte.addView(dunkelblauerButton("Letzten Bestand ansehen") { anzeigen(peer, oeffnen = true) })
             inhalt.addView(karte, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         }
@@ -2315,6 +2356,7 @@ class MainActivity : Activity() {
 
     private fun familienHintergrundStatus(peer: String, rechte: FamilienHintergrundRechte): String {
         val dauer = rechte.dauer(peer)
+        if (DemoProfil.aktiv) return "Demo · ${dauer.titel}"
         val rest = FamilienHintergrundDienst.rest(peer)
         return when {
             rest == 0L -> "Inaktiv · ${dauer.titel}"
@@ -2359,11 +2401,15 @@ class MainActivity : Activity() {
 
         fun aktualisieren() {
             if (!dialog.isShowing || !entsperrt || !appImVordergrund) return
-            val erreichbar = FamilienHintergrundDienst.erreichbar()
-            val rest = namen.keys.associateWith(FamilienHintergrundDienst::rest)
+            val erreichbar = DemoProfil.aktiv || FamilienHintergrundDienst.erreichbar()
+            val rest = namen.keys.associateWith {
+                if (DemoProfil.aktiv) rechte.dauer(it).minuten?.times(60_000L)
+                else FamilienHintergrundDienst.rest(it)
+            }
             val aktive = rest.values.count { it != 0L }
             val startet = namen.keys.any(FamilienHintergrundDienst::startAusstehend)
             gesamt.text = when {
+                DemoProfil.aktiv -> "Demo · Simulierte Zugriffe"
                 aktive > 0 && erreichbar -> "Hintergrundzugriff aktiv"
                 aktive > 0 -> "Autorisierung aktiv · WLAN-Dienst nicht erreichbar"
                 startet -> "Hintergrunddienst wird gestartet"
@@ -2427,6 +2473,11 @@ class MainActivity : Activity() {
             karten[peer] = Karte(status, schalter, dauerKnopf)
             inhalt.addView(karte, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
             schalter.setOnClickListener {
+                if (DemoProfil.aktiv) {
+                    rechte.speichern(peer, if (schalter.isChecked) FamilienFreigabedauer.STUNDE else FamilienFreigabedauer.AUS)
+                    aktualisieren()
+                    return@setOnClickListener
+                }
                 if (!entsperrt || !appImVordergrund) return@setOnClickListener
                 if (FamilienHintergrundDienst.rest(peer) != 0L || FamilienHintergrundDienst.startAusstehend(peer)) {
                     FamilienHintergrundDienst.geraetBeenden(peer)
@@ -2507,6 +2558,7 @@ class MainActivity : Activity() {
     }
 
     private fun familienEmpfangStarten(status: TextView) {
+        if (DemoProfil.aktiv) return
         if (!familienArchivTestVerfuegbar || !entsperrt || !appImVordergrund || !familienSeite) return
         familienEmpfangBeenden()
         if (FamilienGeraeteVertrauen(this).bestaetigtePeers().isEmpty()) {
@@ -2552,6 +2604,7 @@ class MainActivity : Activity() {
         peer: String, status: TextView, laufend: android.widget.ProgressBar,
         nurSynchronisieren: Boolean = false, danach: () -> Unit = {}
     ) {
+        if (DemoProfil.aktiv) return
         if (!familienArchivTestVerfuegbar || !entsperrt || !appImVordergrund || familienPilot != null || familienVerbindet) return
         val auftrag = ++familienVerbindungsversuch
         familienSuchtext = ""
@@ -3342,7 +3395,7 @@ class MainActivity : Activity() {
                         }
                     }
                     familienDialog = editor
-                    editor.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    if (!DemoProfil.aktiv) editor.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                     editor.sitzungDialogAnzeigen()
                 }
                 einreichen.setOnClickListener {
@@ -3656,7 +3709,7 @@ class MainActivity : Activity() {
             })
             anzeigen()
             familienDialog = dialog
-            dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            if (!DemoProfil.aktiv) dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
             dialog.sitzungDialogAnzeigen()
             ocrBeiBedarf(lokale.map { it.first }) {
                 if (dialog.isShowing && weiterhinAktiv()) texte = ocrTexte.toMap()
@@ -3757,7 +3810,7 @@ class MainActivity : Activity() {
         zurueck.setOnClickListener { index--; anzeigen() }
         weiter.setOnClickListener { index++; anzeigen() }
         familienDialog = dialog
-        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (!DemoProfil.aktiv) dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         dialog.sitzungDialogAnzeigen()
         anzeigen()
     }
@@ -4505,6 +4558,7 @@ class MainActivity : Activity() {
     }
 
     private fun familienEinladen(weitereAufnahme: Boolean = false, mitArchiv: Boolean = false) {
+        if (DemoProfil.aktiv) return
         if (!entsperrt || !appImVordergrund) return
         if (!familienArchivTestVerfuegbar) return
         if (android.os.Build.VERSION.SDK_INT < 29) {
@@ -4832,6 +4886,11 @@ class MainActivity : Activity() {
         startseiteAktiv = true
 
         val layout = grundLayout()
+        if (DemoProfil.aktiv) layout.addView(TextView(this).apply {
+            text = "DEMO · SYNTHETISCHES ARCHIV"
+            setTextColor(sekundaerTextfarbe)
+            setPadding(0, 0, 0, dp(4))
+        })
 
         val kopfzeile = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -5091,6 +5150,11 @@ class MainActivity : Activity() {
     }
 
     private fun kameraStarten(ziel: ImportZiel) {
+        if (DemoProfil.aktiv) {
+            meldung("In dieser Demo werden ausschließlich synthetische Dokumente verwendet.")
+            return
+        }
+
         kameraAufraeumen()
         val name = "${UUID.randomUUID()}.jpg"
         kameraDatei = name
@@ -5265,6 +5329,11 @@ class MainActivity : Activity() {
     }
 
     private fun scannerStarten(ziel: ImportZiel, einzelFoto: Boolean = false) {
+        if (DemoProfil.aktiv) {
+            meldung("In dieser Demo werden ausschließlich synthetische Dokumente verwendet.")
+            return
+        }
+
         if (!entsperrt || externerImport?.aktiv == true || aktiverScan != null || importZiel != null) return
         if (einzelFoto) {
             kameraStarten(ziel)
@@ -5565,6 +5634,11 @@ class MainActivity : Activity() {
     }
 
     private fun importDateiWaehlen(ziel: ImportZiel, mime: Array<String>, basis: String = "*/*", mehrfach: Boolean = true) {
+        if (DemoProfil.aktiv) {
+            meldung("In dieser Demo werden ausschließlich synthetische Dokumente verwendet.")
+            return
+        }
+
         importZiel = ziel
         runCatching {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {

@@ -42,6 +42,20 @@ android {
         }
     }
 
+    sourceSets {
+        getByName("debug").java.srcDir("src/standard/java")
+        getByName("release").java.srcDir("src/standard/java")
+    }
+
+    if (providers.gradleProperty("dpDemo").orNull == "true") {
+        buildTypes.create("demo") {
+            initWith(buildTypes.getByName("debug"))
+            applicationIdSuffix = ".demo"
+            versionNameSuffix = "-demo"
+            resValue("string", "dp_app_label", "DokumentenPilot Demo")
+        }
+    }
+
     buildFeatures {
         compose = true
     }
@@ -136,3 +150,6 @@ val ocrModelleBereitstellen = tasks.register("ocrModelleBereitstellen") {
 }
 android.sourceSets.getByName("main").assets.srcDir(ocrModelle)
 tasks.named("preBuild").configure { dependsOn(ocrModelleBereitstellen) }
+
+// The offline marketing demo may only be distributed as an explicitly named APK.
+tasks.matching { it.name == "bundleDemo" }.configureEach { enabled = false }

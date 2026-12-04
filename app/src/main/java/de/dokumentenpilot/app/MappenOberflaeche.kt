@@ -572,7 +572,7 @@ internal class MappenOberflaeche(
                     aktualisieren(sichtbar)
                 }
             }.setNegativeButton(android.R.string.cancel, null).create().also {
-                it.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                if (!DemoProfil.aktiv) it.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
                 it.show()
             }
             true

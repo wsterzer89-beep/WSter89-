@@ -20,7 +20,7 @@ internal class AssistentFenster(private val zugriff: () -> Boolean) {
     fun zeigen(dialog: AlertDialog): AlertDialog {
         if (!erlaubt()) return dialog
         dialoge.removeAll { !it.isShowing }
-        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (!DemoProfil.aktiv) dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         dialog.show()
         dialoge.add(dialog)
         return dialog
