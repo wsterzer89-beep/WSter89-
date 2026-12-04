@@ -6,6 +6,7 @@ import java.util.Base64
 
 /** Worker-thread controller for synthetic pilot only. Close on UI cancellation or lock. */
 internal class FamilienTestPilot(context: android.content.Context, private val listenerDauerMinuten: Long = 10) : AutoCloseable {
+    private val app = context.applicationContext
     @Volatile private var bindung: FamilienTestWlan.Bindung? = null
     private fun wlan(): FamilienTestWlan.Bindung = checkNotNull(bindung).also { it.pruefen() }
     private val freigaben = FamilienGeraeteFreigaben(context)
@@ -126,6 +127,32 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
         try {
             if (vertrauen.status(geraet) != FamilienGeraeteVertrauen.Status.BESTAETIGT) return false
             val netz = wlan()
+            fun versuchen(ziel: FamilienArchivWlan.Endpunkt): Boolean? {
+                if (!aktiv()) return null
+                var authentifiziert = false
+                val erfolgreich = runCatching {
+                    val verbindung = FamilienTestVerbindung.verbinden(ziel.einladung, scope, netz)
+                    FamilienTestProtokoll.wiederverbinden(verbindung, false, geraet, ::aktiv, vertrauen, archiv,
+                        verweigert = { peer ->
+                            FamilienSynchronbestand(app).entfernen(peer)
+                            FamilienWlanEndpunkte.entfernen(peer)
+                        }) { peer ->
+                        authentifiziert = true
+                        FamilienWlanEndpunkte.merken(peer, netz, ziel)
+                        FamilienWlanDiagnose.ereignis("CLIENT_AUTH_OK")
+                        verbunden(peer, ziel.hintergrund)
+                    }
+                }.getOrDefault(false)
+                if (authentifiziert && !erfolgreich && aktiv()) FamilienWlanDiagnose.ereignis("CLIENT_ARCHIV_FEHLER")
+                return erfolgreich.takeIf { authentifiziert || it }
+            }
+            val bekannte = FamilienWlanEndpunkte.finden(geraet, netz, bearbeiten)
+                .filter { !bearbeiten || !it.hintergrund }
+            for (ziel in bekannte) {
+                FamilienWlanDiagnose.ereignis("CLIENT_DIREKT_VERSUCH")
+                versuchen(ziel)?.let { return it }
+            }
+            if (!aktiv()) return false
             FamilienWlanDiagnose.ereignis("CLIENT_NSD_SUCHT")
             val ziele = try {
                 FamilienArchivWlan.suchen(nsd, geraet, netz, bearbeiten, ::aktiv)
@@ -134,20 +161,7 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
                 throw fehler
             }
             if (ziele.isEmpty() && aktiv()) FamilienWlanDiagnose.ereignis("CLIENT_KEIN_ENDPUNKT")
-            for (ziel in ziele) {
-                if (!aktiv()) break
-                var authentifiziert = false
-                val erfolgreich = runCatching {
-                    val verbindung = FamilienTestVerbindung.verbinden(ziel.einladung, scope, netz)
-                    FamilienTestProtokoll.wiederverbinden(verbindung, false, geraet, ::aktiv, vertrauen, archiv) { peer ->
-                        authentifiziert = true
-                        FamilienWlanDiagnose.ereignis("CLIENT_AUTH_OK")
-                        verbunden(peer, ziel.hintergrund)
-                    }
-                }.getOrDefault(false)
-                if (authentifiziert && !erfolgreich && aktiv()) FamilienWlanDiagnose.ereignis("CLIENT_ARCHIV_FEHLER")
-                if (authentifiziert || erfolgreich) return erfolgreich
-            }
+            for (ziel in ziele) versuchen(ziel)?.let { return it }
             if (ziele.isNotEmpty() && aktiv()) FamilienWlanDiagnose.ereignis("CLIENT_KEINE_AUTHENTIFIZIERTE_SITZUNG")
             return false
         } finally { close() }

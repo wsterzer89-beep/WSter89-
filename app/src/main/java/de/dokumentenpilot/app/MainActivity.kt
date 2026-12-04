@@ -1729,6 +1729,7 @@ class MainActivity : Activity() {
         })
 
         layout.addView(dunkelblauerButton(getString(R.string.ocr_settings)) { ocrEinstellungenAnzeigen() })
+        if (familienArchivTestVerfuegbar) familienDiagnose(layout)
 
         layout.addView(
             dunkelblauerButton("← " + getString(R.string.settings_back)) {
@@ -2018,7 +2019,6 @@ class MainActivity : Activity() {
         }
         inhalt.addView(status)
         familienStatusAnzeige = status
-        if (familienArchivTestVerfuegbar) familienDiagnose(inhalt)
         fun karte(symbol: String, titel: String, info: String, oeffnen: () -> Unit) {
             val karte = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -2120,23 +2120,110 @@ class MainActivity : Activity() {
         layout.addView(laufend, LinearLayout.LayoutParams(-1, dp(4)))
         layout.addView(ScrollView(this).apply { addView(inhalt) })
         val namen = familienNamen()
-        if (familienArchivTestVerfuegbar) familienDiagnose(inhalt)
         if (namen.isEmpty()) status.text = "Noch kein Familiengerät gekoppelt."
+        val bestand = FamilienSynchronbestand(this)
+        val zeilen = linkedMapOf<String, TextView>()
+        val generation = ocrGeneration
+        fun sichtbar() = entsperrt && appImVordergrund && familienGeteiltSeite &&
+            layout.isAttachedToWindow && generation == ocrGeneration
+        fun anzeigen(peer: String, oeffnen: Boolean = false) {
+            archivArbeiter.execute {
+                val stand = bestand.lesen(peer)
+                runOnUiThread {
+                    if (!sichtbar()) return@runOnUiThread
+                    val rest = stand?.let { FamilienSynchronbestand.ANZEIGEDAUER -
+                        (android.os.SystemClock.elapsedRealtime() - it.monoton) } ?: 0L
+                    val zeile = zeilen.getValue(peer)
+                    if (rest <= 0L) {
+                        zeile.text = "Kein gültiger synchronisierter Freigabebestand"
+                        return@runOnUiThread
+                    }
+                    val datum = android.text.format.DateFormat.getMediumDateFormat(this).format(java.util.Date(stand!!.zeit))
+                    val uhr = android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(stand.zeit))
+                    val zusammenfassung = "Letzter bekannter Bestand · ${stand.dokumente.size} Dokumente · $datum $uhr"
+                    zeile.text = buildString {
+                        append(zusammenfassung)
+                        val kategorien = stand.dokumente.map { it.quellKategorie }.filter { it.isNotBlank() }.distinct()
+                        val mappen = stand.dokumente.flatMap { it.mappen }.distinct()
+                        if (kategorien.isNotEmpty()) append("\nKategorien · " + kategorien.take(5).joinToString(", "))
+                        if (mappen.isNotEmpty()) append("\nMappen · " + mappen.take(5).joinToString(", "))
+                        stand.dokumente.take(3).forEach { append("\n" + it.titel) }
+                    }
+                    zeile.postDelayed({ if (sichtbar()) anzeigen(peer) }, rest)
+                    if (oeffnen) {
+                        val eintraege = stand.dokumente
+                        val titel = eintraege.map { dokument ->
+                            (listOf(dokument.quellKategorie) + dokument.mappen + dokument.titel)
+                                .filter { it.isNotBlank() }.joinToString(" › ")
+                        }.toTypedArray()
+                        val dialog = AlertDialog.Builder(this).setTitle(zusammenfassung)
+                            .setItems(titel) { _, _ ->
+                                meldung("Dieses Dokument kann geöffnet werden, sobald das Familiengerät wieder erreichbar ist.")
+                            }.setNeutralButton("Live öffnen") { _, _ ->
+                                familienPartnerarchivOeffnen(peer, status, laufend)
+                            }.setNegativeButton(android.R.string.cancel, null).familienSicherAnzeigen()
+                        zeile.postDelayed({ dialog.dismiss() }, rest)
+                    }
+                }
+            }
+        }
+        val wartend = ArrayDeque<String>()
+        fun synchronisieren() {
+            if (!sichtbar() || familienPilot != null || familienVerbindet || wartend.isEmpty()) return
+            val peer = wartend.removeFirst()
+            familienPartnerarchivOeffnen(peer, status, laufend, nurSynchronisieren = true) {
+                anzeigen(peer)
+                layout.post { synchronisieren() }
+            }
+        }
+        fun einplanen(peers: Collection<String>) {
+            peers.filterNot { it in wartend }.forEach(wartend::addLast)
+            synchronisieren()
+        }
         for ((peer, name) in namen) {
-            inhalt.addView(dunkelblauerButton(name) {
+            inhalt.addView(titelText(name))
+            val zeile = TextView(this).apply { setTextColor(sekundaerTextfarbe) }
+            zeilen[peer] = zeile
+            inhalt.addView(zeile)
+            inhalt.addView(dunkelblauerButton("Letzten Bestand ansehen") { anzeigen(peer, oeffnen = true) })
+            inhalt.addView(dunkelblauerButton("Live öffnen") {
                 AlertDialog.Builder(this).setTitle(name)
                     .setItems(arrayOf("Archiv öffnen", "Archiv mit Löschanfragen und Einreichen öffnen")) { _, i ->
-                        familienPartnerarchivOeffnen(peer, status, laufend, bearbeiten = i == 1)
+                        familienPartnerarchivOeffnen(peer, status, laufend, bearbeiten = i == 1) { anzeigen(peer) }
                     }.setNegativeButton(android.R.string.cancel, null).familienSicherAnzeigen()
             })
         }
-        setContentView(layout)
-        val auswahl = familienLetzteVerbindung.getString("letztes_archiv", null)
-        val ziel = auswahl?.takeIf { it in namen } ?: namen.keys.singleOrNull()
-        if (ziel != null && familienPilot == null) {
-            familienPartnerarchivOeffnen(ziel, status, laufend,
-                bearbeiten = ziel == auswahl && familienLetzteVerbindung.getBoolean("letztes_archiv_bearbeiten", false))
+        if (namen.isNotEmpty()) inhalt.addView(dunkelblauerButton("Freigaben aktualisieren") { einplanen(namen.keys) })
+        if (namen.isNotEmpty()) {
+            val cm = getSystemService(android.net.ConnectivityManager::class.java)
+            val netzUpdate = Runnable { if (sichtbar()) einplanen(namen.keys) }
+            val netzBeobachter = object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    layout.removeCallbacks(netzUpdate)
+                    layout.postDelayed(netzUpdate, 500L)
+                }
+                override fun onLost(network: android.net.Network) = onAvailable(network)
+            }
+            layout.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(view: View) {
+                    runCatching { cm.registerDefaultNetworkCallback(netzBeobachter) }
+                }
+                override fun onViewDetachedFromWindow(view: View) {
+                    layout.removeCallbacks(netzUpdate)
+                    runCatching { cm.unregisterNetworkCallback(netzBeobachter) }
+                }
+            })
         }
+        setContentView(layout)
+        namen.keys.forEach { anzeigen(it) }
+        layout.post { einplanen(namen.keys) }
+        layout.postDelayed(object : Runnable {
+            override fun run() {
+                if (!sichtbar()) return
+                einplanen(namen.keys)
+                layout.postDelayed(this, 120_000L)
+            }
+        }, 120_000L)
     }
 
     private fun familienHintergrundStatus(peer: String, rechte: FamilienHintergrundRechte): String {
@@ -2375,7 +2462,8 @@ class MainActivity : Activity() {
     private var familienVerbindet = false
 
     private fun familienPartnerarchivOeffnen(
-        peer: String, status: TextView, laufend: android.widget.ProgressBar, bearbeiten: Boolean = false
+        peer: String, status: TextView, laufend: android.widget.ProgressBar, bearbeiten: Boolean = false,
+        nurSynchronisieren: Boolean = false, danach: () -> Unit = {}
     ) {
         if (!familienArchivTestVerfuegbar || !entsperrt || !appImVordergrund || familienPilot != null || familienVerbindet) return
         val auftrag = ++familienVerbindungsversuch
@@ -2403,9 +2491,11 @@ class MainActivity : Activity() {
                 val verbunden = wlan && runCatching {
                     pilot.wlanUeberwachen(cm)
                     pilot.archivOeffnen(getSystemService(android.net.nsd.NsdManager::class.java), peer,
-                        familienArchivAustausch(pilot, wiederverbinden = true) { lokalesDokument = it }, bearbeiten = bearbeiten) { geraet, hintergrund ->
-                        familienLetzteVerbindung.edit().putLong(geraet, System.currentTimeMillis())
-                            .putString("letztes_archiv", geraet).putBoolean("letztes_archiv_bearbeiten", bearbeiten).apply()
+                        familienArchivAustausch(pilot, wiederverbinden = true, nurSynchronisieren = nurSynchronisieren) { lokalesDokument = it }, bearbeiten = bearbeiten) { geraet, hintergrund ->
+                        familienLetzteVerbindung.edit().putLong(geraet, System.currentTimeMillis()).apply {
+                            if (!nurSynchronisieren) putString("letztes_archiv", geraet)
+                                .putBoolean("letztes_archiv_bearbeiten", bearbeiten)
+                        }.apply()
                         runOnUiThread {
                             if (familienPilot === pilot && gueltig()) {
                                 laufend.visibility = View.GONE
@@ -2426,7 +2516,7 @@ class MainActivity : Activity() {
                         return@runOnUiThread
                     }
                     if (uebernahmeUnterbrochen) meldung("Dokument konnte nicht vollständig übernommen werden. Versuche es erneut.")
-                    if (!verbunden && nummer < 2) {
+                    if (!verbunden && !nurSynchronisieren && nummer < 2) {
                         laufend.visibility = View.VISIBLE
                         status.text = "$name · Verbindung wird wiederhergestellt …"
                         sperrHandler.postDelayed({
@@ -2439,14 +2529,15 @@ class MainActivity : Activity() {
                     familienArchivNavigation = null
                     familienSuchtext = ""
                     status.text = when {
-                        verbunden -> "$name · Gekoppelt"
+                        verbunden -> if (nurSynchronisieren) "$name · Aktualisiert" else "$name · Gekoppelt"
                         !wlan -> "WLAN nicht verfügbar · Erneut versuchen"
-                        else -> "$name derzeit nicht erreichbar · Erneut versuchen"
+                        else -> "$name derzeit nicht erreichbar · Letzter bekannter Bestand bleibt verfügbar, solange gültig"
                     }
                     status.setOnClickListener {
                         status.setOnClickListener(null)
                         familienPartnerarchivOeffnen(peer, status, laufend, bearbeiten)
                     }
+                    danach()
                     lokalesDokument?.let {
                         familienEmpfangBeenden()
                         familienSeite = false
@@ -2465,7 +2556,8 @@ class MainActivity : Activity() {
     private data class FamilienArchivPdf(val titel: String, val renderer: android.graphics.pdf.PdfRenderer)
 
     private fun familienArchivAustausch(
-        pilot: FamilienTestPilot, wiederverbinden: Boolean = false, lokalOeffnen: (String) -> Unit
+        pilot: FamilienTestPilot, wiederverbinden: Boolean = false, nurSynchronisieren: Boolean = false,
+        lokalOeffnen: (String) -> Unit
     ): FamilienArchivAustausch {
         val owner = FamilienGeraeteIdentitaet.laden().fingerprint
         val store = FamilienArchivFreigaben(this)
@@ -2554,8 +2646,12 @@ class MainActivity : Activity() {
                     }
                 }
             },
+            katalogEmpfangen = { peer, eintraege, importZiele ->
+                if (wiederverbinden && pilot.aktiv()) FamilienSynchronbestand(this).speichern(peer, eintraege, importZiele)
+            },
             auswaehlen = { peer, eintraege, importZiele, verbunden ->
-                familienArchivDokumentWaehlen(pilot, peer, eintraege, importZiele, lokalOeffnen, verbunden, wiederverbinden)
+                if (nurSynchronisieren) null
+                else familienArchivDokumentWaehlen(pilot, peer, eintraege, importZiele, lokalOeffnen, verbunden, wiederverbinden)
             },
             einreichZiele = { peer -> katalog().second.let { liste ->
                 liste.filter { importErlaubt(peer, it, liste) }
@@ -4194,7 +4290,11 @@ class MainActivity : Activity() {
                                     familienAbbrechen()
                                     val ok = store.geraetWiderrufen(peer)
                                     FamilienHintergrundDienst.sitzungenBeenden()
-                                    if (ok) familienLetzteVerbindung.edit().remove(peer).apply()
+                                    if (ok) {
+                                        FamilienWlanEndpunkte.entfernen(peer)
+                                        archivArbeiter.execute { FamilienSynchronbestand(this).entfernen(peer) }
+                                        familienLetzteVerbindung.edit().remove(peer).apply()
+                                    }
                                     if (familienSeite) familienTestAnzeigen()
                                     meldung(if (ok) "Gerät gesperrt." else "Sperrung fehlgeschlagen.")
                                 }
@@ -4315,7 +4415,13 @@ class MainActivity : Activity() {
             .setPositiveButton("Dauerhaft sperren") { _, _ ->
                 if (entsperrt && appImVordergrund) {
                     familienAbbrechen()
-                    val ok = runCatching { FamilienGeraeteVertrauen(this).widerrufen() }.getOrDefault(false)
+                    val vertrauen = FamilienGeraeteVertrauen(this)
+                    val peers = vertrauen.bestaetigtePeers()
+                    val ok = runCatching { vertrauen.widerrufen() }.getOrDefault(false)
+                    if (ok) {
+                        peers.forEach(FamilienWlanEndpunkte::entfernen)
+                        archivArbeiter.execute { peers.forEach { FamilienSynchronbestand(this).entfernen(it) } }
+                    }
                     FamilienHintergrundDienst.beenden(this)
                     meldung(if (ok) "Geräteverbindungen dauerhaft gesperrt." else "Sperre konnte nicht gespeichert werden.")
                 }

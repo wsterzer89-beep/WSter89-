@@ -112,6 +112,7 @@ internal object FamilienTestProtokoll {
         vertrauen: FamilienGeraeteVertrauen, archiv: FamilienArchivAustausch,
         lokalesGeraet: FamilienGeraeteIdentitaet = FamilienGeraeteIdentitaet.laden(),
         zugelassen: (String) -> Boolean = { true },
+        verweigert: (String) -> Unit = {},
         verbunden: (String) -> Unit = {}
     ): Boolean = peer.use {
         check(peer.session.protocol == "TLSv1.3")
@@ -130,7 +131,9 @@ internal object FamilienTestProtokoll {
         val lokal = erlaubt() && (erwartet == null || erwartet == fingerprint)
         output.writeBoolean(lokal)
         output.flush()
-        if (!input.readBoolean() || !lokal || !erlaubt()) {
+        val remote = input.readBoolean()
+        if (!remote && !server && erwartet == fingerprint && lokal && erlaubt()) verweigert(fingerprint)
+        if (!remote || !lokal || !erlaubt()) {
             FamilienWlanDiagnose.ereignis("AUTH_VERTRAUEN_ODER_AUTORISIERUNG_ABGELEHNT")
             return false
         }

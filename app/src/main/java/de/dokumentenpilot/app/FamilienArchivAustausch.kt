@@ -20,7 +20,8 @@ internal class FamilienArchivAustausch(
     private val pdfEinreichen: (String, String, String, ByteArray) -> Boolean = { _, _, _, _ -> false },
     private val darfKopie: (String, String, Kopie) -> Boolean = { _, _, _ -> false },
     private val kopieEmpfangen: (Eintrag, Anfrage, ByteArray, () -> Boolean) -> Unit = { _, _, _, _ -> },
-    private val uebernahmeFortschritt: (Int, Int) -> Unit = { _, _ -> }
+    private val uebernahmeFortschritt: (Int, Int) -> Unit = { _, _ -> },
+    private val katalogEmpfangen: (String, List<Eintrag>, List<String>) -> Unit = { _, _, _ -> }
 ) {
     enum class Kopie(val opcode: Int, val recht: FamilienBerechtigungen.Aktion) {
         UEBERNEHMEN(6, FamilienBerechtigungen.Aktion.UEBERNEHMEN),
@@ -219,6 +220,8 @@ internal class FamilienArchivAustausch(
         if (importAnzahl > MAX_KATEGORIEN || !aktiv()) return false
         val importZiele = List(importAnzahl) { input.readUTF() }
         if (!importZiele.all(::gueltigeKategorie) || importZiele.distinct().size != importZiele.size) return false
+        if (!aktiv()) return false
+        katalogEmpfangen(peer, eintraege, importZiele)
         timeout(3_000)
         val wahl = try {
             if (eintraege.isEmpty() && importZiele.isEmpty()) null

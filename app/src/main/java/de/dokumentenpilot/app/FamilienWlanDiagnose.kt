@@ -41,6 +41,7 @@ internal object FamilienWlanDiagnose {
                 it.code == "SITZUNG_ABGELEHNT_ODER_UNTERBROCHEN"
         }.maxByOrNull { it.zeit }
         return buildString {
+            appendLine("Dieses Gerät · Zustände des entfernten Geräts sind nicht live abrufbar.")
             appendLine("Hintergrunddienst aktiv · ${status(dienst)}")
             appendLine("Hintergrundautorisierung gültig · ${status(autorisiert)}")
             appendLine("CPU-WakeLock aktiv · ${status(cpu)}")
@@ -54,7 +55,9 @@ internal object FamilienWlanDiagnose {
             appendLine("Doze · ${status(strom.isDeviceIdleMode)}")
             appendLine("Letzte Statusmeldung · ${text(verlauf.lastOrNull())}")
             appendLine()
-            verlauf.reversed().forEach { appendLine(text(it)) }
+            verlauf.reversed().groupBy { it.code }.values.forEach { gleiche ->
+                appendLine(text(gleiche.first()) + if (gleiche.size > 1) " · ×${gleiche.size}" else "")
+            }
         }.trimEnd()
     }
 }
