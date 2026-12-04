@@ -1729,7 +1729,6 @@ class MainActivity : Activity() {
         })
 
         layout.addView(dunkelblauerButton(getString(R.string.ocr_settings)) { ocrEinstellungenAnzeigen() })
-        if (familienArchivTestVerfuegbar) familienDiagnose(layout)
 
         layout.addView(
             dunkelblauerButton("← " + getString(R.string.settings_back)) {
@@ -1978,30 +1977,6 @@ class MainActivity : Activity() {
         })
         content.addView(action(R.string.settings_title, "⚙") { einstellungenAnzeigen() })
         dialog.sitzungDialogAnzeigen()
-    }
-
-    private fun familienDiagnose(inhalt: LinearLayout) {
-        val bericht = TextView(this).apply {
-            setTextColor(sekundaerTextfarbe)
-            setPadding(dp(8), dp(4), dp(8), dp(12))
-            setTextIsSelectable(true)
-            visibility = View.GONE
-        }
-        val aktualisieren = object : Runnable {
-            override fun run() {
-                if (!bericht.isAttachedToWindow || !entsperrt || !appImVordergrund ||
-                    bericht.visibility != View.VISIBLE) return
-                val neu = FamilienWlanDiagnose.bericht(this@MainActivity)
-                if (bericht.text.toString() != neu) bericht.text = neu
-                bericht.postDelayed(this, 2_000L)
-            }
-        }
-        inhalt.addView(dunkelblauerButton("Verbindungsdiagnose") {
-            bericht.removeCallbacks(aktualisieren)
-            bericht.visibility = if (bericht.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-            if (bericht.visibility == View.VISIBLE) aktualisieren.run()
-        })
-        inhalt.addView(bericht)
     }
 
     private fun familienTestAnzeigen() {

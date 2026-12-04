@@ -236,6 +236,16 @@ class AnmeldungEmailPraxisTest {
                 pinEingeben()
                 warte("archive opened before incoming shares") { hatText(activity, R.string.home_archive_total, true) }
                 instrumentation.runOnMainSync {
+                    MainActivity::class.java.getDeclaredMethod("einstellungenAnzeigen")
+                        .apply { isAccessible = true }.invoke(activity)
+                }
+                warte("settings remain available") { sichtbareAnsicht {
+                    it is android.widget.Button && it.text.toString() == activity.getString(R.string.ocr_settings)
+                } }
+                assertFalse(sichtbareAnsicht {
+                    it is android.widget.TextView && it.text.contains("Verbindungsdiagnose")
+                })
+                instrumentation.runOnMainSync {
                     MainActivity::class.java.getDeclaredMethod("familienGeteiltAnzeigen")
                         .apply { isAccessible = true }.invoke(activity)
                 }
