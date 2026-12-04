@@ -3,15 +3,16 @@ package de.dokumentenpilot.app
 import android.content.Context
 import android.os.SystemClock
 import android.provider.Settings
-import com.google.gson.Gson
+import org.json.JSONArray
+import org.json.JSONObject
 import java.security.MessageDigest
 
 /** Read-only metadata lease from the most recent complete, authenticated catalogue. */
-internal class FamilienSynchronbestand(context: Context) {
+internal class FamilienSynchronbestand(
+    context: Context, private val vertrauen: FamilienGeraeteVertrauen = FamilienGeraeteVertrauen(context)
+) {
     private val app = context.applicationContext
     private val verschluesselt = ArchivEinstellungen(app, "familien_synchronbestand_v1")
-    private val vertrauen = FamilienGeraeteVertrauen(app)
-    private val gson = Gson()
 
     data class Stand(val version: Int, val peer: String, val boot: Int, val monoton: Long, val zeit: Long,
                      val dokumente: List<FamilienArchivAustausch.Eintrag>, val kategorien: List<String>)
@@ -22,7 +23,7 @@ internal class FamilienSynchronbestand(context: Context) {
             val boot = boot()
             if (boot < 0) return@synchronized false
             runCatching {
-                verschluesselt.speichern(schluessel(peer), gson.toJson(Stand(1, peer, boot,
+                verschluesselt.speichern(schluessel(peer), kodieren(Stand(1, peer, boot,
                     SystemClock.elapsedRealtime(), System.currentTimeMillis(), dokumente, kategorien)))
             }.getOrDefault(false)
         }
@@ -30,7 +31,7 @@ internal class FamilienSynchronbestand(context: Context) {
     fun lesen(peer: String): Stand? = synchronized(lock) {
         if (!bestaetigt(peer)) return@synchronized null
         runCatching {
-            val stand = gson.fromJson(verschluesselt.lesen(schluessel(peer)) ?: return@synchronized null, Stand::class.java)
+            val stand = dekodieren(verschluesselt.lesen(schluessel(peer)) ?: return@synchronized null)
             stand.takeIf {
                 it.version == 1 && it.peer == peer && gueltig(it.boot, boot(), it.monoton, SystemClock.elapsedRealtime())
             } ?: run {
@@ -38,6 +39,36 @@ internal class FamilienSynchronbestand(context: Context) {
                 null
             }
         }.getOrNull()
+    }
+
+    private fun kodieren(stand: Stand): String {
+        val liste = JSONArray()
+        stand.dokumente.forEach { doc ->
+            liste.put(JSONObject().put("id", doc.id).put("titel", doc.titel)
+                .put("suche", doc.suchbar).put("assistent", doc.assistent).put("umbenennen", doc.umbenennbar)
+                .put("ziele", JSONArray(doc.zielKategorien)).put("kategorie", doc.quellKategorie)
+                .put("loeschen", doc.loeschbar).put("mappen", JSONArray(doc.mappen))
+                .put("sichtbar", doc.kategorieSichtbar).put("kopien", JSONArray(doc.kopien.map { it.name })))
+        }
+        return JSONObject().put("v", stand.version).put("peer", stand.peer).put("boot", stand.boot)
+            .put("monoton", stand.monoton).put("zeit", stand.zeit)
+            .put("dokumente", liste).put("kategorien", JSONArray(stand.kategorien)).toString()
+    }
+
+    private fun dekodieren(text: String): Stand {
+        val json = JSONObject(text)
+        val liste = json.getJSONArray("dokumente")
+        fun strings(array: JSONArray) = List(array.length()) { array.getString(it) }
+        val dokumente = List(liste.length()) {
+            val doc = liste.getJSONObject(it)
+            FamilienArchivAustausch.Eintrag(doc.getString("id"), doc.getString("titel"),
+                doc.getBoolean("suche"), doc.getBoolean("assistent"), doc.getBoolean("umbenennen"),
+                strings(doc.getJSONArray("ziele")), doc.getString("kategorie"), doc.getBoolean("loeschen"),
+                strings(doc.getJSONArray("mappen")), doc.getBoolean("sichtbar"),
+                strings(doc.getJSONArray("kopien")).map(FamilienArchivAustausch.Kopie::valueOf).toSet())
+        }
+        return Stand(json.getInt("v"), json.getString("peer"), json.getInt("boot"), json.getLong("monoton"),
+            json.getLong("zeit"), dokumente, strings(json.getJSONArray("kategorien")))
     }
 
     fun entfernen(peer: String) = synchronized(lock) {
