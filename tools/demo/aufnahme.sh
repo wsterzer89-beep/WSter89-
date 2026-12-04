@@ -16,7 +16,7 @@ erwarte() {
     for versuch in {1..15}; do
         adb shell rm -f /sdcard/dp-demo.xml
         adb shell uiautomator dump /sdcard/dp-demo.xml >/dev/null 2>&1 || true
-        if adb exec-out cat /sdcard/dp-demo.xml | grep -F "$muster" >/dev/null; then return; fi
+        if adb exec-out cat /sdcard/dp-demo.xml | grep -Fi "$muster" >/dev/null; then return; fi
         sleep 1
     done
     adb exec-out cat /sdcard/dp-demo.xml >&2 || true
@@ -24,6 +24,7 @@ erwarte() {
 }
 
 erwarte "SYNTHETISCHES ARCHIV"
+erwarte "Dokumente im Archiv: 48"
 
 aufnahme() {
     local ziel="$1" muster="$2"
@@ -46,7 +47,7 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 datei, muster, attribut = sys.argv[1:]
-node = next(n for n in ET.parse(datei).iter("node") if muster in n.get(attribut, ""))
+node = next(n for n in ET.parse(datei).iter("node") if muster.casefold() in n.get(attribut, "").casefold())
 x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
 print((x1 + x2) // 2, (y1 + y2) // 2)
 PY_INNER

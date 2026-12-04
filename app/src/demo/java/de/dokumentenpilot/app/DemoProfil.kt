@@ -76,11 +76,11 @@ internal object DemoProfil {
         FamilienArchivDaten.indexSpeichern(context, bestand)
         val punkte = listOf(
             UnterlagenAnforderung("Gehaltsabrechnungen", 3, true),
-            UnterlagenAnforderung("Kontoauszüge", 3, true),
             UnterlagenAnforderung("Einkommensteuerbescheid", 3, true, titel = "Steuerbescheide der letzten drei Jahre"),
+            UnterlagenAnforderung("Baugenehmigung", 1, false),
+            UnterlagenAnforderung("Kontoauszüge", 3, true),
             UnterlagenAnforderung("Energieausweis", 1, false),
-            UnterlagenAnforderung("Grundbuchauszug", 1, false),
-            UnterlagenAnforderung("Baugenehmigung", 1, false)
+            UnterlagenAnforderung("Grundbuchauszug", 1, false)
         )
         val zugeordnet = AssistentSuche.unterlagenZusammenstellen(bestand, belege.associate { it.id to it.text }, punkte)
         UnterlagenMappen(context).speichern(listOf(UnterlagenMappe(MAPPE, "Baufinanzierung",
