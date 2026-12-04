@@ -25,6 +25,7 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
 
     fun einladen(adresse: String, anzeigen: (String) -> Unit, aktivieren: () -> Boolean = { true }, pdfEmpfangen: ((String, ByteArray) -> Unit)? = null, weitereAufnahme: Boolean = false, archiv: FamilienArchivAustausch? = null, bestaetigen: (String, String) -> Boolean): Boolean {
         try {
+            check(FamilienLizenz.erlaubt(app))
             val netz = wlan()
             check(adresse == netz.ip)
             val identitaet = scope.registrieren(FamilienTestIdentitaet.erstellen())
@@ -49,6 +50,7 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
 
     fun beitreten(code: String, pdfEmpfangen: ((String, ByteArray) -> Unit)? = null, weitereAufnahme: Boolean = false, archiv: FamilienArchivAustausch? = null, bestaetigen: (String, String) -> Boolean): String? {
         try {
+            check(FamilienLizenz.erlaubt(app))
             val einladung = FamilienTestEinladungFormat.lesen(code) ?: return null
             if (!scope.aktiv()) return null
             val peer = FamilienTestVerbindung.verbinden(einladung, scope, wlan())
@@ -63,6 +65,7 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
         bereit: () -> Unit = {}, verbunden: (String) -> Unit
     ) {
         try {
+            check(FamilienLizenz.erlaubt(app))
             val netz = wlan()
             val identitaet = scope.registrieren(FamilienTestIdentitaet.erstellen(if (hintergrund) listenerDauerMinuten + 2 else 10))
             val server = scope.registrieren(FamilienTestServer(identitaet, netz))
@@ -125,6 +128,7 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
 
     fun archivOeffnen(nsd: android.net.nsd.NsdManager, geraet: String, archiv: FamilienArchivAustausch, bearbeiten: Boolean = false, verbunden: (String, Boolean) -> Unit): Boolean {
         try {
+            check(FamilienLizenz.erlaubt(app))
             if (vertrauen.status(geraet) != FamilienGeraeteVertrauen.Status.BESTAETIGT) return false
             val netz = wlan()
             fun versuchen(ziel: FamilienArchivWlan.Endpunkt): Boolean? {

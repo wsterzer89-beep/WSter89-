@@ -216,7 +216,7 @@ class MainActivity : Activity() {
     }
 
     private val familienArchivTestVerfuegbar: Boolean
-        get() = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+        get() = FamilienLizenz.erlaubt(this)
 
     private val sitzungDialoge = java.util.Collections.newSetFromMap(
         java.util.WeakHashMap<android.app.Dialog, Boolean>())
@@ -367,6 +367,7 @@ class MainActivity : Activity() {
 
     private fun familienBeitreten(code: String, weitereAufnahme: Boolean = false, mitArchiv: Boolean = false) {
         if (!entsperrt || !appImVordergrund) return
+        if (!familienArchivTestVerfuegbar) return
         familienAbbrechen()
         val pilot = FamilienTestPilot(this)
         familienPilot = pilot
@@ -917,15 +918,17 @@ class MainActivity : Activity() {
         if (!entsperrt || !appImVordergrund || familienLinkAusstehend == null) return
         val code = familienLinkAusstehend ?: return
         familienLinkAusstehend = null
+        if (!familienArchivTestVerfuegbar) {
+            familienPlusAnzeigen()
+            return
+        }
         val dialog = AlertDialog.Builder(this)
             .setTitle("Familieneinladung erhalten")
-            .setMessage(if (familienArchivTestVerfuegbar)
-                "Nur im selben WLAN. Bei weiteren Familiengeräten auf beiden Seiten die Aufnahme bestätigen."
-                else "Nur im selben WLAN. Die Sitzung überträgt synthetische Beispieldokumente.")
-            .setPositiveButton(if (familienArchivTestVerfuegbar) "Archiv verbinden" else "Annehmen") { _, _ ->
-                familienBeitreten(code, mitArchiv = familienArchivTestVerfuegbar)
+            .setMessage("Nur im selben WLAN. Bei weiteren Familiengeräten auf beiden Seiten die Aufnahme bestätigen.")
+            .setPositiveButton("Archiv verbinden") { _, _ -> familienBeitreten(code, mitArchiv = true) }
+            .setNeutralButton("Weiteres Gerät aufnehmen") { _, _ ->
+                familienBeitreten(code, weitereAufnahme = true, mitArchiv = true)
             }
-            .setNeutralButton("Weiteres Gerät aufnehmen") { _, _ -> familienBeitreten(code, weitereAufnahme = true, mitArchiv = familienArchivTestVerfuegbar) }
         dialog.setNegativeButton(android.R.string.cancel, null)
         familienDialog = dialog.familienSicherAnzeigen()
     }
@@ -1979,8 +1982,38 @@ class MainActivity : Activity() {
         dialog.sitzungDialogAnzeigen()
     }
 
+    private fun familienPlusAnzeigen() {
+        val inhalt = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+        }
+        inhalt.addView(titelText(getString(R.string.family_plus_rule)))
+        val preis = TextView(this).apply {
+            setTextColor(sekundaerTextfarbe)
+            text = getString(R.string.family_plus_price_loading)
+            setPadding(0, dp(12), 0, dp(8))
+        }
+        inhalt.addView(preis)
+        inhalt.addView(TextView(this).apply {
+            setTextColor(sekundaerTextfarbe)
+            text = getString(R.string.family_plus_unavailable)
+        })
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.family_plus_title).setView(inhalt)
+            .setNegativeButton(android.R.string.cancel, null).familienSicherAnzeigen()
+        val play = PlusPlayPreis(this)
+        dialog.setOnDismissListener { play.close() }
+        play.laden { wert ->
+            if (dialog.isShowing) preis.text = if (wert == null) getString(R.string.family_plus_price_unknown)
+                else getString(R.string.family_plus_price, wert)
+        }
+    }
+
     private fun familienTestAnzeigen() {
         if (!entsperrt || !appImVordergrund) return
+        if (!familienArchivTestVerfuegbar) {
+            familienPlusAnzeigen()
+            return
+        }
         familienSeite = true
         familienGeteiltSeite = false
         startseiteAktiv = true
@@ -4419,6 +4452,7 @@ class MainActivity : Activity() {
 
     private fun familienEinladen(weitereAufnahme: Boolean = false, mitArchiv: Boolean = false) {
         if (!entsperrt || !appImVordergrund) return
+        if (!familienArchivTestVerfuegbar) return
         if (android.os.Build.VERSION.SDK_INT < 29) {
             meldung("Der Geräte-Test benötigt Android 10 oder neuer.")
             return

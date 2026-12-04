@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="family_plus_title">DokumentenPilot Plus</string>
+    <string name="family_plus_rule">Für die Nutzung des Familienbereichs benötigt jedes teilnehmende Familienmitglied eine eigene DokumentenPilot Plus-Freischaltung.</string>
+    <string name="family_plus_price">%1$s einmalig pro Nutzer, ohne monatliche Kosten.</string>
+    <string name="family_plus_price_loading">Preis bei Google Play wird geladen …</string>
+    <string name="family_plus_price_unknown">Der lokale Google-Play-Preis ist derzeit nicht verfügbar. Vorgesehener Preis in Deutschland: einmalig 3,99 € pro Nutzer, ohne monatliche Kosten.</string>
+    <string name="family_plus_unavailable">Kauf und Wiederherstellung sind in diesem Build noch nicht verfügbar.</string>
+</resources>
