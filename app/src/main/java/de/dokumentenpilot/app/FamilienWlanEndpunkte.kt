@@ -10,7 +10,8 @@ internal object FamilienWlanEndpunkte {
 
     @Synchronized
     fun merken(peer: String, netz: FamilienTestWlan.Bindung, endpunkt: FamilienArchivWlan.Endpunkt) {
-        ziele[peer to endpunkt.hintergrund] = Ziel(netz.netz, netz.ip, SystemClock.elapsedRealtime() + 30 * 60_000L, endpunkt)
+        val dauer = if (endpunkt.hintergrund) 12 * 60 * 60_000L else 10 * 60_000L
+        ziele[peer to endpunkt.hintergrund] = Ziel(netz.netz, netz.ip, SystemClock.elapsedRealtime() + dauer, endpunkt)
     }
 
     @Synchronized

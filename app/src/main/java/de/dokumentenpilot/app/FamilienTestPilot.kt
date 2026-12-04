@@ -147,8 +147,8 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
                 return erfolgreich.takeIf { authentifiziert || it }
             }
             val bekannte = FamilienWlanEndpunkte.finden(geraet, netz, bearbeiten)
-                .filter { !bearbeiten || !it.hintergrund }
-            for (ziel in bekannte) {
+            val (direkt, ersatz) = bekannte.partition { it.hintergrund != bearbeiten }
+            for (ziel in direkt) {
                 FamilienWlanDiagnose.ereignis("CLIENT_DIREKT_VERSUCH")
                 versuchen(ziel)?.let { return it }
             }
@@ -156,13 +156,16 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
             FamilienWlanDiagnose.ereignis("CLIENT_NSD_SUCHT")
             val ziele = try {
                 FamilienArchivWlan.suchen(nsd, geraet, netz, bearbeiten, ::aktiv)
-            } catch (fehler: Exception) {
+            } catch (_: Exception) {
                 if (aktiv()) FamilienWlanDiagnose.ereignis("CLIENT_NSD_FEHLER")
-                throw fehler
+                emptyList()
             }
             if (ziele.isEmpty() && aktiv()) FamilienWlanDiagnose.ereignis("CLIENT_KEIN_ENDPUNKT")
-            for (ziel in ziele) versuchen(ziel)?.let { return it }
-            if (ziele.isNotEmpty() && aktiv()) FamilienWlanDiagnose.ereignis("CLIENT_KEINE_AUTHENTIFIZIERTE_SITZUNG")
+            for (ziel in (ziele + ersatz).distinct().filterNot { it in direkt }) {
+                versuchen(ziel)?.let { return it }
+            }
+            if ((direkt.isNotEmpty() || ersatz.isNotEmpty() || ziele.isNotEmpty()) && aktiv())
+                FamilienWlanDiagnose.ereignis("CLIENT_KEINE_AUTHENTIFIZIERTE_SITZUNG")
             return false
         } finally { close() }
     }
