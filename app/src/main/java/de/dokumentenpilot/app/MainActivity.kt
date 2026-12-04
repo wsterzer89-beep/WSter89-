@@ -2123,6 +2123,7 @@ class MainActivity : Activity() {
         if (namen.isEmpty()) status.text = "Noch kein Familiengerät gekoppelt."
         val bestand = FamilienSynchronbestand(this)
         val zeilen = linkedMapOf<String, TextView>()
+        val ablaufAuftraege = mutableMapOf<String, Runnable>()
         val generation = ocrGeneration
         fun sichtbar() = entsperrt && appImVordergrund && familienGeteiltSeite &&
             layout.isAttachedToWindow && generation == ocrGeneration
@@ -2134,6 +2135,7 @@ class MainActivity : Activity() {
                     val rest = stand?.let { FamilienSynchronbestand.ANZEIGEDAUER -
                         (android.os.SystemClock.elapsedRealtime() - it.monoton) } ?: 0L
                     val zeile = zeilen.getValue(peer)
+                    ablaufAuftraege.remove(peer)?.let(zeile::removeCallbacks)
                     if (rest <= 0L) {
                         zeile.text = "Kein gültiger synchronisierter Freigabebestand"
                         return@runOnUiThread
@@ -2149,7 +2151,9 @@ class MainActivity : Activity() {
                         if (mappen.isNotEmpty()) append("\nMappen · " + mappen.take(5).joinToString(", "))
                         stand.dokumente.take(3).forEach { append("\n" + it.titel) }
                     }
-                    zeile.postDelayed({ if (sichtbar()) anzeigen(peer) }, rest)
+                    val ablauf = Runnable { if (sichtbar()) anzeigen(peer) }
+                    ablaufAuftraege[peer] = ablauf
+                    zeile.postDelayed(ablauf, rest)
                     if (oeffnen) {
                         val eintraege = stand.dokumente
                         val titel = eintraege.map { dokument ->
@@ -2168,16 +2172,19 @@ class MainActivity : Activity() {
             }
         }
         val wartend = ArrayDeque<String>()
+        var aktuellerAbgleich: String? = null
         fun synchronisieren() {
             if (!sichtbar() || familienPilot != null || familienVerbindet || wartend.isEmpty()) return
             val peer = wartend.removeFirst()
+            aktuellerAbgleich = peer
             familienPartnerarchivOeffnen(peer, status, laufend, nurSynchronisieren = true) {
+                aktuellerAbgleich = null
                 anzeigen(peer)
                 layout.post { synchronisieren() }
             }
         }
         fun einplanen(peers: Collection<String>) {
-            peers.filterNot { it in wartend }.forEach(wartend::addLast)
+            peers.filterNot { it == aktuellerAbgleich || it in wartend }.forEach(wartend::addLast)
             synchronisieren()
         }
         for ((peer, name) in namen) {
@@ -2647,7 +2654,10 @@ class MainActivity : Activity() {
                 }
             },
             katalogEmpfangen = { peer, eintraege, importZiele ->
-                if (wiederverbinden && pilot.aktiv()) FamilienSynchronbestand(this).speichern(peer, eintraege, importZiele)
+                if (wiederverbinden && pilot.aktiv()) {
+                    val gespeichert = FamilienSynchronbestand(this).speichern(peer, eintraege, importZiele)
+                    if (nurSynchronisieren) check(gespeichert)
+                }
             },
             auswaehlen = { peer, eintraege, importZiele, verbunden ->
                 if (nurSynchronisieren) null
