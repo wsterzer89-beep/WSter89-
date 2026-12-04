@@ -51,7 +51,7 @@ class FamilienHintergrundDienst : Service() {
         timer.removeCallbacks(cpuErneuern)
         val aktive = laufzeit.aktive(rechte::erlaubt)
         val manager = getSystemService(NotificationManager::class.java)
-        if (!gestartet || aktive.isEmpty() || !AppSperre.geraetGeschuetzt(this) ||
+        if (!gestartet || aktive.isEmpty() || !FamilienLizenz.erlaubt(this) || !AppSperre.geraetGeschuetzt(this) ||
             !manager.areNotificationsEnabled() ||
             manager.getNotificationChannel(KANAL)?.importance == NotificationManager.IMPORTANCE_NONE) {
             cpuFreigeben()

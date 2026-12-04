@@ -33,6 +33,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Ensure Android 36 SDK
+        run: test -d "$ANDROID_HOME/platforms/android-36" || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36'
       - name: Build baseline and candidate with same debug key
         run: |
           gradle -p baseline assembleDebug --no-daemon

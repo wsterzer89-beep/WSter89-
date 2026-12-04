@@ -9,15 +9,37 @@ plugins {
 
 android {
     namespace = "de.dokumentenpilot.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "de.dokumentenpilot.app"
         minSdk = 26
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        targetSdk = 35
-        versionCode = 49
-        versionName = "1.26.15-test"
+        targetSdk = 36
+        versionCode = 50
+        versionName = "1.26.16-test"
+    }
+
+    buildTypes {
+        release {
+            applicationIdSuffix = ".play"
+            fun konfiguration(name: String): String =
+                providers.gradleProperty(name).orElse("").get().also {
+                    require(it.matches(Regex("[A-Za-z0-9:/._=+\\-]*")))
+                }
+            resValue("string", "dp_app_label", "DokumentenPilot")
+            resValue("bool", "dp_testanzeigen", providers.gradleProperty("dpTestAds").orElse("false").get().also {
+                require(it == "true" || it == "false")
+            })
+            resValue("string", "plus_pruef_url", konfiguration("dpPlusVerifyUrl"))
+            resValue("string", "plus_pruef_schluessel", konfiguration("dpPlusPublicKey"))
+        }
+        debug {
+            resValue("string", "dp_app_label", "DokumentenPilot Test")
+            resValue("bool", "dp_testanzeigen", "false")
+            resValue("string", "plus_pruef_url", "")
+            resValue("string", "plus_pruef_schluessel", "")
+        }
     }
 
     buildFeatures {
@@ -40,6 +62,8 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("com.android.billingclient:billing:8.3.0")
+    releaseImplementation("com.google.android.gms:play-services-ads:24.7.0")
+    releaseImplementation("com.google.android.ump:user-messaging-platform:3.2.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.compose.material3:material3:1.3.1")

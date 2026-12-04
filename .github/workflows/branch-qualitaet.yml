@@ -37,7 +37,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Vorinstalliertes Android SDK pruefen
-        run: test -d "$ANDROID_HOME/platforms/android-35" || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35'
+        run: test -d "$ANDROID_HOME/platforms/android-36" || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36'
       - name: Gradle 8.9 einrichten
         uses: gradle/actions/setup-gradle@v4
         with:

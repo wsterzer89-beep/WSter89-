@@ -6,4 +6,13 @@
     <string name="family_plus_price_loading">Preis bei Google Play wird geladen …</string>
     <string name="family_plus_price_unknown">Der lokale Google-Play-Preis ist derzeit nicht verfügbar. Vorgesehener Preis in Deutschland: einmalig 3,99 € pro Nutzer, ohne monatliche Kosten.</string>
     <string name="family_plus_unavailable">Kauf und Wiederherstellung sind in diesem Build noch nicht verfügbar.</string>
+    <string name="plus_buy">Plus kaufen</string>
+    <string name="plus_restore">Kauf wiederherstellen</string>
+    <string name="plus_checking">Kauf wird geprüft …</string>
+    <string name="plus_free">Kein gültiger Plus-Kauf gefunden.</string>
+    <string name="plus_active">Plus ist aktiv.</string>
+    <string name="plus_pending">Der Kauf ist noch ausstehend.</string>
+    <string name="plus_cancelled">Kauf abgebrochen.</string>
+    <string name="plus_revoked">Die Plus-Freischaltung wurde widerrufen.</string>
+    <string name="plus_ads_privacy">Werbe-Datenschutz</string>
 </resources>

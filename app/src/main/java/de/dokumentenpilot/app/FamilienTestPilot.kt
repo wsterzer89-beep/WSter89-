@@ -42,7 +42,7 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
                 val peer = try { server.annehmen(scope) } catch (_: SocketTimeoutException) { continue }
                 netz.pruefen()
                 server.close()
-                return FamilienTestProtokoll.senden(peer, sitzung, ::aktiv, vertrauen, freigegebeneIds = { fingerprint -> freigaben.sichtbareTestdokumente(fingerprint).map { it.id }.toSet() }, pdfEmpfangen = pdfEmpfangen, weitereAufnahme = weitereAufnahme, archiv = archiv) { lokal, partner -> aktiv() && bestaetigen(lokal, partner) && aktiv() }
+                return FamilienTestProtokoll.senden(peer, sitzung, ::aktiv, vertrauen, freigegebeneIds = { fingerprint -> freigaben.sichtbareTestdokumente(fingerprint).map { it.id }.toSet() }, pdfEmpfangen = pdfEmpfangen, weitereAufnahme = weitereAufnahme, archiv = archiv, lizenz = FamilienLizenz.fuerVerbindung(app)) { lokal, partner -> aktiv() && bestaetigen(lokal, partner) && aktiv() }
             }
             return false
         } finally { close() }
@@ -54,7 +54,7 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
             val einladung = FamilienTestEinladungFormat.lesen(code) ?: return null
             if (!scope.aktiv()) return null
             val peer = FamilienTestVerbindung.verbinden(einladung, scope, wlan())
-            return FamilienTestProtokoll.empfangen(peer, einladung, ::aktiv, vertrauen, pdfEmpfangen = pdfEmpfangen, freigegebeneIds = { fingerprint -> freigaben.sichtbareTestdokumente(fingerprint).map { it.id }.toSet() }, weitereAufnahme = weitereAufnahme, archiv = archiv) { lokal, partner -> aktiv() && bestaetigen(lokal, partner) && aktiv() }
+            return FamilienTestProtokoll.empfangen(peer, einladung, ::aktiv, vertrauen, pdfEmpfangen = pdfEmpfangen, freigegebeneIds = { fingerprint -> freigaben.sichtbareTestdokumente(fingerprint).map { it.id }.toSet() }, weitereAufnahme = weitereAufnahme, archiv = archiv, lizenz = FamilienLizenz.fuerVerbindung(app)) { lokal, partner -> aktiv() && bestaetigen(lokal, partner) && aktiv() }
                 ?.takeIf { aktiv() }
         } finally { close() }
     }
@@ -77,7 +77,7 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
                 try {
                     val erfolgreich = runCatching {
                         FamilienTestProtokoll.wiederverbinden(verbindung, true, null, ::aktiv, vertrauen, archiv,
-                            zugelassen = zugelassen) { peer ->
+                            zugelassen = zugelassen, lizenz = FamilienLizenz.fuerVerbindung(app)) { peer ->
                             if (hintergrund) FamilienWlanDiagnose.ereignis("AUTH_OK")
                             archivPeers[verbindung] = peer
                             verbunden(peer)
@@ -137,7 +137,7 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
                 val erfolgreich = runCatching {
                     val verbindung = FamilienTestVerbindung.verbinden(ziel.einladung, scope, netz)
                     FamilienTestProtokoll.wiederverbinden(verbindung, false, geraet, ::aktiv, vertrauen, archiv,
-                        verweigert = { peer ->
+                        lizenz = FamilienLizenz.fuerVerbindung(app), verweigert = { peer ->
                             FamilienSynchronbestand(app).entfernen(peer)
                             FamilienWlanEndpunkte.entfernen(peer)
                         }) { peer ->

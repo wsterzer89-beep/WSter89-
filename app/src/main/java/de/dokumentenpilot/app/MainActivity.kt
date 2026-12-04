@@ -975,6 +975,9 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        plusHintergrundPruefung?.close()
+        plusHintergrundPruefung = null
+        plusWerbung.freigeben(false)
         unregisterReceiver(bildschirmAus)
         sperrHandler.removeCallbacks(sperrAuftrag)
         assistentFenster.schliessen()
@@ -1000,9 +1003,34 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    private var plusHintergrundPruefung: PlusPlayPreis? = null
+    private var plusZuletztGeprueft = -1L
+    private val plusWerbung by lazy { PlusTestWerbung(this) }
+
+    private fun plusPruefen() {
+        if (FamilienLizenzBuild.geraetetestErlaubt(this) || plusHintergrundPruefung != null) return
+        val jetzt = android.os.SystemClock.elapsedRealtime()
+        if (plusZuletztGeprueft >= 0L && jetzt - plusZuletztGeprueft < 60_000L) return
+        val play = PlusPlayPreis(this) { zustand ->
+            if (zustand != PlusPlayPreis.Zustand.PRUEFT) {
+                plusHintergrundPruefung?.close()
+                plusHintergrundPruefung = null
+                plusWerbung.freigeben(zustand == PlusPlayPreis.Zustand.FREI)
+            }
+        }
+        if (!play.konfiguriert) {
+            play.close()
+            return
+        }
+        plusHintergrundPruefung = play
+        plusZuletztGeprueft = jetzt
+        play.wiederherstellen()
+    }
+
     override fun onResume() {
         super.onResume()
         appImVordergrund = true
+        plusPruefen()
         OcrHintergrundDienst.beobachter = ocrBeobachter
         OcrHintergrundDienst.hinweis = { if (entsperrt && appImVordergrund) meldung(getString(it)) }
         familienTeilen = false
@@ -1732,6 +1760,9 @@ class MainActivity : Activity() {
         })
 
         layout.addView(dunkelblauerButton(getString(R.string.ocr_settings)) { ocrEinstellungenAnzeigen() })
+        if (plusWerbung.datenschutzVerfuegbar()) layout.addView(
+            dunkelblauerButton(getString(R.string.plus_ads_privacy)) { plusWerbung.datenschutzAnzeigen() }
+        )
 
         layout.addView(
             dunkelblauerButton("← " + getString(R.string.settings_back)) {
@@ -1994,17 +2025,35 @@ class MainActivity : Activity() {
             setPadding(0, dp(12), 0, dp(8))
         }
         inhalt.addView(preis)
-        inhalt.addView(TextView(this).apply {
-            setTextColor(sekundaerTextfarbe)
-            text = getString(R.string.family_plus_unavailable)
-        })
+        val lizenzStatus = TextView(this).apply { setTextColor(sekundaerTextfarbe) }
+        inhalt.addView(lizenzStatus)
+        val play = PlusPlayPreis(this) { zustand ->
+            lizenzStatus.text = getString(when (zustand) {
+                PlusPlayPreis.Zustand.PRUEFT -> R.string.plus_checking
+                PlusPlayPreis.Zustand.FREI -> R.string.plus_free
+                PlusPlayPreis.Zustand.AKTIV -> R.string.plus_active
+                PlusPlayPreis.Zustand.AUSSTEHEND -> R.string.plus_pending
+                PlusPlayPreis.Zustand.ABGEBROCHEN -> R.string.plus_cancelled
+                PlusPlayPreis.Zustand.WIDERRUFEN -> R.string.plus_revoked
+                PlusPlayPreis.Zustand.NICHT_VERFUEGBAR -> R.string.family_plus_unavailable
+            })
+        }
+        lizenzStatus.text = getString(R.string.family_plus_unavailable)
+        val kaufen = dunkelblauerButton(getString(R.string.plus_buy)) { play.kaufen(this) }
+        if (play.konfiguriert) {
+            kaufen.isEnabled = false
+            inhalt.addView(kaufen)
+            inhalt.addView(dunkelblauerButton(getString(R.string.plus_restore)) { play.wiederherstellen() })
+        }
         val dialog = AlertDialog.Builder(this).setTitle(R.string.family_plus_title).setView(inhalt)
             .setNegativeButton(android.R.string.cancel, null).familienSicherAnzeigen()
-        val play = PlusPlayPreis(this)
         dialog.setOnDismissListener { play.close() }
         play.laden { wert ->
-            if (dialog.isShowing) preis.text = if (wert == null) getString(R.string.family_plus_price_unknown)
-                else getString(R.string.family_plus_price, wert)
+            if (dialog.isShowing) {
+                preis.text = if (wert == null) getString(R.string.family_plus_price_unknown)
+                    else getString(R.string.family_plus_price, wert)
+                kaufen.isEnabled = wert != null
+            }
         }
     }
 
@@ -5018,6 +5067,7 @@ class MainActivity : Activity() {
                     .setNegativeButton(R.string.home_cancel, null).sitzungDialogAnzeigen()
             })
         })
+        plusWerbung.aufStartseite(layout)
         setContentView(layout)
     }
 
@@ -5958,7 +6008,7 @@ class MainActivity : Activity() {
                         uris.add(
                             FileProvider.getUriForFile(
                                 this,
-                                "de.dokumentenpilot.app.fileprovider",
+                                "$packageName.fileprovider",
                                 datei
                             )
                         )
@@ -6041,7 +6091,7 @@ class MainActivity : Activity() {
 
                     val uri = FileProvider.getUriForFile(
                         this,
-                        "de.dokumentenpilot.app.fileprovider",
+                        "$packageName.fileprovider",
                         pdfDatei
                     )
 

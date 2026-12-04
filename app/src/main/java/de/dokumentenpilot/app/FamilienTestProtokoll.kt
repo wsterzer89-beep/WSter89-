@@ -8,18 +8,20 @@ import javax.net.ssl.SSLSocket
 /** One exchange per socket. Confirmation callbacks must obtain explicit local consent.
  * Caller must close the socket on cancellation, backgrounding or session deadline.
  */
+internal typealias FamilienLizenzAustausch = (DataInputStream, DataOutputStream, String) -> (() -> Boolean)?
+
 internal object FamilienTestProtokoll {
     private const val VERSION = 14
     private const val MAX_DATEN = 256
     private const val OK = 1
 
-    fun senden(peer: SSLSocket, sitzung: FamilienTestSitzung, aktiv: () -> Boolean = { true }, vertrauen: FamilienGeraeteVertrauen? = null, lokaleIdentitaet: FamilienGeraeteIdentitaet = FamilienGeraeteIdentitaet.laden(), freigegebeneIds: ((String) -> Set<String>)? = null, pdfEmpfangen: ((String, ByteArray) -> Unit)? = null, weitereAufnahme: Boolean = false, archiv: FamilienArchivAustausch? = null, bestaetigen: (String, String) -> Boolean): Boolean {
+    fun senden(peer: SSLSocket, sitzung: FamilienTestSitzung, aktiv: () -> Boolean = { true }, vertrauen: FamilienGeraeteVertrauen? = null, lokaleIdentitaet: FamilienGeraeteIdentitaet = FamilienGeraeteIdentitaet.laden(), freigegebeneIds: ((String) -> Set<String>)? = null, pdfEmpfangen: ((String, ByteArray) -> Unit)? = null, weitereAufnahme: Boolean = false, archiv: FamilienArchivAustausch? = null, lizenz: FamilienLizenzAustausch? = null, bestaetigen: (String, String) -> Boolean): Boolean {
         try {
             check(peer.session.protocol == "TLSv1.3")
             peer.soTimeout = 150000
             val input = DataInputStream(peer.inputStream)
             val output = DataOutputStream(peer.outputStream)
-            if (input.readUnsignedByte() != VERSION) return false
+            if (input.readUnsignedByte() != if (lizenz == null) VERSION else VERSION + 1) return false
             val token = ByteArray(32)
             val angenommen = try {
                 input.readFully(token)
@@ -29,6 +31,7 @@ internal object FamilienTestProtokoll {
             output.writeByte(OK)
             output.flush()
             val fingerprint = identitaet(input, output, true, aktiv, lokaleIdentitaet, peer) ?: return false
+            val lizenzAktiv = lizenz?.let { it(input, output, fingerprint) ?: return false } ?: { true }
             if ((if (weitereAufnahme) vertrauen?.aufnahmeStatus(fingerprint) else vertrauen?.status(fingerprint)) == FamilienGeraeteVertrauen.Status.ABGELEHNT) return false
             if (!bestaetigen(lokaleIdentitaet.fingerprint, fingerprint) || input.readUnsignedByte() != OK || !sitzung.bestaetigen()) return false
             if (!aktiv() || (if (weitereAufnahme) vertrauen?.aufnahmeStatus(fingerprint) else vertrauen?.status(fingerprint)) == FamilienGeraeteVertrauen.Status.ABGELEHNT) return false
@@ -52,7 +55,7 @@ internal object FamilienTestProtokoll {
             if (!aktiv() || vertrauen?.status(fingerprint) == FamilienGeraeteVertrauen.Status.ABGELEHNT) return false
             output.writeByte(OK)
             output.flush()
-            if (!archivAustauschen(input, output, fingerprint, true, archiv, vertrauen, aktiv) { peer.soTimeout = it }) return false
+            if (!archivAustauschen(input, output, fingerprint, true, archiv, vertrauen, { aktiv() && lizenzAktiv() }) { peer.soTimeout = it }) return false
             return aktiv() &&
                 vertrauen?.status(fingerprint) != FamilienGeraeteVertrauen.Status.ABGELEHNT
         } finally {
@@ -62,7 +65,7 @@ internal object FamilienTestProtokoll {
     }
 
     fun empfangen(peer: SSLSocket, einladung: FamilienTestEinladungFormat.Einladung,
-                  aktiv: () -> Boolean = { true }, vertrauen: FamilienGeraeteVertrauen? = null, lokaleIdentitaet: FamilienGeraeteIdentitaet = FamilienGeraeteIdentitaet.laden(), pdfEmpfangen: ((String, ByteArray) -> Unit)? = null, freigegebeneIds: ((String) -> Set<String>)? = null, weitereAufnahme: Boolean = false, archiv: FamilienArchivAustausch? = null, bestaetigen: (String, String) -> Boolean): String? {
+                  aktiv: () -> Boolean = { true }, vertrauen: FamilienGeraeteVertrauen? = null, lokaleIdentitaet: FamilienGeraeteIdentitaet = FamilienGeraeteIdentitaet.laden(), pdfEmpfangen: ((String, ByteArray) -> Unit)? = null, freigegebeneIds: ((String) -> Set<String>)? = null, weitereAufnahme: Boolean = false, archiv: FamilienArchivAustausch? = null, lizenz: FamilienLizenzAustausch? = null, bestaetigen: (String, String) -> Boolean): String? {
         try {
             check(peer.session.protocol == "TLSv1.3")
             FamilienTestEinladungFormat.kodieren(einladung)
@@ -71,12 +74,13 @@ internal object FamilienTestProtokoll {
             val output = DataOutputStream(peer.outputStream)
             val token = Base64.getUrlDecoder().decode(einladung.token)
             try {
-                output.writeByte(VERSION)
+                output.writeByte(if (lizenz == null) VERSION else VERSION + 1)
                 output.write(token)
                 output.flush()
             } finally { token.fill(0) }
             if (input.readUnsignedByte() != OK) return null
             val fingerprint = identitaet(input, output, false, aktiv, lokaleIdentitaet, peer) ?: return null
+            val lizenzAktiv = lizenz?.let { it(input, output, fingerprint) ?: return null } ?: { true }
             if ((if (weitereAufnahme) vertrauen?.aufnahmeStatus(fingerprint) else vertrauen?.status(fingerprint)) == FamilienGeraeteVertrauen.Status.ABGELEHNT || !bestaetigen(lokaleIdentitaet.fingerprint, fingerprint)) return null
             output.writeByte(OK)
             output.flush()
@@ -101,7 +105,7 @@ internal object FamilienTestProtokoll {
             if (!pdfSenden(output, eigeneIds, fingerprint, aktiv, vertrauen, freigegebeneIds)) return null
             output.flush()
             if (input.readUnsignedByte() != OK) return null
-            if (!archivAustauschen(input, output, fingerprint, false, archiv, vertrauen, aktiv) { peer.soTimeout = it }) return null
+            if (!archivAustauschen(input, output, fingerprint, false, archiv, vertrauen, { aktiv() && lizenzAktiv() }) { peer.soTimeout = it }) return null
             return (if (liste.isEmpty()) text else text + "\n\nFreigegebene Testdokumente:\n" + liste.joinToString("\n")).takeIf { aktiv() && vertrauen?.status(fingerprint) != FamilienGeraeteVertrauen.Status.ABGELEHNT }
         } finally { peer.close() }
     }
@@ -113,21 +117,24 @@ internal object FamilienTestProtokoll {
         lokalesGeraet: FamilienGeraeteIdentitaet = FamilienGeraeteIdentitaet.laden(),
         zugelassen: (String) -> Boolean = { true },
         verweigert: (String) -> Unit = {},
+        lizenz: FamilienLizenzAustausch? = null,
         verbunden: (String) -> Unit = {}
     ): Boolean = peer.use {
         check(peer.session.protocol == "TLSv1.3")
         peer.soTimeout = 5_000
         val input = DataInputStream(peer.inputStream)
         val output = DataOutputStream(peer.outputStream)
-        output.writeUTF("DokumentenPilot/WLAN-Archiv/2")
+        val protokoll = if (lizenz == null) "DokumentenPilot/WLAN-Archiv/2" else "DokumentenPilot/WLAN-Archiv/3"
+        output.writeUTF(protokoll)
         output.flush()
-        if (input.readUTF() != "DokumentenPilot/WLAN-Archiv/2") return false
+        if (input.readUTF() != protokoll) return false
         val fingerprint = identitaet(input, output, server, aktiv,
-            lokalesGeraet, peer, "DokumentenPilot/WLAN-Archiv/2") ?: run {
+            lokalesGeraet, peer, protokoll) ?: run {
             FamilienWlanDiagnose.ereignis("AUTH_IDENTITAET_ABGELEHNT")
             return false
         }
-        fun erlaubt() = aktiv() && vertrauen.status(fingerprint) == FamilienGeraeteVertrauen.Status.BESTAETIGT && zugelassen(fingerprint)
+        val lizenzAktiv = lizenz?.let { it(input, output, fingerprint) ?: return false } ?: { true }
+        fun erlaubt() = aktiv() && lizenzAktiv() && vertrauen.status(fingerprint) == FamilienGeraeteVertrauen.Status.BESTAETIGT && zugelassen(fingerprint)
         val lokal = erlaubt() && (erwartet == null || erwartet == fingerprint)
         output.writeBoolean(lokal)
         output.flush()

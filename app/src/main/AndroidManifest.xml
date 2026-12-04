@@ -25,7 +25,7 @@
         android:usesCleartextTraffic="false"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        android:label="DokumentenPilot"
+        android:label="@string/dp_app_label"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
         <activity
@@ -89,12 +89,12 @@
                 android:resource="@xml/kamera_paths" />
         </provider>
         <provider android:name=".FamilienKopieProvider"
-            android:authorities="de.dokumentenpilot.app.familienkopie"
+            android:authorities="${applicationId}.familienkopie"
             android:exported="false" android:grantUriPermissions="true" />
 
         <provider
             android:name=".TemporaerePdfProvider"
-            android:authorities="de.dokumentenpilot.app.fileprovider"
+            android:authorities="${applicationId}.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true">
 

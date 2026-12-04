@@ -6,4 +6,13 @@
     <string name="family_plus_price_loading">Pobieranie ceny z Google Play…</string>
     <string name="family_plus_price_unknown">Lokalna cena Google Play jest niedostępna. Planowana cena w Niemczech to jednorazowa opłata 3,99 € za użytkownika, bez opłat miesięcznych.</string>
     <string name="family_plus_unavailable">Kupowanie ani przywracanie zakupów nie jest jeszcze dostępne w tej wersji.</string>
+    <string name="plus_buy">Kup Plus</string>
+    <string name="plus_restore">Przywróć zakup</string>
+    <string name="plus_checking">Sprawdzanie zakupu…</string>
+    <string name="plus_free">Nie znaleziono ważnego zakupu Plus.</string>
+    <string name="plus_active">Plus jest aktywny.</string>
+    <string name="plus_pending">Zakup jest w toku.</string>
+    <string name="plus_cancelled">Zakup anulowany.</string>
+    <string name="plus_revoked">Dostęp do Plus został cofnięty.</string>
+    <string name="plus_ads_privacy">Prywatność reklam</string>
 </resources>

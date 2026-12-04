@@ -6,4 +6,13 @@
     <string name="family_plus_price_loading">Google Play fiyatı yükleniyor…</string>
     <string name="family_plus_price_unknown">Yerel Google Play fiyatı şu anda kullanılamıyor. Almanya için planlanan ücret kullanıcı başına tek seferlik 3,99 €, aylık ücret yok.</string>
     <string name="family_plus_unavailable">Bu sürümde satın alma ve geri yükleme henüz kullanılamıyor.</string>
+    <string name="plus_buy">Plus satın al</string>
+    <string name="plus_restore">Satın alımı geri yükle</string>
+    <string name="plus_checking">Satın alım denetleniyor…</string>
+    <string name="plus_free">Geçerli Plus satın alımı bulunamadı.</string>
+    <string name="plus_active">Plus etkin.</string>
+    <string name="plus_pending">Satın alım beklemede.</string>
+    <string name="plus_cancelled">Satın alım iptal edildi.</string>
+    <string name="plus_revoked">Plus yetkisi iptal edildi.</string>
+    <string name="plus_ads_privacy">Reklam gizliliği</string>
 </resources>

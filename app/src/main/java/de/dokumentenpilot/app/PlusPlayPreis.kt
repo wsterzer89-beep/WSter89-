@@ -1,61 +1,152 @@
 package de.dokumentenpilot.app
 
+import android.app.Activity
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import com.android.billingclient.api.BillingClient
-import com.android.billingclient.api.BillingClientStateListener
-import com.android.billingclient.api.BillingResult
-import com.android.billingclient.api.PendingPurchasesParams
-import com.android.billingclient.api.QueryProductDetailsParams
+import com.android.billingclient.api.*
+import java.util.concurrent.Executors
 
-/** Read-only Play catalogue query. There is deliberately no purchase launch in this build. */
-internal class PlusPlayPreis(context: Context) : AutoCloseable {
+internal class PlusPlayPreis(context: Context, private val status: (Zustand) -> Unit) : AutoCloseable {
+    enum class Zustand { PRUEFT, FREI, AKTIV, AUSSTEHEND, ABGEBROCHEN, WIDERRUFEN, NICHT_VERFUEGBAR }
+
     private val handler = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor()
+    private val dienst = PlusPruefdienst(context)
+    val konfiguriert get() = dienst.konfiguriert
+    private var geschlossen = false
+    private var arbeitet = false
+    private var produkt: ProductDetails? = null
+    private var angebot: ProductDetails.OneTimePurchaseOfferDetails? = null
     private val client = BillingClient.newBuilder(context.applicationContext)
-        .setListener { _, _ -> }
+        .setListener { result, kaeufe -> handler.post {
+            if (!geschlossen) {
+                when (result.responseCode) {
+                    BillingClient.BillingResponseCode.OK -> bestandAuswerten(kaeufe.orEmpty())
+                    BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> wiederherstellen()
+                    BillingClient.BillingResponseCode.USER_CANCELED -> melden(Zustand.ABGEBROCHEN)
+                    else -> melden(Zustand.NICHT_VERFUEGBAR)
+                }
+            }
+        } }
         .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
         .build()
-    private var geschlossen = false
 
-    fun laden(danach: (String?) -> Unit) {
-        fun fertig(preis: String?) {
+    fun laden(danach: (String?) -> Unit) = verbinden {
+        val artikel = QueryProductDetailsParams.Product.newBuilder().setProductId(FamilienLizenz.PLUS_PRODUKT)
+            .setProductType(BillingClient.ProductType.INAPP).build()
+        client.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(listOf(artikel)).build()) {
+                antwort, daten ->
             handler.post {
                 if (!geschlossen) {
-                    close()
-                    danach(preis)
+                    produkt = daten.productDetailsList.singleOrNull { it.productId == FamilienLizenz.PLUS_PRODUKT }
+                        .takeIf { antwort.responseCode == BillingClient.BillingResponseCode.OK }
+                    angebot = produkt?.oneTimePurchaseOfferDetailsList?.singleOrNull()
+                    danach(angebot?.formattedPrice)
                 }
             }
         }
-        handler.postDelayed({ fertig(null) }, 8_000L)
-        runCatching {
-            client.startConnection(object : BillingClientStateListener {
-                override fun onBillingServiceDisconnected() = fertig(null)
+        if (konfiguriert) wiederherstellen()
+    }
 
-                override fun onBillingSetupFinished(result: BillingResult) {
-                    if (result.responseCode != BillingClient.BillingResponseCode.OK) {
-                        fertig(null)
-                        return
-                    }
-                    val produkt = QueryProductDetailsParams.Product.newBuilder().setProductId(FamilienLizenz.PLUS_PRODUKT)
-                        .setProductType(BillingClient.ProductType.INAPP).build()
-                    client.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(listOf(produkt)).build()) {
-                            antwort, daten ->
-                        val preis = if (antwort.responseCode == BillingClient.BillingResponseCode.OK) {
-                            daten.productDetailsList.singleOrNull { it.productId == FamilienLizenz.PLUS_PRODUKT }
-                                ?.oneTimePurchaseOfferDetailsList?.singleOrNull()?.formattedPrice
-                        } else null
-                        fertig(preis)
-                    }
+    private fun verbinden(aktion: () -> Unit) {
+        if (geschlossen) return
+        if (client.isReady) {
+            aktion()
+            return
+        }
+        client.startConnection(object : BillingClientStateListener {
+            override fun onBillingServiceDisconnected() { handler.post { melden(Zustand.NICHT_VERFUEGBAR) } }
+            override fun onBillingSetupFinished(result: BillingResult) {
+                handler.post {
+                    if (!geschlossen && result.responseCode == BillingClient.BillingResponseCode.OK) aktion()
+                    else melden(Zustand.NICHT_VERFUEGBAR)
                 }
+            }
+        })
+    }
+
+    fun wiederherstellen() {
+        if (!konfiguriert || arbeitet) return
+        arbeitet = true
+        status(Zustand.PRUEFT)
+        verbinden { abfragen { bestandAuswerten(it) } }
+    }
+
+    fun kaufen(activity: Activity) {
+        if (!konfiguriert || arbeitet || produkt == null || angebot == null) return
+        arbeitet = true
+        status(Zustand.PRUEFT)
+        verbinden {
+            abfragen { bestand ->
+                if (bestand.any { FamilienLizenz.PLUS_PRODUKT in it.products }) bestandAuswerten(bestand)
+                else {
+                    val parameter = BillingFlowParams.ProductDetailsParams.newBuilder()
+                        .setProductDetails(checkNotNull(produkt))
+                        .setOfferToken(checkNotNull(angebot).offerToken)
+                        .build()
+                    val result = client.launchBillingFlow(activity, BillingFlowParams.newBuilder()
+                        .setProductDetailsParamsList(listOf(parameter)).build())
+                    if (result.responseCode == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) bestandAuswerten(bestand, erneut = true)
+                    else if (result.responseCode != BillingClient.BillingResponseCode.OK) melden(Zustand.NICHT_VERFUEGBAR)
+                }
+            }
+        }
+    }
+
+    private fun abfragen(danach: (List<Purchase>) -> Unit) {
+        client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()) {
+                antwort, bestand ->
+            handler.post {
+                if (!geschlossen && antwort.responseCode == BillingClient.BillingResponseCode.OK) danach(bestand)
+                else melden(Zustand.NICHT_VERFUEGBAR)
+            }
+        }
+    }
+
+    private fun bestandAuswerten(bestand: List<Purchase>, erneut: Boolean = false) {
+        if (erneut) {
+            arbeitet = false
+            wiederherstellen()
+            return
+        }
+        val passende = bestand.filter { FamilienLizenz.PLUS_PRODUKT in it.products }
+        val kauf = passende.firstOrNull { it.purchaseState == Purchase.PurchaseState.PURCHASED }
+        if (kauf == null) {
+            val vorher = dienst.nachweis() != null
+            val entfernt = !vorher || dienst.widerrufen()
+            melden(when {
+                !entfernt -> Zustand.NICHT_VERFUEGBAR
+                passende.any { it.purchaseState == Purchase.PurchaseState.PENDING } -> Zustand.AUSSTEHEND
+                vorher -> Zustand.WIDERRUFEN
+                else -> Zustand.FREI
             })
-        }.onFailure { fertig(null) }
+            return
+        }
+        arbeitet = true
+        worker.execute {
+            val ergebnis = dienst.pruefen(kauf.purchaseToken)
+            handler.post {
+                if (!geschlossen) when (ergebnis) {
+                    PlusPruefdienst.Ergebnis.PLUS -> melden(Zustand.AKTIV)
+                    PlusPruefdienst.Ergebnis.WIDERRUFEN -> melden(Zustand.WIDERRUFEN)
+                    PlusPruefdienst.Ergebnis.NICHT_VERFUEGBAR ->
+                        melden(if (dienst.nachweis() != null) Zustand.AKTIV else Zustand.NICHT_VERFUEGBAR)
+                }
+            }
+        }
+    }
+
+    private fun melden(zustand: Zustand) {
+        arbeitet = false
+        if (!geschlossen) status(zustand)
     }
 
     override fun close() {
         if (geschlossen) return
         geschlossen = true
         handler.removeCallbacksAndMessages(null)
+        worker.shutdownNow()
         client.endConnection()
     }
 }
