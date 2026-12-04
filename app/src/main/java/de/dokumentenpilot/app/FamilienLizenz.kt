@@ -16,8 +16,7 @@ internal object FamilienLizenz {
             output.writeUTF(dienst.nachweis().orEmpty())
             output.flush()
             val nachweis = input.readUTF()
-            val gueltig = { dienst.nachweis() != null && dienst.gegenstelleGueltig(nachweis, peer) }
-            gueltig.takeIf { it() }
+            dienst.sitzungPruefung(nachweis, peer)
         }
     }
 }

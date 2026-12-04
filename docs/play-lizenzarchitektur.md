@@ -1,5 +1,7 @@
 # Play-Lizenzarchitektur für den Familienbereich
 
+Die nachfolgende Beschreibung dokumentiert die ursprüngliche Phase 1. Der aktuelle Stand und die Konsolenschritte stehen unter [Phase 2](play-console-phase-2.md).
+
 Auf dem Entwicklungsbranch und dem vorhandenen Play-Store-Vorbereitungsbranch gibt es keine produktive Play-Kaufprüfung. `FamilienLizenz` ist der zentrale Einstieg für die Produktkennung und die Build-Sperre der Familienfunktionen. Der Debug-Build behält seine Gerätetestfreischaltung. Die Release-Implementierung enthält ausschließlich eine Sperre. Familienoberfläche, Deep Links, lokaler Dienst sowie Client- und Server-Einstiege verwenden dieselbe Sperre. Individuelle Archivberechtigungen werden weiterhin separat geprüft.
 
 ## Freigabevertrag für eine spätere produktive Anbindung

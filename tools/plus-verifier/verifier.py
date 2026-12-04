@@ -33,11 +33,13 @@ def purchase_status(purchase):
     if len(items) != 1 or items[0].get("productId") != PRODUCT:
         return "invalid"
     offer = items[0].get("productOfferDetails", {})
+    if offer.get("refundableQuantity") == 0:
+        return "revoked"
     if offer.get("consumptionState") != "CONSUMPTION_STATE_YET_TO_BE_CONSUMED":
         return "invalid"
-    if offer.get("rentOfferDetails") or offer.get("preorderOfferDetails"):
+    if "rentOfferDetails" in offer or "preorderOfferDetails" in offer:
         return "invalid"
-    if "testPurchaseContext" not in purchase:
+    if purchase.get("testPurchaseContext", {}).get("fopType") != "TEST":
         return "invalid"
     ack = purchase.get("acknowledgementState")
     if ack == "ACKNOWLEDGEMENT_STATE_PENDING":
@@ -64,6 +66,16 @@ def verify():
         device = base64.b64decode(body.get("devicePublicKey"), validate=True)
         key = serialization.load_der_public_key(device)
         if not isinstance(key, ec.EllipticCurvePublicKey) or not isinstance(key.curve, ec.SECP256R1):
+            return "", 400
+        timestamp = body.get("timeMillis")
+        if type(timestamp) is not int or abs(int(time.time() * 1000) - timestamp) > 5 * 60_000:
+            return "", 400
+        token_hash = base64.b64encode(hashlib.sha256(token.encode("ascii")).digest()).decode("ascii")
+        proof = base64.b64decode(body.get("deviceProof"), validate=True)
+        try:
+            key.verify(proof, f"DPPLUS-ANFRAGE1|{timestamp}|{token_hash}".encode("ascii"),
+                       ec.ECDSA(hashes.SHA256()))
+        except Exception:
             return "", 400
         with open(os.environ["DP_PLUS_SIGNING_KEY_FILE"], "rb") as private:
             signing_key = serialization.load_pem_private_key(private.read(), password=None)

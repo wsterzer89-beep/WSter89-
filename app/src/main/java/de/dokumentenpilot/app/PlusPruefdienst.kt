@@ -28,7 +28,10 @@ internal class PlusPruefdienst(context: Context) {
 
     enum class Ergebnis { PLUS, WIDERRUFEN, NICHT_VERFUEGBAR }
 
-    fun nachweis(): String? {
+    private data class VerifizierterStand(val wert: String, val zeit: Long)
+    fun nachweis(): String? = verifizierterStand()?.wert
+
+    private fun verifizierterStand(): VerifizierterStand? {
         val pruefKey = key ?: return null
         return runCatching {
             val stand = JSONObject(speicher.lesen("plus") ?: return null)
@@ -39,12 +42,17 @@ internal class PlusPruefdienst(context: Context) {
             val lokalesGeraet = FamilienGeraeteIdentitaet.laden().fingerprint
             val wert = stand.getString("nachweis")
             val jetzt = maxOf(System.currentTimeMillis(), stand.getLong("zeit") + (zeit - zuletzt))
-            wert.takeIf { PlusNachweis.pruefen(it, pruefKey, app.packageName, lokalesGeraet, jetzt) != null }
+            if (PlusNachweis.pruefen(wert, pruefKey, app.packageName, lokalesGeraet, jetzt) == null) null
+            else VerifizierterStand(wert, jetzt)
         }.getOrNull()
     }
 
-    fun gegenstelleGueltig(wert: String, peer: String): Boolean =
-        key?.let { PlusNachweis.pruefen(wert, it, app.packageName, peer, System.currentTimeMillis()) } != null
+    fun sitzungPruefung(wert: String, peer: String): (() -> Boolean)? {
+        val pruefKey = key ?: return null
+        val lokal = verifizierterStand() ?: return null
+        val gegenstelle = PlusNachweis.pruefen(wert, pruefKey, app.packageName, peer, lokal.zeit) ?: return null
+        return { verifizierterStand()?.zeit?.let { it in gegenstelle.ausgestellt until gegenstelle.ende } == true }
+    }
 
     fun widerrufen(): Boolean = runCatching { speicher.speichern("plus", null) }.getOrDefault(false)
 
@@ -61,8 +69,13 @@ internal class PlusPruefdienst(context: Context) {
                 verbindung.requestMethod = "POST"
                 verbindung.doOutput = true
                 verbindung.setRequestProperty("Content-Type", "application/json")
+                val zeit = System.currentTimeMillis()
+                val hash = java.security.MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8))
+                val belegt = "DPPLUS-ANFRAGE1|$zeit|" + Base64.getEncoder().encodeToString(hash)
+                val beweis = geraet.signiere(belegt.toByteArray(Charsets.US_ASCII))
                 val daten = JSONObject().put("packageName", app.packageName).put("productId", FamilienLizenz.PLUS_PRODUKT)
                     .put("purchaseToken", token).put("devicePublicKey", Base64.getEncoder().encodeToString(geraet.publicKey))
+                    .put("timeMillis", zeit).put("deviceProof", Base64.getEncoder().encodeToString(beweis))
                 verbindung.outputStream.use { it.write(daten.toString().toByteArray(Charsets.UTF_8)) }
                 when (verbindung.responseCode) {
                     410 -> {
