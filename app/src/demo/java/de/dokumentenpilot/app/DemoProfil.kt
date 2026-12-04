@@ -75,17 +75,22 @@ internal object DemoProfil {
         val bestand = belege.map { it.id to it.titel }
         FamilienArchivDaten.indexSpeichern(context, bestand)
         val punkte = listOf(
-            UnterlagenAnforderung("Gehaltsabrechnungen", 3, true),
-            UnterlagenAnforderung("Einkommensteuerbescheid", 3, true, titel = "Steuerbescheide der letzten drei Jahre"),
-            UnterlagenAnforderung("Baugenehmigung", 1, false),
-            UnterlagenAnforderung("Kontoauszüge", 3, true),
             UnterlagenAnforderung("Energieausweis", 1, false),
-            UnterlagenAnforderung("Grundbuchauszug", 1, false)
+            UnterlagenAnforderung("Steuerbescheid", 3, true, titel = "Steuerbescheide der letzten drei Jahre"),
+            UnterlagenAnforderung("Baugenehmigung", 1, false),
+            UnterlagenAnforderung("Gehaltsabrechnungen", 3, true),
+            UnterlagenAnforderung("Kontoauszüge", 3, true),
+            UnterlagenAnforderung("Grundbuchauszug", 2, false, titel = "Grundbuchauszüge für beide Flurstücke")
         )
-        val zugeordnet = AssistentSuche.unterlagenZusammenstellen(bestand, belege.associate { it.id to it.text }, punkte)
-        UnterlagenMappen(context).speichern(listOf(UnterlagenMappe(MAPPE, "Baufinanzierung",
-            zugeordnet.map { it.first }.toMutableList(), anforderungen = punkte.toMutableList(), anforderungsmappe = true)))
-        familie(context, belege, zugeordnet.map { it.first }.toSet())
+        val texte = belege.associate { it.id to it.text }
+        val mappe = Anforderungsschreiben.berechnen(UnterlagenMappe(MAPPE, "Baufinanzierung",
+            mutableListOf(), anforderungsmappe = true), punkte, bestand, texte)
+        val checkliste = MappenCheckliste(mappe, bestand, texte)
+        check(checkliste.erfuellt > 0)
+        check(checkliste.punkte.any { !it.erfuellt && it.dokumente.isNotEmpty() })
+        check(checkliste.punkte.any { it.dokumente.isEmpty() })
+        UnterlagenMappen(context).speichern(listOf(mappe))
+        familie(context, belege, mappe.dokumentIds.toSet())
         check(status.edit().putBoolean("bereit", true).commit())
     }
 
