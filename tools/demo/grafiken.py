@@ -1,7 +1,7 @@
 """Compose marketing images from unaltered in-app views captured by Android adb."""
 from pathlib import Path
 import argparse
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageStat
 
 ROOT = Path(__file__).resolve().parents[2]
 BRAND = ROOT / "branding/dokumentenpilot"
@@ -46,7 +46,7 @@ def store(name, title, source, output):
     draw.text((76, 365), "DEMO · SYNTHETISCHE BEISPIELE", font=font(23), fill=TEAL)
     with Image.open(source) as screenshot:
         # A uniformly black frame would be a protected/failed capture.
-        assert screenshot.convert("L").entropy() > 2
+        assert ImageStat.Stat(screenshot.convert("L")).stddev[0] > 8, f"Leere Aufnahme: {source}"
         frame(card, screenshot, (95, 475, 890, 1400))
     card.save(output / name, optimize=True)
 
