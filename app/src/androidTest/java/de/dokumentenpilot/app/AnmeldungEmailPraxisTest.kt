@@ -244,8 +244,13 @@ class AnmeldungEmailPraxisTest {
                 } }
                 assertTrue(sichtbareAnsicht { it is android.widget.TextView && it.text.toString() == name })
                 assertFalse(sichtbareAnsicht { it is android.widget.TextView && it.text.contains(titel) })
+                fun zumTestPeer(view: android.view.View): Boolean =
+                    (view.parent as? android.view.ViewGroup)?.let { karte ->
+                        inhalt(karte).filterIsInstance<android.widget.TextView>()
+                            .any { it.text.toString() == name }
+                    } == true
                 warte("direct archive action without mode dialog") { sichtbareAnsicht {
-                    if (it !is android.widget.Button || it.text.toString() != "Archiv öffnen") false
+                    if (it !is android.widget.Button || it.text.toString() != "Archiv öffnen" || !zumTestPeer(it)) false
                     else {
                         it.performClick()
                         assertTrue(fensterInhalte().filterIsInstance<android.widget.TextView>()
@@ -257,7 +262,7 @@ class AnmeldungEmailPraxisTest {
                     it is android.widget.TextView && it.text.toString() == "Archiv mit Löschanfragen und Einreichen öffnen"
                 })
                 warte("cached catalogue remains available during the connection attempt") { sichtbareAnsicht {
-                    it is android.widget.Button && it.text.toString() == "Letzten Bestand ansehen" && it.performClick()
+                    it is android.widget.Button && it.text.toString() == "Letzten Bestand ansehen" && zumTestPeer(it) && it.performClick()
                 } }
                 warte("cached title remains in its details") { sichtbareAnsicht {
                     it is android.widget.TextView && it.text.contains(titel)

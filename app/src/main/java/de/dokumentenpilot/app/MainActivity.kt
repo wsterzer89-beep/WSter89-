@@ -2199,18 +2199,24 @@ class MainActivity : Activity() {
             }
         }
         for ((peer, name) in namen) {
-            inhalt.addView(titelText(name))
+            val karte = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = hintergrund(kartenFarbe, 14f)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+            }
+            karte.addView(titelText(name))
             val verbindung = TextView(this).apply {
                 setTextColor(sekundaerTextfarbe)
                 text = "Verbindung noch nicht geprüft"
             }
             verbindungsstatus[peer] = verbindung
-            inhalt.addView(verbindung)
+            karte.addView(verbindung)
             val zeile = TextView(this).apply { setTextColor(sekundaerTextfarbe) }
             zeilen[peer] = zeile
-            inhalt.addView(zeile)
-            inhalt.addView(dunkelblauerButton("Archiv öffnen") { archivOeffnen(peer) })
-            inhalt.addView(dunkelblauerButton("Letzten Bestand ansehen") { anzeigen(peer, oeffnen = true) })
+            karte.addView(zeile)
+            karte.addView(dunkelblauerButton("Archiv öffnen") { archivOeffnen(peer) })
+            karte.addView(dunkelblauerButton("Letzten Bestand ansehen") { anzeigen(peer, oeffnen = true) })
+            inhalt.addView(karte, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         }
         if (namen.isNotEmpty()) inhalt.addView(dunkelblauerButton("Freigaben aktualisieren") { einplanen(namen.keys) })
         if (namen.isNotEmpty()) {
