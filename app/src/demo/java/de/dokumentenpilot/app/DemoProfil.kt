@@ -123,27 +123,32 @@ internal object DemoProfil {
         }
     }
 
-    private fun pdf(beleg: Beleg): ByteArray = PdfDocument().use { doc ->
-        val seite = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, 1).create())
-        val canvas = seite.canvas
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.color = Color.rgb(10, 35, 57)
-        canvas.drawRect(0f, 0f, 595f, 112f, paint)
-        paint.color = Color.WHITE
-        paint.textSize = 25f
-        paint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        canvas.drawText(beleg.kategorie, 44f, 61f, paint)
-        paint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-        paint.textSize = 12f
-        canvas.drawText("DOKUMENTENPILOT DEMO  /  SYNTHETISCHES BEISPIEL", 44f, 87f, paint)
-        paint.color = Color.rgb(10, 35, 57)
-        paint.textSize = 17f
-        canvas.drawText(beleg.titel, 44f, 170f, paint)
-        paint.textSize = 14f
-        beleg.inhalt.lines().forEachIndexed { i, zeile -> canvas.drawText(zeile, 44f, 225f + i * 27f, paint) }
-        canvas.drawLine(44f, 739f, 551f, 739f, paint)
-        canvas.drawText("Frei erfunden · Nur für Demonstrationszwecke", 44f, 775f, paint)
-        doc.finishPage(seite)
-        ByteArrayOutputStream().also(doc::writeTo).toByteArray()
+    private fun pdf(beleg: Beleg): ByteArray {
+        val doc = PdfDocument()
+        try {
+            val seite = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, 1).create())
+            val canvas = seite.canvas
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            paint.color = Color.rgb(10, 35, 57)
+            canvas.drawRect(0f, 0f, 595f, 112f, paint)
+            paint.color = Color.WHITE
+            paint.textSize = 25f
+            paint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            canvas.drawText(beleg.kategorie, 44f, 61f, paint)
+            paint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            paint.textSize = 12f
+            canvas.drawText("DOKUMENTENPILOT DEMO  /  SYNTHETISCHES BEISPIEL", 44f, 87f, paint)
+            paint.color = Color.rgb(10, 35, 57)
+            paint.textSize = 17f
+            canvas.drawText(beleg.titel, 44f, 170f, paint)
+            paint.textSize = 14f
+            beleg.inhalt.lines().forEachIndexed { i, zeile -> canvas.drawText(zeile, 44f, 225f + i * 27f, paint) }
+            canvas.drawLine(44f, 739f, 551f, 739f, paint)
+            canvas.drawText("Frei erfunden · Nur für Demonstrationszwecke", 44f, 775f, paint)
+            doc.finishPage(seite)
+            return ByteArrayOutputStream().also(doc::writeTo).toByteArray()
+        } finally {
+            doc.close()
+        }
     }
 }
