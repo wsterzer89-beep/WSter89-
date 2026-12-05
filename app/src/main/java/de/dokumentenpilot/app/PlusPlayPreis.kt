@@ -19,11 +19,14 @@ internal class PlusPlayPreis(context: Context, private val status: (Zustand) -> 
     private var produkt: ProductDetails? = null
     private var angebot: ProductDetails.OneTimePurchaseOfferDetails? = null
     private val client = BillingClient.newBuilder(context.applicationContext)
-        .setListener { result, kaeufe -> handler.post {
+        .setListener { result, _ -> handler.post {
             if (!geschlossen) {
                 when (result.responseCode) {
-                    BillingClient.BillingResponseCode.OK -> bestandAuswerten(kaeufe.orEmpty())
-                    BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> wiederherstellen()
+                    BillingClient.BillingResponseCode.OK, BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> {
+                        // Billing callbacks describe the transaction, not the account's complete inventory.
+                        arbeitet = false
+                        wiederherstellen()
+                    }
                     BillingClient.BillingResponseCode.USER_CANCELED -> melden(Zustand.ABGEBROCHEN)
                     else -> melden(Zustand.NICHT_VERFUEGBAR)
                 }
@@ -91,7 +94,10 @@ internal class PlusPlayPreis(context: Context, private val status: (Zustand) -> 
                         .build()
                     val result = client.launchBillingFlow(activity, BillingFlowParams.newBuilder()
                         .setProductDetailsParamsList(listOf(parameter)).build())
-                    if (result.responseCode == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) bestandAuswerten(bestand, erneut = true)
+                    if (result.responseCode == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) {
+                        arbeitet = false
+                        wiederherstellen()
+                    }
                     else if (result.responseCode != BillingClient.BillingResponseCode.OK) melden(Zustand.NICHT_VERFUEGBAR)
                 }
             }
@@ -108,12 +114,7 @@ internal class PlusPlayPreis(context: Context, private val status: (Zustand) -> 
         }
     }
 
-    private fun bestandAuswerten(bestand: List<Purchase>, erneut: Boolean = false) {
-        if (erneut) {
-            arbeitet = false
-            wiederherstellen()
-            return
-        }
+    private fun bestandAuswerten(bestand: List<Purchase>) {
         val passende = bestand.filter { FamilienLizenz.PLUS_PRODUKT in it.products }
         val kauf = passende.firstOrNull { it.purchaseState == Purchase.PurchaseState.PURCHASED }
         if (kauf == null) {

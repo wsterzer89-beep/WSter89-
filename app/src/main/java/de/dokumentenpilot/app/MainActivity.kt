@@ -1043,6 +1043,10 @@ class MainActivity : Activity() {
         if (FamilienLizenzBuild.geraetetestErlaubt(this) || plusHintergrundPruefung != null) return
         val jetzt = android.os.SystemClock.elapsedRealtime()
         if (plusZuletztGeprueft >= 0L && jetzt - plusZuletztGeprueft < 60_000L) return
+        if (!PlusPruefdienst(this).erneuerungFaellig()) {
+            plusWerbung.freigeben(false)
+            return
+        }
         val play = PlusPlayPreis(this) { zustand ->
             if (zustand != PlusPlayPreis.Zustand.PRUEFT) {
                 plusHintergrundPruefung?.close()
@@ -1067,6 +1071,7 @@ class MainActivity : Activity() {
             return
         }
         plusPruefen()
+        plusWerbung.imVordergrund(true)
         OcrHintergrundDienst.beobachter = ocrBeobachter
         OcrHintergrundDienst.hinweis = { if (entsperrt && appImVordergrund) meldung(getString(it)) }
         familienTeilen = false
@@ -1107,6 +1112,16 @@ class MainActivity : Activity() {
         }
         if (entsperrt && familienGeteiltSeite && familienPilot == null) familienGeteiltAnzeigen()
         ocrNaechstenStarten()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        plusWerbung.fensterFokusGeaendert()
+    }
+
+    override fun onPause() {
+        plusWerbung.imVordergrund(false)
+        super.onPause()
     }
 
     override fun onStop() {
@@ -1797,6 +1812,16 @@ class MainActivity : Activity() {
         })
 
         layout.addView(dunkelblauerButton(getString(R.string.ocr_settings)) { ocrEinstellungenAnzeigen() })
+        if (packageName == "de.dokumentenpilot.app.play") {
+            layout.addView(dunkelblauerButton(getString(R.string.operator_information)) {
+                AlertDialog.Builder(this).setTitle(R.string.operator_information)
+                    .setMessage(R.string.operator_details)
+                    .setPositiveButton(android.R.string.ok, null).sitzungDialogAnzeigen()
+            })
+            if (!familienArchivTestVerfuegbar) {
+                layout.addView(dunkelblauerButton(getString(R.string.family_plus_title)) { familienPlusAnzeigen() })
+            }
+        }
         if (plusWerbung.datenschutzVerfuegbar()) layout.addView(
             dunkelblauerButton(getString(R.string.plus_ads_privacy)) { plusWerbung.datenschutzAnzeigen() }
         )
@@ -1979,13 +2004,19 @@ class MainActivity : Activity() {
             }.create())
     }
 
+    private fun plusFunktionErlaubt(): Boolean {
+        if (familienArchivTestVerfuegbar) return true
+        familienPlusAnzeigen()
+        return false
+    }
+
     private fun assistentStarten() {
-        if (!entsperrt) return
+        if (!entsperrt || !plusFunktionErlaubt()) return
         ocrBeiBedarf(dokumente.map { it.first }, ::assistentStartenAnzeigen)
     }
 
     private fun assistentStartenAnzeigen() {
-        if (!entsperrt || !appImVordergrund) return
+        if (!entsperrt || !appImVordergrund || !plusFunktionErlaubt()) return
         AssistentOberflaeche(
             this, dokumente.filter { kategorieVon(it.first) != mappenImportKategorie }, ocrTexte,
             { dokumentId -> dokumentOeffnen(dokumentId) },
@@ -2027,7 +2058,8 @@ class MainActivity : Activity() {
             dokumentExtras = ::zusaetzlicheDokumentAktionen,
             texteLaden = ::ocrBeiBedarf,
             mappeNeuAnzeigen = { id -> archivAenderungEinlesen { mappenMitTextAnzeigen(id) } },
-            darstellung = mappenDarstellung
+            darstellung = mappenDarstellung,
+            automatischeZuordnungErlaubt = ::plusFunktionErlaubt
         ).anzeigen(mappeId)
     }
 
@@ -4737,7 +4769,7 @@ class MainActivity : Activity() {
     }
 
     private fun unterlagenZusammenstellenStarten() {
-        if (!entsperrt || externerImport?.aktiv == true) return
+        if (!entsperrt || externerImport?.aktiv == true || !plusFunktionErlaubt()) return
         val nameEingabe = EditText(this).apply {
             hint = getString(R.string.home_folder_hint)
             setSingleLine(true)

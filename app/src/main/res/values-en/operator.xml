@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="operator_information">Legal notice, privacy and support</string>
+    <string name="operator_details">DokumentenPilot Software\nOwner: Waldemar Sterzer\nKarl-Gehrke-Weg 2a\n29336 Nienhagen, Germany\n\nPrivacy requests and support: dokumentenpilot.software@gmail.com\n\nThe archive is encrypted on the device. Google Play processes purchase and restore data. When purchase verification is enabled, the verifier receives purchase data and a device-bound proof. Family sharing takes place on the local Wi-Fi network. Ad privacy options appear when available for this build and location.</string>
+</resources>

@@ -7,6 +7,9 @@ import android.view.ViewGroup
 internal class PlusTestWerbung(activity: Activity) {
     fun datenschutzVerfuegbar() = false
     fun datenschutzAnzeigen() = Unit
+    fun fensterFokusGeaendert() = Unit
+
+    fun imVordergrund(@Suppress("UNUSED_PARAMETER") aktiv: Boolean) = Unit
     fun freigeben(frei: Boolean) = Unit
     fun aufStartseite(layout: ViewGroup) = Unit
 }

@@ -33,7 +33,10 @@ def purchase_status(purchase):
     if len(items) != 1 or items[0].get("productId") != PRODUCT:
         return "invalid"
     offer = items[0].get("productOfferDetails", {})
-    if offer.get("refundableQuantity") == 0:
+    refundable = offer.get("refundableQuantity")
+    if type(refundable) is not int or refundable < 0:
+        return "invalid"
+    if refundable == 0:
         return "revoked"
     if offer.get("consumptionState") != "CONSUMPTION_STATE_YET_TO_BE_CONSUMED":
         return "invalid"
@@ -91,17 +94,19 @@ def verify():
             if response.status_code != 200:
                 return "", 503
             status = purchase_status(response.json())
-            if status == "pending":
-                return "", 409
-            if status == "revoked":
-                return "", 410
             if status == "acknowledge":
                 session.post(f"{PLAY}/purchases/products/{PRODUCT}/tokens/{safe_token}:acknowledge",
                              json={}, timeout=5, allow_redirects=False)
                 response = session.get(endpoint, timeout=5, allow_redirects=False)
+                if response.status_code in (404, 410):
+                    return "", 410
                 if response.status_code != 200:
                     return "", 503
                 status = purchase_status(response.json())
+            if status == "pending":
+                return "", 409
+            if status == "revoked":
+                return "", 410
             if status != "verified":
                 return "", 403
         return jsonify(entitlement=sign_entitlement(device, signing_key, int(time.time() * 1000)))

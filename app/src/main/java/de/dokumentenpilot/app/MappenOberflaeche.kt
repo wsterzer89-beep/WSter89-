@@ -41,7 +41,8 @@ internal class MappenOberflaeche(
     private val dokumentExtras: (String) -> List<Pair<Int, () -> Unit>>,
     private val texteLaden: (List<String>, () -> Unit) -> Unit,
     private val mappeNeuAnzeigen: (String) -> Unit,
-    private val darstellung: MutableMap<String, MappenDarstellung>
+    private val darstellung: MutableMap<String, MappenDarstellung>,
+    private val automatischeZuordnungErlaubt: () -> Boolean
 ) {
     private val verwaltung = UnterlagenMappen(activity)
     private fun archivDokumente() = MappenImportRegeln.nachweise(dokumente, kategorieVon)
@@ -176,9 +177,7 @@ internal class MappenOberflaeche(
         }
         val werkzeuge = zeile()
         werkzeuge.addView(aktion(R.string.checklist_auto_assemble) {
-            wechseln {
-                passendeDokumenteSuchen(mappe)
-            }
+            passendeDokumenteSuchen(mappe, dialog::dismiss)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         werkzeuge.addView(mehr(buildList {
             add(R.string.import_add to { wechseln { importieren(mappe, null, { dokumenteHinzufuegen(mappe) }, { mappeOeffnen(mappe) }) } })
@@ -606,8 +605,9 @@ internal class MappenOberflaeche(
         dokumentEntfernen(mappe.id, id) { anzeigen(mappe.id) }
     }
 
-    private fun passendeDokumenteSuchen(mappe: UnterlagenMappe) {
-        if (!zugriffErlaubt()) return
+    private fun passendeDokumenteSuchen(mappe: UnterlagenMappe, vorherigenDialogSchliessen: () -> Unit) {
+        if (!zugriffErlaubt() || !automatischeZuordnungErlaubt()) return
+        vorherigenDialogSchliessen()
         val kandidaten = archivDokumente().distinctBy { it.first }
         val gesichert = ocrTexte.toMap()
         val fehlend = kandidaten.map { it.first }.filterNot { gesichert.containsKey(it) }
@@ -683,7 +683,7 @@ internal class MappenOberflaeche(
                 }, onFailure = {
                     anzeige.fertig(R.string.assistant_work_failed)
                     weiter.setText(R.string.assistant_retry)
-                    weiter.setOnClickListener { dialog.dismiss(); passendeDokumenteSuchen(mappe) }
+                    weiter.setOnClickListener { passendeDokumenteSuchen(mappe, dialog::dismiss) }
                 })
             }
         }

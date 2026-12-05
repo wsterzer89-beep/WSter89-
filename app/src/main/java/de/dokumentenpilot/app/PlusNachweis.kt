@@ -7,6 +7,7 @@ import java.util.Base64
 /** Issuer-signed, device-bound entitlement. The Play purchase token is never shared over WLAN. */
 internal object PlusNachweis {
     const val DAUER = 72 * 60 * 60_000L
+    const val ERNEUERUNGSFENSTER = 24 * 60 * 60_000L
     const val MAX_ZEICHEN = 2048
 
     data class Gueltigkeit(val ausgestellt: Long, val ende: Long)

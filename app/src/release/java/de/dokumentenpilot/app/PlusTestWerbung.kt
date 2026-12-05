@@ -15,6 +15,7 @@ import java.lang.ref.WeakReference
 /** Only Google's official sample banner. Build opt-in and a fresh Free result are both required. */
 internal class PlusTestWerbung(private val activity: Activity) {
     private var frei = false
+    private var vordergrund = false
     private var gestartet = false
     private var startseite = WeakReference<ViewGroup>(null)
     private var banner: AdView? = null
@@ -29,6 +30,15 @@ internal class PlusTestWerbung(private val activity: Activity) {
         UserMessagingPlatform.showPrivacyOptionsForm(activity) { fehler ->
             if (fehler == null) pruefen()
         }
+    }
+
+    fun fensterFokusGeaendert() {
+        if (activity.hasWindowFocus()) pruefen() else entfernen()
+    }
+
+    fun imVordergrund(aktiv: Boolean) {
+        vordergrund = aktiv
+        if (!aktiv) entfernen() else pruefen()
     }
 
     fun freigeben(frei: Boolean) {
@@ -48,7 +58,7 @@ internal class PlusTestWerbung(private val activity: Activity) {
         })
     }
 
-    private fun erlaubt() = frei && activity.resources.getBoolean(R.bool.dp_testanzeigen) &&
+    private fun erlaubt() = vordergrund && activity.hasWindowFocus() && frei && activity.resources.getBoolean(R.bool.dp_testanzeigen) &&
         startseite.get()?.isAttachedToWindow == true && !activity.isFinishing && !activity.isDestroyed &&
         PlusPruefdienst(activity).nachweis() == null
 

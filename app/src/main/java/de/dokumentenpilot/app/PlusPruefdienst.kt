@@ -28,8 +28,11 @@ internal class PlusPruefdienst(context: Context) {
 
     enum class Ergebnis { PLUS, WIDERRUFEN, NICHT_VERFUEGBAR }
 
-    private data class VerifizierterStand(val wert: String, val zeit: Long)
+    private data class VerifizierterStand(val wert: String, val zeit: Long, val ende: Long)
     fun nachweis(): String? = verifizierterStand()?.wert
+
+    fun erneuerungFaellig(): Boolean =
+        verifizierterStand()?.let { it.ende - it.zeit <= PlusNachweis.ERNEUERUNGSFENSTER } ?: true
 
     private fun verifizierterStand(): VerifizierterStand? {
         val pruefKey = key ?: return null
@@ -42,8 +45,8 @@ internal class PlusPruefdienst(context: Context) {
             val lokalesGeraet = FamilienGeraeteIdentitaet.laden().fingerprint
             val wert = stand.getString("nachweis")
             val jetzt = maxOf(System.currentTimeMillis(), stand.getLong("zeit") + (zeit - zuletzt))
-            if (PlusNachweis.pruefen(wert, pruefKey, app.packageName, lokalesGeraet, jetzt) == null) null
-            else VerifizierterStand(wert, jetzt)
+            val gueltigkeit = PlusNachweis.pruefen(wert, pruefKey, app.packageName, lokalesGeraet, jetzt) ?: return null
+            VerifizierterStand(wert, jetzt, gueltigkeit.ende)
         }.getOrNull()
     }
 

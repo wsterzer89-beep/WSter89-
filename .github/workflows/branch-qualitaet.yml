@@ -44,6 +44,13 @@ jobs:
           gradle-version: '8.9'
       - name: Tests, Lint, Debug und Release bauen
         run: gradle testDebugUnitTest lintDebug assembleDebug assembleRelease bundleRelease --no-daemon --stacktrace
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Kaufprüfdienst mit synthetischen Play-Antworten testen
+        run: |
+          python3 -m pip install -r tools/plus-verifier/requirements.txt
+          python3 -m unittest discover -s tools/plus-verifier -v
       - name: Vergleich der Manifest-Berechtigungen mit PR 8
         run: |
           git fetch --depth=1 origin f4e6ea9045e5771c4d0588128f0ba66f41a2fc0e
