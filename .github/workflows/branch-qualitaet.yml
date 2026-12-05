@@ -3,6 +3,7 @@ name: DokumentenPilot Branch-Qualitaet
 on:
   push:
     branches:
+      - feature/familien-geraetetest
       - feature/familienbereich-test
       - feature/qualitaet-design-familienfreigabe
   pull_request:
@@ -13,6 +14,7 @@ on:
       - fix/dokumentenanzeige-navigation
       - feature/bedienkomfort-assistenten
       - feature/startseite-assistenten-optimierung
+      - feature/familienbereich-test
   workflow_dispatch:
 
 concurrency:
@@ -35,13 +37,20 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Vorinstalliertes Android SDK pruefen
-        run: test -d "$ANDROID_HOME/platforms/android-35" || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35'
+        run: test -d "$ANDROID_HOME/platforms/android-36" || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36'
       - name: Gradle 8.9 einrichten
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
       - name: Tests, Lint, Debug und Release bauen
         run: gradle testDebugUnitTest lintDebug assembleDebug assembleRelease bundleRelease --no-daemon --stacktrace
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Kaufprüfdienst mit synthetischen Play-Antworten testen
+        run: |
+          python3 -m pip install -r tools/plus-verifier/requirements.txt
+          python3 -m unittest discover -s tools/plus-verifier -v
       - name: Vergleich der Manifest-Berechtigungen mit PR 8
         run: |
           git fetch --depth=1 origin f4e6ea9045e5771c4d0588128f0ba66f41a2fc0e
@@ -70,7 +79,38 @@ jobs:
             app/build/test-results/
             app/build/reports/lint-results-debug.html
           if-no-files-found: ignore
-      - name: Unsigned APK und AAB bereitstellen
+      - name: Signatur der Debug-Test-APK pruefen
+        if: success()
+        run: |
+          set -euo pipefail
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          test -n "$apksigner"
+          for apk in app/build/outputs/apk/debug/*.apk; do
+            "$apksigner" verify --verbose --print-certs "$apk"
+            sha256sum "$apk"
+          done
+      - name: Installierbare Debug-Test-APK separat bereitstellen
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dokumentenpilot-debug-geraetetest
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - name: Paketkennungen beider Varianten pruefen
+        run: |
+          set -euo pipefail
+          aapt2="$(find "$ANDROID_HOME/build-tools" -type f -name aapt2 | sort -V | tail -n 1)"
+          "$aapt2" dump badging app/build/outputs/apk/debug/app-debug.apk > "$RUNNER_TEMP/test-badging.txt"
+          "$aapt2" dump badging app/build/outputs/apk/release/app-release-unsigned.apk > "$RUNNER_TEMP/release-badging.txt"
+          grep -F "package: name='de.dokumentenpilot.app'" "$RUNNER_TEMP/test-badging.txt"
+          grep -F "package: name='de.dokumentenpilot.app.play'" "$RUNNER_TEMP/release-badging.txt"
+      - name: Signierbares Release-AAB separat bereitstellen
+        uses: actions/upload-artifact@v4
+        with:
+          name: dokumentenpilot-release-aab
+          path: app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+      - name: APK und AAB bereitstellen
         if: success()
         uses: actions/upload-artifact@v4
         with:

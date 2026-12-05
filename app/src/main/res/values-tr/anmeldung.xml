@@ -1,0 +1,11 @@
+<resources>
+    <string name="lock_session_settings">Oturum açma ve otomatik kilit</string>
+    <string name="lock_auto_prompt">Açılışta kimlik doğrulaması iste</string>
+    <string name="lock_on_screen_off">Ekran kapanınca veya cihaz kilitlenince hemen kilitle</string>
+    <string name="lock_delay">Uygulamadan ayrılınca arşivi kilitle</string>
+    <string name="lock_delay_now">Hemen</string>
+    <plurals name="lock_delay_minutes">
+        <item quantity="one">%d dakika sonra</item>
+        <item quantity="other">%d dakika sonra</item>
+    </plurals>
+</resources>

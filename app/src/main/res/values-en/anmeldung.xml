@@ -1,0 +1,11 @@
+<resources>
+    <string name="lock_session_settings">Sign-in and automatic locking</string>
+    <string name="lock_auto_prompt">Prompt for authentication when opened</string>
+    <string name="lock_on_screen_off">Lock immediately when the device locks or the screen turns off</string>
+    <string name="lock_delay">Lock archive after leaving the app</string>
+    <string name="lock_delay_now">Immediately</string>
+    <plurals name="lock_delay_minutes">
+        <item quantity="one">After %d minute</item>
+        <item quantity="other">After %d minutes</item>
+    </plurals>
+</resources>

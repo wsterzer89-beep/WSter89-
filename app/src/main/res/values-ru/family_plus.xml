@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="family_plus_title">DokumentenPilot Plus</string>
+    <string name="family_plus_rule">Для семейного доступа каждому участнику нужна собственная активация DokumentenPilot Plus.</string>
+    <string name="family_plus_price">Разовый платёж %1$s за пользователя без ежемесячной платы.</string>
+    <string name="family_plus_price_loading">Загрузка цены Google Play…</string>
+    <string name="family_plus_price_unknown">Местная цена Google Play пока недоступна. Планируемая цена в Германии — разовый платёж 3,99 € за пользователя без ежемесячной платы.</string>
+    <string name="family_plus_unavailable">В этой версии покупки и их восстановление пока недоступны.</string>
+    <string name="plus_buy">Купить Plus</string>
+    <string name="plus_restore">Восстановить покупку</string>
+    <string name="plus_checking">Проверка покупки…</string>
+    <string name="plus_free">Действующая покупка Plus не найдена.</string>
+    <string name="plus_active">Plus активирован.</string>
+    <string name="plus_pending">Покупка ожидает завершения.</string>
+    <string name="plus_cancelled">Покупка отменена.</string>
+    <string name="plus_revoked">Доступ к Plus отозван.</string>
+    <string name="plus_ads_privacy">Конфиденциальность рекламы</string>
+</resources>

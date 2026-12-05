@@ -1,0 +1,6 @@
+<resources>
+    <string name="ocr_loading_archive">Preparing archive …</string>
+    <string name="ocr_aktiv_ausserhalb">Authorized outside the app</string>
+    <string name="ocr_nur_innerhalb">Inside the app only</string>
+    <string name="ocr_visible_documents">Documents: %1$d</string>
+</resources>

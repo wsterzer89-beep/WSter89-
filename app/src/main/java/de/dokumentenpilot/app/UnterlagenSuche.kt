@@ -27,6 +27,25 @@ object UnterlagenSuche {
         """\b(?:steuer[ -]?brutto|brutto[ -]?(?:gehalt|verdienst|bezüge)|netto[ -]?(?:gehalt|verdienst|auszahlung|bezug|entgelt))\b"""
     )
 
+    fun abrechnungPerson(text: String): String? =
+        Regex("""(?im)^\s*(?:arbeitnehmer(?:in)?|mitarbeiter(?:in)?|beschaeftigte[rn]?|employee)\s*[:=]\s*([^\r\n]{3,70})""")
+            .findAll(text).map { ChecklistenZuordnung.suchwoerter(it.groupValues[1]).joinToString(" ") }
+            .filter { it.isNotBlank() }.distinct().toList().singleOrNull()
+
+    internal fun istAnforderungstitel(titel: String): Boolean {
+        val name = UnterlagenErkennung.ocrTextNormalisieren(titel).replace('_', ' ').replace('-', ' ')
+        return anforderungsTitel.containsMatchIn(name) || name.startsWith("anforderung ")
+    }
+
+    private val ausdruecklicheAnforderung = Regex(
+        """\b(?:reichen|senden|schicken|legen|uebermitteln)\s+sie\b|\b(?:einzureichen|nachzureichen|vorzulegen)\b"""
+    )
+
+    internal fun fordertDokumentenartAn(art: String, text: String): Boolean =
+        text.splitToSequence(satzende).any { satz ->
+            ausdruecklicheAnforderung.containsMatchIn(satz) && SynonymKatalog.passt(art, satz)
+        }
+
     fun istAnforderungsschreiben(dokumentName: String, erkannterText: String): Boolean {
         val name = UnterlagenErkennung.ocrTextNormalisieren(dokumentName).replace('_', ' ')
         val text = UnterlagenErkennung.ocrTextNormalisieren(erkannterText)
@@ -45,20 +64,24 @@ object UnterlagenSuche {
         }
     }
 
-    fun istGehaltsabrechnung(dokumentName: String, erkannterText: String): Boolean {
-        if (istAnforderungsschreiben(dokumentName, erkannterText)) return false
+    fun istGehaltsabrechnung(dokumentName: String, erkannterText: String, pruefeAnforderung: Boolean = true): Boolean {
+        if (pruefeAnforderung && istAnforderungsschreiben(dokumentName, erkannterText)) return false
 
         val text = UnterlagenErkennung.ocrTextNormalisieren(erkannterText)
         val name = UnterlagenErkennung.ocrTextNormalisieren(dokumentName)
         if (SynonymKatalog.passt("Gehaltsabrechnungen", name) ||
-            SynonymKatalog.passt("Gehaltsabrechnungen", text)) {
+            SynonymKatalog.passt("Gehaltsabrechnungen", text.lineSequence().take(6).joinToString(" "))) {
             return true
         }
 
+        return gehaltsMerkmale(text)
+    }
+
+    internal fun gehaltsMerkmale(text: String, datumsText: String = text): Boolean {
         val hatBrutto = brutto.containsMatchIn(text)
         val hatNetto = netto.containsMatchIn(text)
-        val hatAbrechnungsmonat = AssistentDatum.abrechnungsmonat("", text) != null
-        return (hatAbrechnungsmonat && (hatBrutto || hatNetto)) ||
-            (hatBrutto && hatNetto && lohnMerkmal.containsMatchIn(text))
+        if (!hatBrutto && !hatNetto) return false
+        return (hatBrutto && hatNetto && lohnMerkmal.containsMatchIn(text)) ||
+            AssistentDatum.abrechnungsmonat("", datumsText) != null
     }
 }

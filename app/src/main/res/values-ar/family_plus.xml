@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="family_plus_title">DokumentenPilot Plus</string>
+    <string name="family_plus_rule">يحتاج كل فرد مشارك من العائلة إلى تفعيل DokumentenPilot Plus الخاص به لاستخدام المشاركة العائلية.</string>
+    <string name="family_plus_price">دفعة واحدة بقيمة %1$s لكل مستخدم، من دون رسوم شهرية.</string>
+    <string name="family_plus_price_loading">جارٍ تحميل السعر من Google Play…</string>
+    <string name="family_plus_price_unknown">سعر Google Play المحلي غير متاح حاليًا. السعر المخطط في ألمانيا هو 3,99 € لكل مستخدم لمرة واحدة، من دون رسوم شهرية.</string>
+    <string name="family_plus_unavailable">الشراء واستعادة المشتريات غير متاحين بعد في هذا الإصدار.</string>
+    <string name="plus_buy">شراء Plus</string>
+    <string name="plus_restore">استعادة عملية الشراء</string>
+    <string name="plus_checking">جارٍ التحقق من الشراء…</string>
+    <string name="plus_free">لم يتم العثور على عملية شراء صالحة لـ Plus.</string>
+    <string name="plus_active">Plus مفعّل.</string>
+    <string name="plus_pending">عملية الشراء قيد الانتظار.</string>
+    <string name="plus_cancelled">تم إلغاء الشراء.</string>
+    <string name="plus_revoked">تم إلغاء تفعيل Plus.</string>
+    <string name="plus_ads_privacy">خصوصية الإعلانات</string>
+</resources>

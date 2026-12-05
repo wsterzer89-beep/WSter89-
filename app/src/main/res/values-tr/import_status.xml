@@ -1,0 +1,8 @@
+<resources>
+    <string name="ocr_no_text">Metin tanınmadı. Belge kullanılabilir.</string>
+    <string name="import_format_unsupported">Bu dosya biçimi desteklenmiyor.</string>
+    <string name="import_file_damaged">Dosya boş veya hasarlı.</string>
+    <string name="import_file_too_large">Dosya izin verilen boyutu aşıyor.</string>
+    <string name="import_source_unavailable">Dosya kaynağından okunamadı.</string>
+    <string name="import_save_failed_retry">Belge kaydedilemedi. Yeniden denemek için önizleme açık kalır.</string>
+</resources>

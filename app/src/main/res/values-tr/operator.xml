@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="operator_information">Yasal bilgiler, gizlilik ve destek</string>
+    <string name="operator_details">DokumentenPilot Software\nSahibi: Waldemar Sterzer\nKarl-Gehrke-Weg 2a\n29336 Nienhagen, Almanya\n\nGizlilik başvuruları ve destek: dokumentenpilot.software@gmail.com\n\nArşiv cihazda şifreli kalır. Google Play satın alma ve geri yükleme verilerini işler. Satın alma doğrulaması etkinse doğrulama hizmeti, satın alma verilerini ve cihaza bağlı bir kanıtı alır. Aile paylaşımı yerel Wi-Fi ağı üzerinden yapılır. Reklam gizliliği seçenekleri bu sürüm ve konum için kullanılabiliyorsa gösterilir.</string>
+</resources>

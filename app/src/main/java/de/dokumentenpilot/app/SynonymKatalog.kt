@@ -13,10 +13,12 @@ object SynonymKatalog {
         "Gehaltsabrechnungen" to setOf(
             "gehaltsabrechnung", "gehaltsabrechnungen", "lohnabrechnung",
             "lohnabrechnungen", "verdienstabrechnung", "verdienstabrechnungen",
-            "bezügeabrechnung", "bezügeabrechnungen", "entgeltabrechnung",
+            "bezügeabrechnung", "bezügeabrechnungen", "bezügemitteilung", "bezügemitteilungen",
+            "lohn- und gehaltsabrechnung", "brutto-netto-abrechnung", "brutto netto abrechnung", "entgeltabrechnung",
             "entgeltabrechnungen", "entgeltnachweis", "entgeltnachweise",
             "gehaltsnachweis", "gehaltsnachweise", "verdienstnachweis",
-            "verdienstnachweise", "lohnnachweis", "lohnnachweise", "lohnzettel",
+            "verdienstnachweise", "lohnnachweis", "lohnnachweise", "lohnzettel", "gehaltszettel", "monatlicher verdienstnachweis", "abrechnung nach § 108 gewo",
+            "abrechnung der brutto-netto-bezüge", "payroll",
             "entgeltbescheinigung", "entgeltbescheinigungen",
             "payslip", "payslips", "salary slip", "salary statement"
         ,
@@ -29,7 +31,7 @@ object SynonymKatalog {
             "قسيمة الراتب"),
         "Kontoauszüge" to setOf(
             "kontoauszug", "kontoauszüge", "kontoauszügen",
-            "bankauszug", "bankauszüge", "bankauszügen",
+            "bankauszug", "bankauszüge", "bankauszügen", "kontoumsatzübersicht", "kontoauszugsübersicht",
             "bank statement", "bank statements"
         ),
         "Personalausweis" to setOf("personalausweis", "ausweiskopie", "identitätsnachweis", "identity card",
@@ -54,7 +56,8 @@ object SynonymKatalog {
             "податкова декларація",
             "الإقرار الضريبي"),
         "Steuerbescheid" to setOf("steuerbescheid", "steuerbescheide",
-            "einkommensteuerbescheid", "einkommensteuerbescheide", "tax assessment",
+            "einkommensteuerbescheid", "einkommensteuerbescheide", "bescheid über einkommensteuer",
+            "bescheid über die einkommensteuer", "bescheid für einkommensteuer", "tax assessment",
             "avis d'imposition",
             "liquidación tributaria",
             "decyzja podatkowa",
@@ -81,8 +84,8 @@ object SynonymKatalog {
             "yıllık ücret vergisi belgesi",
             "річна довідка про утриманий податок із зарплати",
             "شهادة ضريبة الأجور السنوية"),
-        "Renteninformation" to setOf("renteninformation", "renteninformationen",
-            "pension forecast statement",
+        "Renteninformation" to setOf("renteninformation", "renteninformationen", "renten information", "renten informationen",
+            "renten-info", "rentenmitteilung", "pension forecast statement",
             "relevé prévisionnel de retraite",
             "informe de previsión de pensión",
             "informacja o prognozowanej emeryturze",
@@ -90,6 +93,8 @@ object SynonymKatalog {
             "tahmini emeklilik aylığı bildirimi",
             "інформація про прогнозовану пенсію",
             "بيان المعاش التقاعدي المتوقع"),
+        "Rentenauskunft" to setOf("rentenauskunft", "rentenauskuenfte", "renten auskunft", "renten auskuenfte",
+            "pension entitlement statement"),
         "Rentenbescheid" to setOf("rentenbescheid", "rentenbescheide",
             "rentenbewilligungsbescheid", "rentenanpassungsbescheid", "rentenfeststellungsbescheid", "pension award notice",
             "décision de pension",
@@ -111,9 +116,19 @@ object SynonymKatalog {
             "öz kaynak belgesi",
             "підтвердження власних коштів",
             "إثبات الأموال الذاتية"),
+        "Einkommensnachweis" to setOf("einkommensnachweis", "einkommensnachweise", "einkommensbeleg", "proof of income"),
+        "Zahlungsnachweis" to setOf("zahlungsnachweis", "zahlungsbeleg", "überweisungsbestätigung", "proof of payment"),
+        "Quittung" to setOf("quittung", "quittungen", "kassenbeleg", "receipt"),
+        "Sozialleistungsbescheid" to setOf("sozialleistungsbescheid", "bürgergeldbescheid", "wohngeldbescheid", "benefit notice"),
+        "Schulbescheinigung" to setOf("schulbescheinigung", "schulbesuchsbescheinigung", "school attendance certificate"),
+        "Ausbildungsnachweis" to setOf("ausbildungsnachweis", "ausbildungsbescheinigung", "training certificate"),
+        "Medizinischer Befund" to setOf("medizinischer befund", "arztbrief", "befundbericht", "medical report"),
+        "Behördliches Schreiben" to setOf("behördliches schreiben", "amtliches schreiben", "official letter"),
         "Kindergeldbescheid" to setOf("kindergeldbescheid", "kindergeldbescheide"),
         "Kreditvertrag" to setOf("kreditvertrag", "kreditverträge",
-            "darlehensvertrag", "darlehensverträge", "loan agreement",
+            "darlehensvertrag", "darlehensverträge", "loan agreement", "verbraucherdarlehensvertrag",
+            "ratenkreditvertrag", "immobilienfinanzierungsvertrag", "baufinanzierungsvertrag",
+            "finanzierungsvertrag", "kreditvereinbarung", "darlehensvereinbarung", "kreditunterlagen", "darlehensunterlagen",
             "contrat de prêt",
             "contrato de préstamo",
             "umowa kredytowa",
@@ -131,7 +146,7 @@ object SynonymKatalog {
             "yaşam alanı hesaplaması",
             "розрахунок житлової площі",
             "حساب المساحة السكنية"),
-        "Grundbuchauszug" to setOf("grundbuchauszug", "grundbuchauszüge",
+        "Grundbuchauszug" to setOf("grundbuchauszug", "grundbuchauszüge", "auszug aus dem grundbuch", "grundbuchabschrift",
             "land register extract",
             "extrait du registre foncier",
             "extracto del registro de la propiedad",
@@ -170,7 +185,12 @@ object SynonymKatalog {
             "підтвердження медичного страхування",
             "إثبات التأمين الصحي"),
         "Versicherungspolice" to setOf("versicherungspolice", "versicherungspolicen",
-            "versicherungsschein", "versicherungsscheine", "insurance policy"),
+            "versicherungsschein", "versicherungsscheine", "versicherungsunterlagen",
+            "insurance policy", "police d’assurance", "póliza de seguro", "polisa ubezpieczeniowa",
+            "страховой полис", "sigorta poliçesi", "страховий поліс", "وثيقة تأمين"),
+        "Versicherungsvertrag" to setOf("versicherungsvertrag", "versicherungsverträge", "insurance contract",
+            "contrat d’assurance", "contrato de seguro", "umowa ubezpieczenia",
+            "договор страхования", "sigorta sözleşmesi", "договір страхування", "عقد تأمين"),
         "Arbeitszeugnis" to setOf("arbeitszeugnis", "arbeitszeugnisse", "arbeitsreferenz"),
         "Nebenkostenabrechnung" to setOf("nebenkostenabrechnung", "nebenkostenabrechnungen",
             "betriebskostenabrechnung", "betriebskostenabrechnungen",
@@ -410,35 +430,67 @@ object SynonymKatalog {
             "فاتورة الكهرباء")
     )
 
+    private val ocrNull = Regex("""(?<=\p{L})0(?=\p{L})""")
+    private val ocrEins = Regex("""(?<=\p{L})1(?=\p{L})""")
+    private val ocrSilbentrennung = Regex("""(?<=\p{L})-\h*\R\s*(?=\p{L})""")
+    private val ocrGetrennteAbrechnung = Regex("""(?<=\p{L})\s+\R\s*(?=abrechnung(?![\p{L}\p{N}]))""")
+    private val ocrGetrennteKomposita = Regex("""(?<=\p{L})[ _-]+(?=(?:abrechnung(?:en)?|vereinbarung(?:en)?|vertraege?|vertraegen?|vertraege|vertrag|auszuege?|auszug|bescheide?|bescheid|nachweise?|nachweis)(?![\p{L}\p{N}]))""")
+    private val komposita = Regex("""(?<=\p{L})[ _-]+(?=(?:abrechnung(?:en)?|vereinbarung(?:en)?|vertraege?|vertrag|auszuege?|auszug|bescheide?|bescheid|nachweise?|nachweis)(?![\p{L}\p{N}]))""")
+    private val bindestriche = Regex("""[‐‑‒–—−]""")
+    private val leerraum = Regex("""[\s\p{Zs}]+""")
+
     /** OCR-Zeilenumbrüche, Umlautvarianten und getrennte Komposita normalisieren. */
     fun normalisieren(text: String): String =
         text.lowercase(java.util.Locale.ROOT)
             .replace("\u00ad", "")
-            .replace(Regex("""(?<=\p{L})-\h*\R\s*(?=\p{L})"""), "")
-            .replace(Regex("""(?<=\p{L})\s+\R\s*(?=abrechnung\b)"""), "")
-            .replace(Regex("""(?<=\p{L})[ _-]+(?=(?:abrechnung(?:en)?|vereinbarung(?:en)?|vertraege?|vertraegen?|vertraege|vertrag|auszuege?|auszug|bescheide?|bescheid|nachweise?|nachweis)\b)"""), "")
+            .replace(bindestriche, "-")
+            .replace('\u00a0', ' ').replace('\u202f', ' ')
+            .replace(ocrNull, "o")
+            .replace(ocrEins, "l")
+            .replace(ocrSilbentrennung, "")
+            .replace(ocrGetrennteAbrechnung, "")
+            .replace(ocrGetrennteKomposita, "")
             .replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
-            .replace(Regex("""(?<=\p{L})[ _-]+(?=(?:abrechnung(?:en)?|vereinbarung(?:en)?|vertraege?|vertrag|auszuege?|auszug|bescheide?|bescheid|nachweise?|nachweis)\b)"""), "")
-            .replace(Regex("""\s+"""), " ")
+            .replace(komposita, "")
+            .replace(leerraum, " ")
             .trim()
 
-    private fun muster(begriff: String): Regex {
+    private class Alias(val fixwort: String, val muster: Regex)
+
+    private fun muster(begriff: String): Alias {
         val teile = normalisieren(begriff).split(' ').filter { it.isNotBlank() }
         val pattern = teile.joinToString("""[\s_-]+""") { Regex.escape(it) }
-        return Regex("""(?<![\p{L}\p{N}])$pattern(?![\p{L}\p{N}])""")
+        return Alias(teile.maxBy { it.length }, Regex("""(?<![\p{L}\p{N}])$pattern(?![\p{L}\p{N}])"""))
     }
 
-    private val musterNachArt: Map<String, List<Regex>> =
+    private val musterNachArt: Map<String, List<Alias>> =
         familien.mapValues { (_, woerter) -> woerter.map(::muster) }
 
+    private val kanonischeBegriffe = familien.flatMap { (art, begriffe) ->
+        (begriffe + art).map { normalisieren(it).replace(Regex("[_-]+"), " ") to art }
+    }.toMap()
+
+    fun kanonischeArt(bezeichnung: String): String? =
+        kanonischeBegriffe[normalisieren(bezeichnung).replace(Regex("[_-]+"), " ")]
+
     fun passt(art: String, text: String): Boolean {
-        return fundstellen(text).any { it.first == art }
+        return passtNormalisiert(art, normalisieren(text))
     }
+
+    internal fun passtNormalisiert(art: String, normal: String): Boolean {
+        val treffer = musterNachArt[art].orEmpty().any { it.fixwort in normal && it.muster.containsMatchIn(normal) }
+        return treffer && (art != "Notarieller Kaufvertrag" || fundstellen(normal).any { it.first == art })
+    }
+
+    internal fun beginntMit(art: String, normal: String): Boolean =
+        musterNachArt[art].orEmpty().any { it.fixwort in normal && it.muster.matchAt(normal, 0) != null }
 
     fun fundstellen(text: String): List<Pair<String, IntRange>> {
         val normal = normalisieren(text)
         val trefferListe = musterNachArt.flatMap { (art, muster) ->
-            muster.flatMap { regex -> regex.findAll(normal).map { art to it.range }.toList() }
+            muster.asSequence().filter { it.fixwort in normal }.flatMap { alias ->
+                alias.muster.findAll(normal).map { art to it.range }
+            }.toList()
         }
         val entwuerfe = trefferListe.filter { it.first == "Kaufvertragsentwurf" }
         return trefferListe.filterNot { (art, bereich) ->

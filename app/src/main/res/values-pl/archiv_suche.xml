@@ -1,0 +1,5 @@
+<resources>
+    <string name="archiv_suche_laeuft">Przeszukiwanie archiwum…</string>
+    <string name="archiv_suche_abgebrochen">Wyszukiwanie anulowane</string>
+    <string name="archiv_suche_unvollstaendig">Wyszukiwanie niepełne · %1$d wyników</string>
+</resources>

@@ -1,0 +1,15 @@
+<resources>
+    <string name="lock_session_settings">تسجيل الدخول والقفل التلقائي</string>
+    <string name="lock_auto_prompt">طلب المصادقة عند الفتح</string>
+    <string name="lock_on_screen_off">القفل فور إطفاء الشاشة أو قفل الجهاز</string>
+    <string name="lock_delay">قفل الأرشيف بعد مغادرة التطبيق</string>
+    <string name="lock_delay_now">فورًا</string>
+    <plurals name="lock_delay_minutes">
+        <item quantity="one">بعد %d دقيقة</item>
+        <item quantity="other">بعد %d دقيقة</item>
+        <item quantity="zero">بعد %d دقيقة</item>
+        <item quantity="two">بعد دقيقتين</item>
+        <item quantity="few">بعد %d دقائق</item>
+        <item quantity="many">بعد %d دقيقة</item>
+    </plurals>
+</resources>

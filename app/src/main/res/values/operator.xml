@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="operator_information">Impressum, Datenschutz und Support</string>
+    <string name="operator_details">DokumentenPilot Software\nInhaber: Waldemar Sterzer\nKarl-Gehrke-Weg 2a\n29336 Nienhagen, Deutschland\n\nDatenschutzanfragen und Support: dokumentenpilot.software@gmail.com\n\nDas Archiv bleibt lokal verschlüsselt. Google Play verarbeitet Kauf- und Wiederherstellungsdaten. Bei aktivierter Kaufprüfung erhält der Prüfdienst Kaufdaten und einen gerätegebundenen Nachweis. Die Familienfreigabe erfolgt im gemeinsamen WLAN. Werbe-Datenschutzoptionen erscheinen, wenn sie für diesen Build und Standort verfügbar sind.</string>
+</resources>

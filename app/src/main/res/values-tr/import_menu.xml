@@ -1,0 +1,16 @@
+<resources>
+  <string name="import_add">Belge ekle</string>
+  <string name="import_scan">Belge tara</string>
+  <string name="import_scan_description">Sayfaları çok sayfalı PDF olarak tara</string>
+  <string name="import_file">Dosya içe aktar</string>
+  <string name="import_file_description">PDF ve resim dosyalarını seç</string>
+  <string name="import_photo">Fotoğraf çek</string>
+  <string name="import_photo_description">Bir belgeyi kamerayla çek</string>
+  <string name="import_gallery">Galeriden seç</string>
+  <string name="import_gallery_description">Bir veya daha fazla resim seç</string>
+  <string name="import_working">İçe aktarılıyor…</string>
+  <string name="import_notes">Notlar (isteğe bağlı)</string>
+  <string name="import_from_archive">Arşivdeki mevcut belge</string>
+  <string name="request_source_archive">Arşivdeki belgeler</string>
+  <string name="request_source_scan">Dosya tara</string>
+</resources>

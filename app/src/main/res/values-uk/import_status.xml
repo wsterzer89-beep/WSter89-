@@ -1,0 +1,8 @@
+<resources>
+    <string name="ocr_no_text">Текст не розпізнано. Документ залишається доступним.</string>
+    <string name="import_format_unsupported">Цей формат файлу не підтримується.</string>
+    <string name="import_file_damaged">Файл порожній або пошкоджений.</string>
+    <string name="import_file_too_large">Файл перевищує дозволений розмір.</string>
+    <string name="import_source_unavailable">Не вдалося прочитати вихідний файл.</string>
+    <string name="import_save_failed_retry">Не вдалося зберегти документ. Перегляд залишається відкритим для повторної спроби.</string>
+</resources>

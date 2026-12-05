@@ -8,8 +8,18 @@ data class UnterlagenAnforderung(
     val jahr: Int? = null,
     val monatVon: Int? = null,
     val monatBis: Int? = null,
-    val namensFilter: String? = null
-)
+    val namensFilter: String? = null,
+    val id: String? = null,
+    val titel: String? = null,
+    val beschreibung: String? = null,
+    val pflicht: Boolean = true,
+    val relativeMonate: Int? = null,
+    val ersatzBezugsdatum: Boolean = false,
+    val mehrerePersonen: Boolean = false
+) {
+    val schluessel: String get() = id ?: dokumentenart
+    val anzeigeTitel: String get() = titel ?: dokumentenart
+}
 
 object UnterlagenErkennung {
 
@@ -66,12 +76,49 @@ object UnterlagenErkennung {
         """(?<![\p{L}\p{N}])($periodenZahl)\s+(?:jahre?n?|years?|ans|années|años|lat|lata|года|лет|yıl|роки|років|سنوات|أعوام)(?!\p{L})"""
     )
 
-    fun anforderungenErkennen(text: String): List<UnterlagenAnforderung> {
+    private val jahresliste = Regex("""^\s*[:(-]?\s*((?:20\d{2}\s*(?:,\s*|und\s+|and\s+))+20\d{2})\b""")
+    private val jahrZahl = Regex("""20\d{2}""")
+    private val jahresRelativ = Regex("""\b(?:des\s+)?(?:letzten|vorigen|vergangenen)\s+jahres\b""")
+    private val monatMitRelativjahr = Regex("""^\s*(?:fuer\s+|vom?\s+)?([\p{L}.]+)\s+(?:des\s+)?(?:letzten|vorigen|vergangenen)\s+jahres\b""")
+    private val personNachArt = Regex("""^\s*(?:fuer|von)\s+([\p{L}][\p{L} .'-]{1,65})$""")
+    private val rentenSuchname = Regex("""^[\p{L}][\p{L} '’-]{1,65}(?:\.pdf)?$""")
+    private val rentenZusatzWoerter = Regex(
+        """\b(?:aktuell\p{L}*|ein|einreichen|bitte|auch|noch|erforderlich|benoetigt|nachreichen|vorlegen|von|fuer|beide\p{L}*|letzte\p{L}*|vorhanden|fehlt|fehlen|optional|spaeter|jahr\p{L}*|und|oder)\b"""
+    )
+    private val beidePersonen = Regex("""\b(?:von ihnen beiden|von beiden personen|(?:fuer |fur )?beide[nr]? (?:antragsteller|personen))\b""")
+
+    internal fun schreibenErkennen(text: String, ersatzBezug: java.time.YearMonth): List<UnterlagenAnforderung> {
+        val abschnitte = listenabschnitte(text)
+        if (abschnitte.isEmpty()) return anforderungenErkennen(text, ersatzBezug)
+        val bezug = UnterlagenMonate.bezug(text)
+        val bereits = mutableSetOf<String>()
+        return abschnitte.flatMap { original ->
+            val normal = ocrTextNormalisieren(original)
+            val nichtPflicht = bedingteUnterlagen.containsMatchIn(normal) || spaetereUnterlagen.containsMatchIn(normal)
+            val abschnitt = if (bezug == null) original else
+                "Datum: 01.${bezug.monthValue}.${bezug.year}\n$original"
+            anforderungenErkennen(abschnitt, ersatzBezug).map { anforderung ->
+                val basis = anforderung.schluessel
+                val id = if (bereits.add(basis)) anforderung.id else {
+                    val signatur = "$basis:${anforderung.jahr}:${anforderung.monatVon}:${anforderung.monatBis}:${anforderung.anzahl}:${anforderung.namensFilter}"
+                    if (!bereits.add(signatur)) return@map null
+                    signatur
+                }
+                anforderung.copy(id = id, pflicht = anforderung.pflicht && !nichtPflicht)
+            }.filterNotNull()
+        }
+    }
+
+    fun anforderungenErkennen(text: String, ersatzBezug: java.time.YearMonth? = null): List<UnterlagenAnforderung> {
+        val schreibdatum = UnterlagenMonate.bezug(text)
+        val bezug = schreibdatum ?: ersatzBezug?.takeUnless {
+            Regex("""(?im)^\s*(?:schreibdatum|datum|stand)\s*[:=]?\s*\d""").containsMatchIn(text.take(2000))
+        }
         val inhalt = ocrTextNormalisieren(text).replace(Regex("""\b(?:mind|min)\.\s*"""), "mindestens ")
         val fundstellen = SynonymKatalog.fundstellen(inhalt).distinctBy { it.first }
         val trennzeichen = Regex("""[;•]|[.!?](?:\s|$)""")
 
-        return fundstellen.map { (art, fundstelle) ->
+        return fundstellen.flatMap { (art, fundstelle) ->
             val position = fundstelle.first
             val vorherigesEnde = fundstellen.map { it.second.last }
                 .filter { it < position }.maxOrNull()?.plus(1) ?: 0
@@ -89,7 +136,7 @@ object UnterlagenErkennung {
             val mengenNachher = mengeDanach.find(danach)
             val nachherWort = mengenNachher?.groupValues?.get(1)
             val anzahlNachher = nachherWort?.toIntOrNull() ?: zahlen[nachherWort]
-            val monatsAnzahl = if (art == "Gehaltsabrechnungen")
+            val monatsAnzahl = if (art in setOf("Gehaltsabrechnungen", "Kontoauszüge", "Einkommensnachweis"))
                 periodenAnzahl(monatsMenge.find(danach)) else null
             val jahresAnzahl = if (art in setOf("Steuererklärung", "Steuerbescheid", "Jahresabschluss"))
                 periodenAnzahl(jahresMenge.find(danach)) else null
@@ -98,20 +145,58 @@ object UnterlagenErkennung {
                 treffer?.let { Regex("""\bletzten?\b""").containsMatchIn(it.value) } == true
 
             val jahresTreffer = Regex(
-                """(?i)\b(?:aus|für|fuer|von|im|jahr|steuerjahr|veranlagungsjahr)\s+(?:dem\s+|das\s+)?(?:jahr\s+)?(?<jahr>20\d{2})\b"""
+                """(?i)\b(?:aus|für|fuer|von|im|jahr|steuerjahr|veranlagungsjahr)\s+(?:dem\s+|das\s+)?(?:jahr\s+|steuerjahr\s+|veranlagungsjahr\s+)?(?<jahr>20\d{2})\b"""
             ).find(danach)
 
-            val zeitraum = MonatsZeitraum.erkennen(danach)
-            UnterlagenAnforderung(
+            val relativ = monatsAnzahl?.takeIf { it in 1..24 && Regex("""\b(?:letzten?|vergangenen?|last|past)\b""").containsMatchIn(danach) }
+            val monatRelativ = monatMitRelativjahr.find(danach)?.groupValues?.get(1)
+                ?.let(AssistentDatum::monatOhneJahr)
+            val ausdruecklich = MonatsZeitraum.erkennen(danach)
+                ?: if (bezug != null && monatRelativ != null) {
+                    val schluessel = (bezug.year - 1) * 100 + monatRelativ
+                    schluessel..schluessel
+                } else null
+            val zeitraum = ausdruecklich
+                ?: if (bezug != null && relativ != null) UnterlagenMonate.letzte(relativ, bezug) else null
+            val aktuell = Regex("""\b(?:aktuelle[nrms]?|aktuellste[nrms]?|letzte[nrms]?|neueste[nrms]?|latest|most recent)\b""")
+                .let { it.containsMatchIn(davor.takeLast(28)) || it.containsMatchIn(danach.take(32)) }
+            val kalenderjahr = jahresTreffer?.groups?.get("jahr")?.value?.toIntOrNull()
+                ?: Regex("""^\s*[:(-]?\s*(20\d{2})\b""").find(danach)?.groupValues?.get(1)?.toIntOrNull()
+            val monate = zeitraum?.let { UnterlagenMonate.bereich(it.first, it.last).size }
+            val jahre = if (art in setOf("Steuerbescheid", "Steuererklärung", "Lohnsteuerbescheinigung")) {
+                jahresliste.find(danach)?.groupValues?.get(1)?.let { jahresangabe ->
+                    jahrZahl.findAll(jahresangabe).map { it.value.toInt() }.distinct().toList()
+                }.orEmpty()
+            } else emptyList()
+            val anforderung = UnterlagenAnforderung(
                 dokumentenart = art,
-                anzahl = anzahl,
-                neuesteZuerst = neueste,
-                jahr = if (zeitraum == null) jahresTreffer?.groups?.get("jahr")?.value?.toIntOrNull() else null,
+                anzahl = monate?.takeIf { it > 0 } ?: anzahl,
+                neuesteZuerst = neueste || aktuell,
+                jahr = if (zeitraum == null && relativ == null) kalenderjahr else null,
+                relativeMonate = relativ ?: if (monatRelativ != null && bezug == null) 1 else null,
+                ersatzBezugsdatum = schreibdatum == null && bezug != null &&
+                    (relativ != null && ausdruecklich == null || monatRelativ != null && jahresRelativ.containsMatchIn(danach)),
                 monatVon = zeitraum?.first,
                 monatBis = zeitraum?.last,
-                namensFilter = Regex("""\b(?:person|arbeitgeber|kontoinhaber)\s*[:=]\s*["„]([^"“”]{2,100})["“”]""")
-                    .find(danach)?.groupValues?.get(1)?.trim()
+                namensFilter = Regex("""\b(?:person|arbeitgeber|kontoinhaber|arbeitnehmer|bank|kreditgeber|vertragsinhaber)\s*[:=]\s*["„]([^"“”]{2,100})["“”]""")
+                    .findAll(danach).map { it.groupValues[1].trim() }.joinToString(" ").ifBlank {
+                        if (DokumentKlassifikation.istRentenArt(art) &&
+                            !beidePersonen.containsMatchIn(danach)) {
+                            val zusatz = danach.trim()
+                            personNachArt.matchEntire(zusatz)?.groupValues?.get(1)?.trim()
+                                ?: zusatz.removeSuffix(".pdf").takeIf {
+                                    davor.isBlank() && rentenSuchname.matches(zusatz) &&
+                                        !rentenZusatzWoerter.containsMatchIn(zusatz)
+                                }
+                        } else null
+                    },
+                mehrerePersonen = beidePersonen.containsMatchIn(davor + " " + danach),
+                pflicht = !Regex("""\b(?:optional|gegebenenfalls|ggf|falls|sofern|bei bedarf|folgt spaeter|if applicable)\b""")
+                    .containsMatchIn(davor.takeLast(28) + " " + danach.take(75))
             )
+            if (jahre.isEmpty()) listOf(anforderung)
+            else jahre.map { jahr -> anforderung.copy(jahr = jahr, anzahl = 1,
+                id = "$art:$jahr", titel = "$art $jahr") }
         }
     }
 
@@ -122,6 +207,9 @@ object UnterlagenErkennung {
         val spaeter: Boolean,
         val alternative: Boolean = false
     )
+
+    private fun listenmarker(muster: String): Regex =
+        Regex("""(?<![\p{L}\p{M}\p{N}_])(?:$muster)(?![\p{L}\p{M}\p{N}_])""")
 
     fun alternativeErfuellt(punkt: Listenpunkt, trefferAnzahl: (UnterlagenAnforderung) -> Int): Boolean =
         einfacheAlternative(punkt) && punkt.anforderungen.any {
@@ -155,7 +243,9 @@ object UnterlagenErkennung {
                 buildList {
                     var start = 0
                     for (match in und.findAll(gruppe)) {
-                        if (aliasBereiche.any { match.range.first >= it.first && match.range.last <= it.last }) continue
+                        if (aliasBereiche.any { match.range.first >= it.first && match.range.last <= it.last }) {
+                            continue
+                        }
                         add(gruppe.substring(start, match.range.first))
                         start = match.range.last + 1
                     }
@@ -195,11 +285,12 @@ object UnterlagenErkennung {
     }
 
     // Nur explizit strukturierte Listen; freie Suchanfragen bleiben unverändert.
-    fun listenpunkteErkennen(text: String): List<Listenpunkt> {
-        val marker = Regex("""^\s*(?:[•●▪☐☑□✓✔–-]|\d{1,2}[.)])\s+""")
+    private fun listenabschnitte(text: String): List<String> {
+        val marker = Regex("""^\s*(?:[•●▪☐☑□✓✔]\s*|(?:[–-]|\d{1,2}[.)])\s+)""")
+        val spaltentrenner = Regex("""(?:\t+| {3,})(?=[•●▪☐☑□✓✔]|\d{1,2}[.)]\s)""")
         val punkte = mutableListOf<StringBuilder>()
         var aktuell: StringBuilder? = null
-        for (zeile in text.lines()) {
+        for (zeile in text.lineSequence().flatMap { spaltentrenner.splitToSequence(it) }) {
             if (marker.containsMatchIn(zeile)) {
                 aktuell = StringBuilder(zeile.replaceFirst(marker, "").trim())
                 punkte.add(aktuell)
@@ -215,22 +306,22 @@ object UnterlagenErkennung {
                 }
             }
         }
-        if (punkte.size < 2) return emptyList()
-        return punkte.mapNotNull { punkt ->
-            val original = punkt.toString().trim()
-            if (original.isBlank()) return@mapNotNull null
+        return if (punkte.size < 2) emptyList() else punkte.map { it.toString().trim() }.filter { it.isNotBlank() }
+    }
+
+    private val bedingteUnterlagen = listenmarker("""ggf|gegebenenfalls|falls|bei bedarf|bei bestandsobjekten|if applicable|if required|si nécessaire|le cas échéant|si procede|si es necesario|w razie potrzeby|jeśli dotyczy|при необходимости|если применимо|gerektiğinde|varsa|за потреби|якщо застосовно|عند الحاجة|إن وجد""")
+    private val spaetereUnterlagen = listenmarker("""folgt spaeter|wird nachgereicht|to follow|provided later|à fournir ultérieurement|sera fourni ultérieurement|se entregará más adelante|pendiente de entrega|zostanie dostarczone później|будет предоставлено позже|daha sonra sunulacak|буде надано пізніше|سيقدم لاحقًا|يقدم لاحقا""")
+    private val alternativeUnterlagen = listenmarker("""alternativ|oder|alternatively|or|ou|o|lub|albo|или|veya|або|أو""")
+
+    fun listenpunkteErkennen(text: String): List<Listenpunkt> =
+        listenabschnitte(text).map { original ->
             val normal = ocrTextNormalisieren(original)
-            val punkt = Listenpunkt(
-                original,
-                anforderungenErkennen(original),
-                Regex("""\b(?:ggf|gegebenenfalls|falls|bei bedarf|bei bestandsobjekten|if applicable|if required|si nécessaire|le cas échéant|si procede|si es necesario|w razie potrzeby|jeśli dotyczy|при необходимости|если применимо|gerektiğinde|varsa|за потреби|якщо застосовно|عند الحاجة|إن وجد)\b""").containsMatchIn(normal),
-                Regex("""\b(?:folgt spaeter|wird nachgereicht|to follow|provided later|à fournir ultérieurement|sera fourni ultérieurement|se entregará más adelante|pendiente de entrega|zostanie dostarczone później|будет предоставлено позже|daha sonra sunulacak|буде надано пізніше|سيقدم لاحقًا|يقدم لاحقا)\b""").containsMatchIn(normal),
-                Regex("""\b(?:alternativ|oder|alternatively|or|ou|o|lub|albo|или|veya|або|أو)\b""").containsMatchIn(normal)
-            )
+            val punkt = Listenpunkt(original, anforderungenErkennen(original),
+                bedingteUnterlagen.containsMatchIn(normal), spaetereUnterlagen.containsMatchIn(normal),
+                alternativeUnterlagen.containsMatchIn(normal))
             val gruppen = alternativeGruppen(punkt)
             if (gruppen == null) punkt else punkt.copy(anforderungen = gruppen.flatten().distinctBy { it.dokumentenart })
         }
-    }
 
     fun angeforderteUnterlagen(text: String): List<String> {
         val inhalt = ocrTextNormalisieren(text)

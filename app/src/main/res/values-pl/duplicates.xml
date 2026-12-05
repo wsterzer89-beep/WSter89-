@@ -1,0 +1,15 @@
+<resources>
+    <string name="duplicate_exact_title">Dokument już istnieje</string>
+    <string name="duplicate_exact_message">Ten dokument jest już w archiwum. Czy mimo to go zapisać?</string>
+    <string name="duplicate_name_title">Dokument o takim samym tytule</string>
+    <string name="duplicate_name_message">Dokument o tym tytule jest już w archiwum. Pliki różnią się zawartością. Czy zapisać nowy dokument?</string>
+    <string name="duplicate_possible_title">Możliwy duplikat</string>
+    <string name="duplicate_possible_message">Tekst przypomina istniejący dokument. Czy zapisać nowy dokument?</string>
+    <string name="duplicate_category">Kategoria: %1$s</string>
+    <string name="duplicate_folders">Foldery: %1$s</string>
+    <string name="duplicate_open">Otwórz istniejący dokument</string>
+    <string name="duplicate_previous">Poprzednia strona</string>
+    <string name="duplicate_next">Następna strona</string>
+    <string name="duplicate_yes">Tak</string>
+    <string name="duplicate_no">Nie</string>
+</resources>

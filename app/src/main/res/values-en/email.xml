@@ -1,0 +1,7 @@
+<resources>
+    <string name="email_related">Email and attachments</string>
+    <string name="email_no_related">No linked attachments or original email available.</string>
+    <string name="email_export">Export original EML</string>
+    <string name="email_exported">Original EML saved to the selected location.</string>
+    <string name="email_export_failed">Could not save the original EML.</string>
+</resources>

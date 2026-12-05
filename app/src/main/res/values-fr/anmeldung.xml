@@ -1,0 +1,12 @@
+<resources>
+    <string name="lock_session_settings">Connexion et verrouillage automatique</string>
+    <string name="lock_auto_prompt">Demander une authentification à l’ouverture</string>
+    <string name="lock_on_screen_off">Verrouiller à l’extinction de l’écran ou au verrouillage de l’appareil</string>
+    <string name="lock_delay">Verrouiller les archives en quittant l’application</string>
+    <string name="lock_delay_now">Immédiatement</string>
+    <plurals name="lock_delay_minutes">
+        <item quantity="one">Après %d minute</item>
+        <item quantity="other">Après %d minutes</item>
+        <item quantity="many">Après %d minutes</item>
+    </plurals>
+</resources>

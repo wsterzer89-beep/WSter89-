@@ -1,0 +1,16 @@
+<resources>
+  <string name="import_add">Añadir documento</string>
+  <string name="import_scan">Escanear documento</string>
+  <string name="import_scan_description">Digitaliza páginas en un PDF</string>
+  <string name="import_file">Importar archivo</string>
+  <string name="import_file_description">Selecciona archivos PDF e imágenes</string>
+  <string name="import_photo">Hacer foto</string>
+  <string name="import_photo_description">Captura un documento con la cámara</string>
+  <string name="import_gallery">Elegir de la galería</string>
+  <string name="import_gallery_description">Selecciona una o varias imágenes</string>
+  <string name="import_working">Procesando importación…</string>
+  <string name="import_notes">Notas (opcional)</string>
+  <string name="import_from_archive">Documento existente del archivo</string>
+  <string name="request_source_archive">Documentos del archivo</string>
+  <string name="request_source_scan">Escanear archivo</string>
+</resources>

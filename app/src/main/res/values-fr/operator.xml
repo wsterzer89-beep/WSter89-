@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="operator_information">Mentions légales, confidentialité et assistance</string>
+    <string name="operator_details">DokumentenPilot Software\nTitulaire: Waldemar Sterzer\nKarl-Gehrke-Weg 2a\n29336 Nienhagen, Allemagne\n\nDemandes de confidentialité et assistance: dokumentenpilot.software@gmail.com\n\nLes archives restent chiffrées sur l’appareil. Google Play traite les données d’achat et de restauration. Si la vérification des achats est activée, le service reçoit les données d’achat et une preuve liée à l’appareil. Le partage familial utilise le réseau Wi-Fi local. Les options de confidentialité publicitaire s’affichent selon la version et la région.</string>
+</resources>

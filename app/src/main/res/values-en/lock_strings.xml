@@ -1,0 +1,25 @@
+<resources>
+    <string name="lock_tagline">Your documents. Your family. Your control.</string>
+    <string name="lock_protected_title">Your archive is protected</string>
+    <string name="lock_no_device_security">This device has no secure screen lock. Set an Android PIN, password, or pattern to open the archive.</string>
+    <string name="lock_configure_device">Set up Android screen lock</string>
+    <string name="lock_open_settings_manually">Open Android settings and search for Screen lock.</string>
+    <string name="lock_method_biometric_icon">◎  Strong biometrics</string>
+    <string name="lock_method_device_icon">🔒  Android device security</string>
+    <string name="lock_use_device">Use device PIN, password, or pattern</string>
+    <string name="lock_security_settings">Security and unlocking</string>
+    <string name="lock_method_standard">Let Android decide</string>
+    <string name="lock_method_device">Device PIN, password, or pattern only</string>
+    <string name="lock_method_biometric">Prefer strong biometrics</string>
+    <string name="lock_now">Lock archive now</string>
+    <string name="lock_current_method">%1$s (current)</string>
+    <string name="lock_change_method">Change unlock method</string>
+    <string name="lock_confirm_change">Switch from “%1$s” to “%2$s”? Confirm with your Android screen lock. Active background shares will end and can be started again afterward.</string>
+    <string name="lock_confirm_device">Confirm with Android</string>
+    <string name="lock_auth_cancelled">Unlock interrupted. You can try again.</string>
+    <string name="lock_auth_unavailable">Android could not start authentication. Check your screen lock settings.</string>
+    <string name="lock_biometric_unavailable">Strong biometrics are unavailable. Your unlock method has stayed the same.</string>
+    <string name="lock_method_saved">Unlock method saved. Open the archive using the method you selected.</string>
+    <string name="lock_save_failed">The unlock method could not be saved.</string>
+    <string name="lock_key_unavailable">The original archive key is unavailable. Existing files are still present. Do not delete the app or its data.</string>
+</resources>

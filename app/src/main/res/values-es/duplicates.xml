@@ -1,0 +1,15 @@
+<resources>
+    <string name="duplicate_exact_title">El documento ya existe</string>
+    <string name="duplicate_exact_message">Este documento ya está en tu archivo. ¿Quieres guardarlo de todos modos?</string>
+    <string name="duplicate_name_title">Ya existe un documento con el mismo título</string>
+    <string name="duplicate_name_message">Ya hay un documento con este título. Los contenidos son distintos. ¿Quieres guardar el nuevo documento?</string>
+    <string name="duplicate_possible_title">Posible duplicado</string>
+    <string name="duplicate_possible_message">El texto se parece al de un documento existente. ¿Quieres guardar el nuevo documento?</string>
+    <string name="duplicate_category">Categoría: %1$s</string>
+    <string name="duplicate_folders">Carpetas: %1$s</string>
+    <string name="duplicate_open">Abrir documento existente</string>
+    <string name="duplicate_previous">Página anterior</string>
+    <string name="duplicate_next">Página siguiente</string>
+    <string name="duplicate_yes">Sí</string>
+    <string name="duplicate_no">No</string>
+</resources>

@@ -1,0 +1,13 @@
+<resources>
+    <string name="lock_session_settings">Вхід і автоматичне блокування</string>
+    <string name="lock_auto_prompt">Запитувати підтвердження під час відкриття</string>
+    <string name="lock_on_screen_off">Блокувати при вимкненні екрана або блокуванні пристрою</string>
+    <string name="lock_delay">Блокувати архів після виходу з програми</string>
+    <string name="lock_delay_now">Одразу</string>
+    <plurals name="lock_delay_minutes">
+        <item quantity="one">Через %d хвилину</item>
+        <item quantity="other">Через %d хвилин</item>
+        <item quantity="few">Через %d хвилини</item>
+        <item quantity="many">Через %d хвилин</item>
+    </plurals>
+</resources>

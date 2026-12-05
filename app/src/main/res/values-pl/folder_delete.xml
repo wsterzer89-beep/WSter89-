@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_only_document">Zapisz tylko w folderze</string>
+    <string name="folder_only_requires_folder">Wybierz folder dla tego dokumentu.</string>
+    <string name="folder_delete_count">Trwale usunięte: %1$d\nZachowane w archiwum: %2$d\nDokumenty z innymi powiązaniami lub samodzielnymi wpisami w archiwum zostaną zachowane.</string>
+    <string name="folder_delete_irreversible">Trwałego usunięcia dokumentów nie można cofnąć.</string>
+    <string name="folder_delete_show_documents">Pokaż dokumenty objęte zmianą</string>
+    <string name="folder_delete_confirm">Usunąć cały folder „%1$s”?</string>
+    <string name="folder_delete_action">Usuń folder</string>
+</resources>

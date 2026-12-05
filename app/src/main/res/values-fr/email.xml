@@ -1,0 +1,7 @@
+<resources>
+    <string name="email_related">E-mail et pièces jointes</string>
+    <string name="email_no_related">Aucune pièce jointe liée ni e-mail original.</string>
+    <string name="email_export">Exporter l’EML original</string>
+    <string name="email_exported">EML original enregistré à l’emplacement choisi.</string>
+    <string name="email_export_failed">Impossible d’enregistrer l’EML original.</string>
+</resources>
