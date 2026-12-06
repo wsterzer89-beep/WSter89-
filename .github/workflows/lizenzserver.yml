@@ -27,7 +27,7 @@ jobs:
           docker build --platform linux/amd64 -t dokumentenpilot-lizenzserver:ci tools/plus-verifier
           bash tools/plus-verifier/smoke-container.sh dokumentenpilot-lizenzserver:ci
       - name: Container auf bekannte Schwachstellen prüfen
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           image-ref: dokumentenpilot-lizenzserver:ci
           format: table
