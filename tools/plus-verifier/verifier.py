@@ -5,6 +5,7 @@ import hmac
 import os
 import re
 import time
+from functools import lru_cache
 from urllib.parse import quote
 
 import google.auth
@@ -77,6 +78,15 @@ def sign_entitlement(device_key, signing_key, now, mode="test"):
     return ".".join(base64.urlsafe_b64encode(part).rstrip(b"=").decode("ascii") for part in (payload, signature))
 
 
+@lru_cache(maxsize=1)
+def signing_key_from_file(path):
+    with open(path, "rb") as private:
+        key = serialization.load_pem_private_key(private.read(), password=None)
+    if not isinstance(key, ec.EllipticCurvePrivateKey) or not isinstance(key.curve, ec.SECP256R1):
+        raise RuntimeError("unusable signing key")
+    return key
+
+
 @app.post("/plus/v1/verify")
 def verify():
     try:
@@ -137,10 +147,7 @@ def verify():
                 return "", 403 if verdict.status_code == 400 else 503
             if not integrity_ok(verdict.json().get("tokenPayloadExternal", {}), request_hash, now_ms, certificates):
                 return "", 403
-        with open(os.environ["DP_PLUS_SIGNING_KEY_FILE"], "rb") as private:
-            signing_key = serialization.load_pem_private_key(private.read(), password=None)
-        if not isinstance(signing_key, ec.EllipticCurvePrivateKey) or not isinstance(signing_key.curve, ec.SECP256R1):
-            return "", 503
+        signing_key = signing_key_from_file(os.environ["DP_PLUS_SIGNING_KEY_FILE"])
         credentials, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/androidpublisher"])
         safe_token = quote(token, safe="")
         with AuthorizedSession(credentials) as session:
