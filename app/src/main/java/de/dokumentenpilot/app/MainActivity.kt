@@ -2127,7 +2127,7 @@ class MainActivity : Activity() {
         if (play.konfiguriert) {
             kaufen.isEnabled = false
             inhalt.addView(kaufen)
-            inhalt.addView(dunkelblauerButton(getString(R.string.plus_restore)) { play.wiederherstellen() })
+            inhalt.addView(dunkelblauerButton(getString(R.string.plus_restore)) { play.wiederherstellen(interaktiv = true) })
         }
         val dialog = AlertDialog.Builder(this).setTitle(R.string.family_plus_title).setView(inhalt)
             .setNegativeButton(android.R.string.cancel, null).familienSicherAnzeigen()

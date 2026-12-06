@@ -12,7 +12,7 @@ internal object PlusNachweis {
 
     data class Gueltigkeit(val ausgestellt: Long, val ende: Long)
 
-    fun pruefen(wert: String, schluessel: PublicKey, paket: String, geraet: String, jetzt: Long): Gueltigkeit? =
+    fun pruefen(wert: String, schluessel: PublicKey, paket: String, geraet: String, jetzt: Long, test: Boolean = false): Gueltigkeit? =
         runCatching {
             require(wert.length in 1..MAX_ZEICHEN)
             val (inhalt, signatur) = wert.split('.').also { require(it.size == 2) }
@@ -26,7 +26,8 @@ internal object PlusNachweis {
             val (version, app, produkt, peer, start, ablauf) =
                 daten.toString(Charsets.US_ASCII).split('|').also { require(it.size == 6) }
                     .let { Teile(it[0], it[1], it[2], it[3], it[4], it[5]) }
-            require(version == "DPPLUS1" && app == paket && produkt == FamilienLizenz.PLUS_PRODUKT)
+            val erwarteteVersion = if (test) "DPPLUS-TEST1" else "DPPLUS1"
+            require(version == erwarteteVersion && app == paket && produkt == FamilienLizenz.PLUS_PRODUKT)
             require(peer.matches(Regex("[0-9a-f]{64}")) && peer == geraet)
             val von = start.toLong()
             val bis = ablauf.toLong()

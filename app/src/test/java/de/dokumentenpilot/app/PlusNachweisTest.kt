@@ -16,8 +16,9 @@ class PlusNachweisTest {
     private val jetzt = 1_000_000L
 
     private fun nachweis(start: Long = jetzt, ende: Long = jetzt + PlusNachweis.DAUER,
-                         produkt: String = FamilienLizenz.PLUS_PRODUKT): String {
-        val bytes = "DPPLUS1|$app|$produkt|$peer|$start|$ende".toByteArray(Charsets.US_ASCII)
+                         produkt: String = FamilienLizenz.PLUS_PRODUKT,
+                         version: String = "DPPLUS1"): String {
+        val bytes = "$version|$app|$produkt|$peer|$start|$ende".toByteArray(Charsets.US_ASCII)
         val signatur = Signature.getInstance("SHA256withECDSA").run {
             initSign(schluessel.private)
             update(bytes)
@@ -42,5 +43,11 @@ class PlusNachweisTest {
         assertNotNull(PlusNachweis.pruefen(wert, schluessel.public, app, peer, jetzt + PlusNachweis.DAUER - 1))
         assertNull(PlusNachweis.pruefen(wert, schluessel.public, app, peer, jetzt + PlusNachweis.DAUER))
         assertNull(PlusNachweis.pruefen(nachweis(ende = jetzt + PlusNachweis.DAUER + 1), schluessel.public, app, peer, jetzt))
+    }
+    @Test fun testNachweiseSchaltenProduktionNichtFrei() {
+        val wert = nachweis(version = "DPPLUS-TEST1")
+        assertNull(PlusNachweis.pruefen(wert, schluessel.public, app, peer, jetzt))
+        assertNotNull(PlusNachweis.pruefen(wert, schluessel.public, app, peer, jetzt, test = true))
+        assertNull(PlusNachweis.pruefen(nachweis(), schluessel.public, app, peer, jetzt, test = true))
     }
 }

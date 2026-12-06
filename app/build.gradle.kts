@@ -25,18 +25,26 @@ android {
             applicationIdSuffix = ".play"
             fun konfiguration(name: String): String =
                 providers.gradleProperty(name).orElse("").get().also {
-                    require(it.matches(Regex("[A-Za-z0-9:/._=+\\-]*")))
+                    require(it.matches(Regex("[A-Za-z0-9:/._=+,\\-]*")))
                 }
             resValue("string", "dp_app_label", "DokumentenPilot")
             resValue("bool", "dp_testanzeigen", providers.gradleProperty("dpTestAds").orElse("false").get().also {
                 require(it == "true" || it == "false")
             })
+            resValue("bool", "plus_test_nachweis", providers.gradleProperty("dpPlusTest").orElse("false").get().also {
+                require(it == "true" || it == "false")
+            })
+            resValue("string", "plus_google_client", konfiguration("dpPlusGoogleClientId"))
+            resValue("string", "plus_integrity_project", konfiguration("dpPlusIntegrityProject"))
             resValue("string", "plus_pruef_url", konfiguration("dpPlusVerifyUrl"))
             resValue("string", "plus_pruef_schluessel", konfiguration("dpPlusPublicKey"))
         }
         debug {
             resValue("string", "dp_app_label", "DokumentenPilot Test")
             resValue("bool", "dp_testanzeigen", "false")
+            resValue("bool", "plus_test_nachweis", "false")
+            resValue("string", "plus_google_client", "")
+            resValue("string", "plus_integrity_project", "")
             resValue("string", "plus_pruef_url", "")
             resValue("string", "plus_pruef_schluessel", "")
         }
@@ -76,6 +84,10 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("com.android.billingclient:billing:8.3.0")
+    releaseImplementation("androidx.credentials:credentials:1.5.0")
+    releaseImplementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    releaseImplementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    releaseImplementation("com.google.android.play:integrity:1.4.0")
     releaseImplementation("com.google.android.gms:play-services-ads:24.7.0")
     releaseImplementation("com.google.android.ump:user-messaging-platform:3.2.0")
     implementation("androidx.appcompat:appcompat:1.7.0")

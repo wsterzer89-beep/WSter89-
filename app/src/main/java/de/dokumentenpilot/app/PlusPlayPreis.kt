@@ -1,31 +1,32 @@
 package de.dokumentenpilot.app
 
 import android.app.Activity
-import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import com.android.billingclient.api.*
 import java.util.concurrent.Executors
 
-internal class PlusPlayPreis(context: Context, private val status: (Zustand) -> Unit) : AutoCloseable {
+internal class PlusPlayPreis(private val activity: Activity, private val status: (Zustand) -> Unit) : AutoCloseable {
     enum class Zustand { PRUEFT, FREI, AKTIV, AUSSTEHEND, ABGEBROCHEN, WIDERRUFEN, NICHT_VERFUEGBAR }
 
     private val handler = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
-    private val dienst = PlusPruefdienst(context)
-    val konfiguriert get() = dienst.konfiguriert
+    private val dienst = PlusPruefdienst(activity)
+    private val identitaet = PlusKaufidentitaet(activity)
+    val konfiguriert get() = dienst.konfiguriert && identitaet.verfuegbar
+    private var checkoutKonto: PlusKaufbindung.Konto? = null
     private var geschlossen = false
     private var arbeitet = false
     private var produkt: ProductDetails? = null
     private var angebot: ProductDetails.OneTimePurchaseOfferDetails? = null
-    private val client = BillingClient.newBuilder(context.applicationContext)
+    private val client = BillingClient.newBuilder(activity.applicationContext)
         .setListener { result, _ -> handler.post {
             if (!geschlossen) {
                 when (result.responseCode) {
                     BillingClient.BillingResponseCode.OK, BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> {
                         // Billing callbacks describe the transaction, not the account's complete inventory.
                         arbeitet = false
-                        wiederherstellen()
+                        wiederherstellen(interaktiv = true)
                     }
                     BillingClient.BillingResponseCode.USER_CANCELED -> melden(Zustand.ABGEBROCHEN)
                     else -> melden(Zustand.NICHT_VERFUEGBAR)
@@ -69,11 +70,11 @@ internal class PlusPlayPreis(context: Context, private val status: (Zustand) -> 
         })
     }
 
-    fun wiederherstellen() {
+    fun wiederherstellen(interaktiv: Boolean = false) {
         if (!konfiguriert || arbeitet) return
         arbeitet = true
         status(Zustand.PRUEFT)
-        verbinden { abfragen { bestandAuswerten(it) } }
+        verbinden { abfragen { bestandAuswerten(it, interaktiv) } }
     }
 
     fun kaufen(activity: Activity) {
@@ -86,17 +87,24 @@ internal class PlusPlayPreis(context: Context, private val status: (Zustand) -> 
         status(Zustand.PRUEFT)
         verbinden {
             abfragen { bestand ->
-                if (bestand.any { FamilienLizenz.PLUS_PRODUKT in it.products }) bestandAuswerten(bestand)
-                else {
+                if (bestand.any { FamilienLizenz.PLUS_PRODUKT in it.products }) bestandAuswerten(bestand, true)
+                else identitaet.konto(interaktiv = true) { konto ->
+                    if (geschlossen) return@konto
+                    if (konto == null) {
+                        melden(Zustand.ABGEBROCHEN)
+                        return@konto
+                    }
+                    checkoutKonto = konto
                     val parameter = BillingFlowParams.ProductDetailsParams.newBuilder()
                         .setProductDetails(checkNotNull(produkt))
                         .setOfferToken(checkNotNull(checkNotNull(angebot).offerToken))
                         .build()
                     val result = client.launchBillingFlow(activity, BillingFlowParams.newBuilder()
+                        .setObfuscatedAccountId(konto.kaufkennung)
                         .setProductDetailsParamsList(listOf(parameter)).build())
                     if (result.responseCode == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) {
                         arbeitet = false
-                        wiederherstellen()
+                        wiederherstellen(interaktiv = true)
                     }
                     else if (result.responseCode != BillingClient.BillingResponseCode.OK) melden(Zustand.NICHT_VERFUEGBAR)
                 }
@@ -114,7 +122,7 @@ internal class PlusPlayPreis(context: Context, private val status: (Zustand) -> 
         }
     }
 
-    private fun bestandAuswerten(bestand: List<Purchase>) {
+    private fun bestandAuswerten(bestand: List<Purchase>, interaktiv: Boolean) {
         val passende = bestand.filter { FamilienLizenz.PLUS_PRODUKT in it.products }
         val kauf = passende.firstOrNull { it.purchaseState == Purchase.PurchaseState.PURCHASED }
         if (kauf == null) {
@@ -129,20 +137,46 @@ internal class PlusPlayPreis(context: Context, private val status: (Zustand) -> 
             return
         }
         arbeitet = true
-        worker.execute {
-            val ergebnis = dienst.pruefen(kauf.purchaseToken)
-            handler.post {
-                if (!geschlossen) when (ergebnis) {
-                    PlusPruefdienst.Ergebnis.PLUS -> melden(Zustand.AKTIV)
-                    PlusPruefdienst.Ergebnis.WIDERRUFEN -> melden(Zustand.WIDERRUFEN)
-                    PlusPruefdienst.Ergebnis.NICHT_VERFUEGBAR ->
-                        melden(if (dienst.nachweis() != null) Zustand.AKTIV else Zustand.NICHT_VERFUEGBAR)
+        val konto = checkoutKonto
+        checkoutKonto = null
+        if (konto != null) pruefen(kauf.purchaseToken, konto)
+        else identitaet.konto(interaktiv) { ausgewaehlt ->
+            if (!geschlossen) {
+                if (ausgewaehlt == null) melden(
+                    if (dienst.nachweis() != null) Zustand.AKTIV else Zustand.NICHT_VERFUEGBAR
+                ) else pruefen(kauf.purchaseToken, ausgewaehlt)
+            }
+        }
+    }
+
+    private fun pruefen(token: String, konto: PlusKaufbindung.Konto) {
+        val anfrage = runCatching { dienst.vorbereiten(token, konto) }.getOrNull()
+        if (anfrage == null) {
+            melden(Zustand.NICHT_VERFUEGBAR)
+            return
+        }
+        identitaet.integritaet(anfrage.hash) { integrity ->
+            if (geschlossen) return@integritaet
+            if (integrity == null) {
+                melden(if (dienst.nachweis() != null) Zustand.AKTIV else Zustand.NICHT_VERFUEGBAR)
+                return@integritaet
+            }
+            worker.execute {
+                val ergebnis = dienst.pruefen(token, konto, anfrage, integrity)
+                handler.post {
+                    if (!geschlossen) when (ergebnis) {
+                        PlusPruefdienst.Ergebnis.PLUS -> melden(Zustand.AKTIV)
+                        PlusPruefdienst.Ergebnis.WIDERRUFEN -> melden(Zustand.WIDERRUFEN)
+                        PlusPruefdienst.Ergebnis.NICHT_VERFUEGBAR ->
+                            melden(if (dienst.nachweis() != null) Zustand.AKTIV else Zustand.NICHT_VERFUEGBAR)
+                    }
                 }
             }
         }
     }
 
     private fun melden(zustand: Zustand) {
+        checkoutKonto = null
         arbeitet = false
         if (!geschlossen) status(zustand)
     }
@@ -150,6 +184,7 @@ internal class PlusPlayPreis(context: Context, private val status: (Zustand) -> 
     override fun close() {
         if (geschlossen) return
         geschlossen = true
+        checkoutKonto = null
         handler.removeCallbacksAndMessages(null)
         worker.shutdownNow()
         client.endConnection()
