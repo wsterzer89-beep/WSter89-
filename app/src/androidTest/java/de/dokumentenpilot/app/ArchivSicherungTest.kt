@@ -74,12 +74,50 @@ class ArchivSicherungTest {
         }
     }
 
+    @Test fun dateiauswahlWartetAuchNachNeuerstellungAufArchivFreigabe() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val activity = instrumentation.startActivitySync(android.content.Intent(instrumentation.targetContext, MainActivity::class.java)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            var freigegeben = false
+            var gestartet = 0
+            var fenster: android.app.AlertDialog? = null
+            val datei = android.net.Uri.parse("content://synthetisch/sicherung.dpbackup")
+            fun oberflaeche() = SicherungOberflaeche(activity, java.util.concurrent.Executor { it.run() },
+                { freigegeben }, { gestartet++; fenster = it }, {}, { text, _ ->
+                    android.widget.Button(activity).apply { this.text = text }
+                }, {})
+            instrumentation.runOnMainSync {
+                val vorNeuerstellung = oberflaeche()
+                assertTrue(vorNeuerstellung.ergebnis(6912, android.app.Activity.RESULT_OK, android.content.Intent().setData(datei)))
+                assertEquals(0, gestartet)
+                assertEquals(datei.toString(), vorNeuerstellung.vorgemerkteWiederherstellung())
+                val nachNeuerstellung = oberflaeche()
+                nachNeuerstellung.vorgemerkteWiederherstellung(checkNotNull(vorNeuerstellung.vorgemerkteWiederherstellung()))
+                nachNeuerstellung.fortsetzen()
+                assertEquals(0, gestartet)
+                freigegeben = true
+                nachNeuerstellung.fortsetzen()
+                nachNeuerstellung.fortsetzen()
+            }
+            instrumentation.waitForIdleSync()
+            instrumentation.runOnMainSync {
+                assertEquals(1, gestartet)
+                assertNotNull(fenster)
+            }
+        } finally {
+            instrumentation.runOnMainSync { activity.finish() }
+        }
+    }
+
     @Test fun grosseSicherungNachEntfernenDesQuellSchluesselsWiederherstellen() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext
         val quelle = TestArchiv(app)
         val ziel = TestArchiv(app)
         val alias = "sicherung-test-${UUID.randomUUID()}"
         val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val providerOrdner = File(app.cacheDir, "pdf_versand").apply { mkdirs() }
+        val datei = File(providerOrdner, "$alias.dpbackup")
         try {
             val altKey = javax.crypto.KeyGenerator.getInstance("AES", "AndroidKeyStore").apply {
                 init(android.security.keystore.KeyGenParameterSpec.Builder(alias,
@@ -101,7 +139,6 @@ class ArchivSicherungTest {
             }
             FamilienArchivDaten.indexSpeichern(quelle, index)
             val code = SicherungFormat.neuerSchluessel()
-            val datei = File(quelle.cacheDir, "synthetisch.dpbackup")
             datei.outputStream().use { ArchivSicherung(quelle) { altKey }.sichern(it, code) { _, _ -> } }
             assertTrue(datei.length() >= 70_000_000L)
             store.deleteEntry(alias)
@@ -119,15 +156,22 @@ class ArchivSicherungTest {
                 }
             }
             assertTrue(FamilienArchivDaten.indexLesen(ziel).isEmpty())
-            datei.inputStream().use { ein ->
-                restore.vorbereiten(ein, code) { _, _ -> }.use { restore.uebernehmen(it) {} }
+            val uri = androidx.core.content.FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", datei)
+            val fortschritt = mutableListOf<Long>()
+            SicherungQuelle.lesen(app.contentResolver, uri) { ein, laenge ->
+                assertEquals(datei.length(), laenge)
+                val gelesen = SicherungQuelle.Fortschritt(ein) { fortschritt.add(it) }
+                restore.vorbereiten(gelesen, code) { _, _ -> }.use { restore.uebernehmen(it) {} }
             }
+            assertTrue(fortschritt.zipWithNext().all { (vorher, nachher) -> vorher <= nachher })
+            assertEquals(datei.length(), fortschritt.last())
             val wiederhergestellt = FamilienArchivDaten.indexLesen(ziel).associate { (id, titel) ->
                 titel to DokumentDuplikate.sha256(FamilienArchivDaten.entschluesseln(ziel, id))
             }
             assertEquals(erwartet, wiederhergestellt)
         } finally {
             if (store.containsAlias(alias)) store.deleteEntry(alias)
+            datei.delete()
             quelle.close()
             ziel.close()
         }
