@@ -29,6 +29,7 @@ class ArchivSicherungTest {
             assertTrue(ArchivEinstellungen(quelle, ArchivEinstellungen.EIGENE).speichern("liste", "Allgemein\nTest"))
             assertTrue(ArchivEinstellungen(quelle, "import_notizen").speichern(id, "Synthetische Notiz"))
             OcrIndexBestand.speichern(quelle, id, "Synthetischer OCR-Text", key) {}
+            OcrWarteschlange(quelle).nurLaden = true
             val mappen = UnterlagenMappen(quelle)
             val mappe = mappen.neueMappe("Synthetische Mappe")
             mappe.dokumentIds.add(id)
@@ -51,12 +52,14 @@ class ArchivSicherungTest {
             }
             assertTrue(FamilienArchivDaten.indexLesen(ziel).isEmpty())
             assertTrue(UnterlagenMappen(ziel).laden().isEmpty())
+            assertFalse(OcrWarteschlange(ziel).nurLaden)
             restore.vorbereiten(export.inputStream(), code) { _, _ -> }.use { plan -> restore.uebernehmen(plan) {} }
             val (zielId, titel) = FamilienArchivDaten.indexLesen(ziel).single()
             assertEquals("Synthetischer Beleg", titel)
             assertArrayEquals(pdf, FamilienArchivDaten.entschluesseln(ziel, zielId))
             assertEquals("Synthetische Notiz", ArchivEinstellungen(ziel, "import_notizen").lesen(zielId))
             assertEquals("Test", ArchivEinstellungen(ziel, ArchivEinstellungen.KATEGORIEN).lesen(zielId))
+            assertTrue(OcrWarteschlange(ziel).nurLaden)
             assertEquals("Synthetischer OCR-Text", OcrHintergrundDienst.ocrLesen(ziel, zielId))
             assertEquals(listOf(zielId), UnterlagenMappen(ziel).laden().single().manuelleNachweise.values.single())
             restore.vorbereiten(export.inputStream(), code) { _, _ -> }.use { plan ->

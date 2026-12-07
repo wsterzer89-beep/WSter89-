@@ -1361,7 +1361,10 @@ class MainActivity : Activity() {
                         .init(javax.crypto.Cipher.ENCRYPT_MODE, schluesselHolen(erzeugenErlaubt = false))
                 }
                 DemoProfil.vorbereiten(this)
-                ArchivSicherung(this).rollback()
+                ArchivSicherung(this).apply {
+                    rollback()
+                    verwaisteVorbereitungEntfernen()
+                }
                 ArchivEinstellungen.migrieren(this)
                 val kategorien = kategorienLesen()
                 val dokumente = FamilienArchivDaten.indexLesen(this)

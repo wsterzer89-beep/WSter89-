@@ -15,6 +15,7 @@ internal class ArchivSicherung(private val context: Context) {
     private val kategorien = ArchivEinstellungen(context, ArchivEinstellungen.KATEGORIEN)
     private val eigene = ArchivEinstellungen(context, ArchivEinstellungen.EIGENE)
     private val notizen = ArchivEinstellungen(context, "import_notizen")
+    private val ocrPrefs = context.getSharedPreferences("ocr_warteschlange", Context.MODE_PRIVATE)
     private val duplikate = ArchivEinstellungen(context, "archiv_duplikate_dateien_v1")
     private val journal = AtomicFile(File(context.filesDir, "sicherung-rollback.gcm"))
     private val journalAad = "DokumentenPilot.Sicherung.Rollback.v1".toByteArray()
@@ -23,7 +24,8 @@ internal class ArchivSicherung(private val context: Context) {
     data class Neu(val id: String, val quelle: Dokument, val hash: String, val ocr: Boolean)
     data class Plan(
         val ablage: File, val neu: List<Neu>, val duplikate: Int, val vorher: List<Pair<String, String>>,
-        val neueMappen: List<UnterlagenMappe>, val eigeneKategorien: List<String>
+        val neueMappen: List<UnterlagenMappe>, val eigeneKategorien: List<String>,
+        val ocrEinstellungen: JSONObject?
     ) : AutoCloseable {
         override fun close() { ablage.deleteRecursively() }
     }
@@ -33,6 +35,22 @@ internal class ArchivSicherung(private val context: Context) {
     private fun ordner() = File(context.filesDir, "dokumente").apply { mkdirs() }
     private fun JSONObject.textOderNull(name: String) = if (isNull(name)) null else getString(name)
 
+    private fun ocrEinstellungen(): JSONObject = JSONObject()
+        .put("modus", ocrPrefs.getString("modus", null) ?: JSONObject.NULL)
+        .put("nur_laden", if (ocrPrefs.contains("nur_laden")) ocrPrefs.getBoolean("nur_laden", false) else JSONObject.NULL)
+        .put("pausiert", if (ocrPrefs.contains("pausiert")) ocrPrefs.getBoolean("pausiert", false) else JSONObject.NULL)
+
+    private fun ocrSpeichern(daten: JSONObject) {
+        val modus = daten.textOderNull("modus")
+        require(modus == null || OcrWarteschlange.Modus.entries.any { it.name == modus })
+        val editor = ocrPrefs.edit().putString("modus", modus)
+        for (name in listOf("nur_laden", "pausiert")) {
+            if (daten.isNull(name)) editor.remove(name)
+            else editor.putBoolean(name, daten.getBoolean(name))
+        }
+        check(editor.commit())
+    }
+
     fun sichern(aus: OutputStream, code: String, pruefen: (Int, Int) -> Unit) {
         val stand = index()
         require(stand.size <= MAX_DOKUMENTE)
@@ -41,6 +59,7 @@ internal class ArchivSicherung(private val context: Context) {
         val eigeneKategorien = FamilienArchivDaten.kategorien(context)
         val mappenStand = mappen.laden()
         val meta = JSONObject().put("kategorien", JSONArray(eigeneKategorien))
+            .put("ocrEinstellungen", ocrEinstellungen())
             .put("mappen", JSONArray(mappen.kodieren(mappenStand)))
             .put("dokumente", JSONArray().apply {
                 stand.forEach { (id, titel) ->
@@ -50,7 +69,8 @@ internal class ArchivSicherung(private val context: Context) {
                 }
             })
         val schreiber = SicherungFormat.Schreiber(aus, code)
-        schreiber.schreiben(SicherungFormat.METADATEN, meta.toString().toByteArray())
+        val metaBytes = meta.toString().toByteArray()
+        try { schreiber.schreiben(SicherungFormat.METADATEN, metaBytes) } finally { metaBytes.fill(0) }
         stand.forEachIndexed { i, (id, _) ->
             pruefen(i, stand.size)
             val pdf = FamilienArchivDaten.entschluesseln(context, id)
@@ -147,7 +167,8 @@ internal class ArchivSicherung(private val context: Context) {
             }
             val schonDa = mappen.laden().map { it.copy(id = "") }.toHashSet()
             return Plan(ablage, neu, quelle.size - neu.size, vorher,
-                neueMappen.filter { it.copy(id = "") !in schonDa }, kategorienListe)
+                neueMappen.filter { it.copy(id = "") !in schonDa }, kategorienListe,
+                meta.optJSONObject("ocrEinstellungen"))
         } catch (e: Exception) {
             ablage.deleteRecursively()
             throw e
@@ -162,7 +183,9 @@ internal class ArchivSicherung(private val context: Context) {
         val alteKategorien = eigene.lesen("liste")
         val ids = plan.neu.map { it.id }
         check(ids.none { File(ordner(), it).exists() || OcrHintergrundDienst.ocrDatei(context, it).exists() })
+        val ocrUebernehmen = plan.vorher.isEmpty() && bisherigeMappen.isEmpty() && plan.ocrEinstellungen != null
         val daten = JSONObject().put("mappen", mappen.kodieren(bisherigeMappen))
+            .put("ocrEinstellungen", if (ocrUebernehmen) ocrEinstellungen() else JSONObject.NULL)
             .put("kategorien", alteKategorien ?: JSONObject.NULL).put("neu", JSONArray(ids))
             .put("index", JSONArray(plan.vorher.map { JSONArray(listOf(it.first, it.second)) }))
         val klar = daten.toString().toByteArray()
@@ -190,6 +213,7 @@ internal class ArchivSicherung(private val context: Context) {
             val kategorienListe = (FamilienArchivDaten.kategorien(context) + plan.eigeneKategorien).distinct()
             if (kategorienListe.isNotEmpty()) check(eigene.speichern("liste", kategorienListe.joinToString("\n")))
             mappen.speichern(bisherigeMappen + plan.neueMappen)
+            if (ocrUebernehmen) ocrSpeichern(checkNotNull(plan.ocrEinstellungen))
             erlaubt()
             FamilienArchivDaten.indexSpeichern(context, plan.vorher + plan.neu.map { it.id to it.quelle.titel })
             journal.delete()
@@ -222,7 +246,15 @@ internal class ArchivSicherung(private val context: Context) {
         check(kategorien.mehrereSpeichern(entfernen))
         check(notizen.mehrereSpeichern(entfernen))
         check(duplikate.mehrereSpeichern(entfernen))
+        daten.optJSONObject("ocrEinstellungen")?.let(::ocrSpeichern)
         journal.delete()
+    }
+
+    fun verwaisteVorbereitungEntfernen() {
+        context.cacheDir.listFiles()?.filter {
+            it.isDirectory && it.name.matches(Regex("sicherung-import-[0-9a-f-]{36}")) &&
+                System.currentTimeMillis() - it.lastModified() >= 24 * 60 * 60 * 1000L
+        }?.forEach { it.deleteRecursively() }
     }
 
     private fun ablegen(datei: File, daten: ByteArray) {
