@@ -42,6 +42,17 @@ internal class ArchivEinstellungen(private val context: Context, private val nam
         prefs.edit().putString(eintrag, verschluesseln(eintrag, wert, key)).commit()
     }
 
+    fun mehrereSpeichern(werte: Map<String, String?>): Boolean = synchronized(lock) {
+        if (werte.isEmpty()) return@synchronized true
+        val editor = prefs.edit()
+        val key = ArchivSchluessel.holen(context, erzeugen = true)
+        for ((eintrag, wert) in werte) {
+            if (wert == null) editor.remove(eintrag)
+            else editor.putString(eintrag, verschluesseln(eintrag, wert, key))
+        }
+        editor.commit()
+    }
+
     private fun verschluesseln(eintrag: String, wert: String, key: javax.crypto.SecretKey): String {
         val klartext = wert.toByteArray(Charsets.UTF_8)
         val daten = try { ArchivKryptografie.verschluesseln(klartext, key, aad(eintrag)) } finally { klartext.fill(0) }

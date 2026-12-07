@@ -128,7 +128,7 @@ class UnterlagenMappen(private val context: Context) {
         return lesen(text)
     }
 
-    private fun lesen(text: String): MutableList<UnterlagenMappe> {
+    internal fun lesen(text: String): MutableList<UnterlagenMappe> {
         val ergebnis = mutableListOf<UnterlagenMappe>()
         val array = JSONArray(text)
         for (i in 0 until array.length()) {
@@ -236,6 +236,10 @@ class UnterlagenMappen(private val context: Context) {
     }
 
     fun speichern(mappen: List<UnterlagenMappe>) = synchronized(schreibSperre) {
+        ArchivMetadaten.speichern(context, ArchivMetadaten.MAPPEN, kodieren(mappen))
+    }
+
+    internal fun kodieren(mappen: List<UnterlagenMappe>): String {
         val array = JSONArray()
 
         mappen.forEach { mappe ->
@@ -280,7 +284,7 @@ class UnterlagenMappen(private val context: Context) {
             array.put(obj)
         }
 
-        ArchivMetadaten.speichern(context, ArchivMetadaten.MAPPEN, array.toString())
+        return array.toString()
     }
 
     fun neueMappe(name: String): UnterlagenMappe {

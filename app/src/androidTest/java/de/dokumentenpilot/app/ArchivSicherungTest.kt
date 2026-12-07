@@ -1,0 +1,89 @@
+package de.dokumentenpilot.app
+
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.InterruptedIOException
+import java.util.UUID
+
+@RunWith(AndroidJUnit4::class)
+class ArchivSicherungTest {
+    @Test fun prueftVorUebernahmeUndErhaeltNotizenMappenOcrUndDuplikate() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val quelle = TestArchiv(app)
+        val ziel = TestArchiv(app)
+        try {
+            val id = "${UUID.randomUUID()}.dp"
+            val pdf = "%PDF-1.4\nSynthetischer Beleg\n%%EOF".toByteArray()
+            val key = ArchivSchluessel.holen(quelle, erzeugen = true)
+            File(File(quelle.filesDir, "dokumente").apply { mkdirs() }, id)
+                .writeBytes(ArchivKryptografie.verschluesseln(pdf, key))
+            FamilienArchivDaten.indexSpeichern(quelle, listOf(id to "Synthetischer Beleg"))
+            assertTrue(ArchivEinstellungen(quelle, ArchivEinstellungen.KATEGORIEN).speichern(id, "Test"))
+            assertTrue(ArchivEinstellungen(quelle, ArchivEinstellungen.EIGENE).speichern("liste", "Allgemein\nTest"))
+            assertTrue(ArchivEinstellungen(quelle, "import_notizen").speichern(id, "Synthetische Notiz"))
+            OcrIndexBestand.speichern(quelle, id, "Synthetischer OCR-Text", key) {}
+            val mappen = UnterlagenMappen(quelle)
+            val mappe = mappen.neueMappe("Synthetische Mappe")
+            mappe.dokumentIds.add(id)
+            mappe.angeforderteUnterlagen.add("Synthetischer Beleg")
+            mappe.manuelleNachweise["Synthetischer Beleg"] = mutableListOf(id)
+            mappen.speichern(listOf(mappe))
+            val code = SicherungFormat.neuerSchluessel()
+            val export = ByteArrayOutputStream().apply { ArchivSicherung(quelle).sichern(this, code) { _, _ -> } }
+                .toByteArray()
+            val restore = ArchivSicherung(ziel)
+            assertThrows(Exception::class.java) {
+                restore.vorbereiten(export.copyOf(export.size - 2).inputStream(), code) { _, _ -> }
+            }
+            assertTrue(FamilienArchivDaten.indexLesen(ziel).isEmpty())
+            restore.vorbereiten(export.inputStream(), code) { _, _ -> }.use { plan ->
+                var schritte = 0
+                assertThrows(InterruptedIOException::class.java) {
+                    restore.uebernehmen(plan) { if (++schritte == 3) throw InterruptedIOException() }
+                }
+            }
+            assertTrue(FamilienArchivDaten.indexLesen(ziel).isEmpty())
+            assertTrue(UnterlagenMappen(ziel).laden().isEmpty())
+            restore.vorbereiten(export.inputStream(), code) { _, _ -> }.use { plan -> restore.uebernehmen(plan) {} }
+            val (zielId, titel) = FamilienArchivDaten.indexLesen(ziel).single()
+            assertEquals("Synthetischer Beleg", titel)
+            assertArrayEquals(pdf, FamilienArchivDaten.entschluesseln(ziel, zielId))
+            assertEquals("Synthetische Notiz", ArchivEinstellungen(ziel, "import_notizen").lesen(zielId))
+            assertEquals("Test", ArchivEinstellungen(ziel, ArchivEinstellungen.KATEGORIEN).lesen(zielId))
+            assertEquals("Synthetischer OCR-Text", OcrHintergrundDienst.ocrLesen(ziel, zielId))
+            assertEquals(listOf(zielId), UnterlagenMappen(ziel).laden().single().manuelleNachweise.values.single())
+            restore.vorbereiten(export.inputStream(), code) { _, _ -> }.use { plan ->
+                assertEquals(1, plan.duplikate)
+                assertTrue(plan.neu.isEmpty())
+                assertTrue(plan.neueMappen.isEmpty())
+            }
+            assertTrue(FamilienGeraeteVertrauen(ziel).bestaetigtePeers().isEmpty())
+        } finally {
+            quelle.close()
+            ziel.close()
+        }
+    }
+
+    private class TestArchiv(private val app: Context) : ContextWrapper(app), AutoCloseable {
+        private val id = "sicherung-test-${UUID.randomUUID()}"
+        private val root = File(app.cacheDir, id).apply { mkdir() }
+        private val prefs = mutableSetOf<String>()
+        override fun getApplicationContext(): Context = this
+        override fun getFilesDir(): File = File(root, "files").apply { mkdirs() }
+        override fun getCacheDir(): File = File(root, "cache").apply { mkdirs() }
+        override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences =
+            app.getSharedPreferences("$id-$name".also { prefs.add(it) }, mode)
+
+        override fun close() {
+            prefs.forEach(app::deleteSharedPreferences)
+            root.deleteRecursively()
+        }
+    }
+}

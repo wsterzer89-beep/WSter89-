@@ -1112,6 +1112,7 @@ class MainActivity : Activity() {
         }
         if (entsperrt && familienGeteiltSeite && familienPilot == null) familienGeteiltAnzeigen()
         ocrNaechstenStarten()
+        sicherung.fortsetzen()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -1126,6 +1127,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        sicherung.unterbrechen()
         archivSucheAbbrechen()
         if (::archivSuchAnzeige.isInitialized && archivSuchAnzeige.visibility == View.VISIBLE) {
             archivSuchAnzeige.visibility = View.GONE
@@ -1239,6 +1241,7 @@ class MainActivity : Activity() {
     }
 
     private fun lokalesArchivSperren(pinErhalten: Boolean = false) {
+        sicherung.unterbrechen()
         entsperrt = false
         val dialoge = sitzungDialoge.toList()
         sitzungDialoge.clear()
@@ -1358,6 +1361,7 @@ class MainActivity : Activity() {
                         .init(javax.crypto.Cipher.ENCRYPT_MODE, schluesselHolen(erzeugenErlaubt = false))
                 }
                 DemoProfil.vorbereiten(this)
+                ArchivSicherung(this).rollback()
                 ArchivEinstellungen.migrieren(this)
                 val kategorien = kategorienLesen()
                 val dokumente = FamilienArchivDaten.indexLesen(this)
@@ -1424,6 +1428,7 @@ class MainActivity : Activity() {
             ergebnisVerarbeiten(ergebnis.first, ergebnis.second, ergebnis.third)
         }
         externenImportFortsetzen()
+        sicherung.fortsetzen()
     }
 
     private fun dp(wert: Int): Int {
@@ -1792,6 +1797,13 @@ class MainActivity : Activity() {
             .sitzungDialogAnzeigen()
     }
 
+    private val sicherung by lazy {
+        SicherungOberflaeche(this, archivArbeiter,
+            { entsperrt && appImVordergrund && !isDestroyed && !isFinishing && !DemoProfil.aktiv },
+            { dialog -> dialog.sitzungDialogAnzeigen() }, ::meldung, ::dunkelblauerButton,
+            { anmeldungErfolgreich() })
+    }
+
     private fun einstellungenAnzeigen() {
         if (!entsperrt) return
 
@@ -1812,6 +1824,7 @@ class MainActivity : Activity() {
         })
 
         layout.addView(dunkelblauerButton(getString(R.string.ocr_settings)) { ocrEinstellungenAnzeigen() })
+        if (!DemoProfil.aktiv) layout.addView(dunkelblauerButton("Datensicherung & Wiederherstellung") { sicherung.menue() })
         if (packageName == "de.dokumentenpilot.app.play") {
             layout.addView(dunkelblauerButton(getString(R.string.operator_information)) {
                 AlertDialog.Builder(this).setTitle(R.string.operator_information)
@@ -6497,6 +6510,8 @@ class MainActivity : Activity() {
         )
 
         if (entsperrt && AppSperre.fristAbgelaufen(android.os.SystemClock.elapsedRealtime(), sperrfrist)) lokalesArchivSperren(pinErhalten = requestCode == AppSperre.PIN_ANFRAGE && pinAnmeldungLaeuft)
+
+        if (sicherung.ergebnis(requestCode, resultCode, data)) return
 
         if (requestCode == AppSperre.PIN_ANFRAGE) {
             val erwartet = pinAnmeldungLaeuft

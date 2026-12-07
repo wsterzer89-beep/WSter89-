@@ -1,0 +1,84 @@
+package de.dokumentenpilot.app
+
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.ByteBuffer
+import java.security.SecureRandom
+import java.util.Base64
+import javax.crypto.spec.SecretKeySpec
+
+/** v1: authenticated header and ordered, bounded records, with a mandatory authenticated terminator. */
+internal object SicherungFormat {
+    private val kennung = "DPBACK01".toByteArray(Charsets.US_ASCII)
+    private val zufall = SecureRandom()
+    const val ENDE = 0
+    const val METADATEN = 1
+    const val PDF = 2
+    const val OCR = 3
+    const val MAX_RECORD = 32 * 1024 * 1024
+
+    fun neuerSchluessel(): String = ByteArray(32).let {
+        zufall.nextBytes(it)
+        try { Base64.getUrlEncoder().withoutPadding().encodeToString(it) } finally { it.fill(0) }
+    }
+
+    private fun schluessel(wert: String): SecretKeySpec {
+        val bytes = Base64.getUrlDecoder().decode(wert.trim())
+        return try {
+            require(bytes.size == 32)
+            SecretKeySpec(bytes, "AES")
+        } finally { bytes.fill(0) }
+    }
+
+    private fun aad(kopf: ByteArray, nummer: Int, typ: Int): ByteArray =
+        ByteBuffer.allocate(kopf.size + 5).put(kopf).putInt(nummer).put(typ.toByte()).array()
+
+    class Schreiber(ausgabe: OutputStream, code: String) {
+        private val aus = DataOutputStream(ausgabe)
+        private val key = schluessel(code)
+        private val kopf = kennung + ByteArray(16).also(zufall::nextBytes)
+        private var nummer = 0
+        private var fertig = false
+        init { aus.write(kopf) }
+
+        fun schreiben(typ: Int, daten: ByteArray) {
+            require(!fertig && typ in ENDE..OCR && daten.size <= MAX_RECORD)
+            val block = ArchivKryptografie.verschluesseln(daten, key, aad(kopf, nummer++, typ))
+            aus.writeByte(typ)
+            aus.writeInt(block.size)
+            aus.write(block)
+            fertig = typ == ENDE
+        }
+
+        fun beenden() {
+            schreiben(ENDE, ByteArray(0))
+            aus.flush()
+        }
+    }
+
+    class Leser(eingabe: InputStream, code: String) {
+        private val ein = DataInputStream(eingabe)
+        private val key = schluessel(code)
+        private val kopf = ByteArray(kennung.size + 16).also(ein::readFully)
+        private var nummer = 0
+        private var fertig = false
+        init { require(kopf.copyOf(kennung.size).contentEquals(kennung)) }
+
+        fun lesen(erwartet: Int): ByteArray {
+            check(!fertig)
+            val typ = ein.readUnsignedByte()
+            require(typ == erwartet)
+            val groesse = ein.readInt()
+            require(groesse in ArchivKryptografie.DATEI_OVERHEAD..MAX_RECORD + ArchivKryptografie.DATEI_OVERHEAD)
+            val block = ByteArray(groesse).also(ein::readFully)
+            val daten = ArchivKryptografie.entschluesseln(block, key, aad(kopf, nummer++, typ))
+            if (typ == ENDE) {
+                require(daten.isEmpty() && ein.read() == -1)
+                fertig = true
+            }
+            return daten
+        }
+    }
+}

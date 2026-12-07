@@ -1,0 +1,236 @@
+package de.dokumentenpilot.app
+
+import android.content.Context
+import android.util.AtomicFile
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.UUID
+
+internal class ArchivSicherung(private val context: Context) {
+    private val mappen = UnterlagenMappen(context)
+    private val kategorien = ArchivEinstellungen(context, ArchivEinstellungen.KATEGORIEN)
+    private val eigene = ArchivEinstellungen(context, ArchivEinstellungen.EIGENE)
+    private val notizen = ArchivEinstellungen(context, "import_notizen")
+    private val duplikate = ArchivEinstellungen(context, "archiv_duplikate_dateien_v1")
+    private val journal = AtomicFile(File(context.filesDir, "sicherung-rollback.gcm"))
+    private val journalAad = "DokumentenPilot.Sicherung.Rollback.v1".toByteArray()
+
+    data class Dokument(val id: String, val titel: String, val kategorie: String?, val notiz: String?)
+    data class Neu(val id: String, val quelle: Dokument, val hash: String, val ocr: Boolean)
+    data class Plan(
+        val ablage: File, val neu: List<Neu>, val duplikate: Int, val vorher: List<Pair<String, String>>,
+        val neueMappen: List<UnterlagenMappe>, val eigeneKategorien: List<String>
+    ) : AutoCloseable {
+        override fun close() { ablage.deleteRecursively() }
+    }
+
+    private fun JSONArray.texte() = (0 until length()).map(::getString)
+    private fun index() = FamilienArchivDaten.indexLesen(context)
+    private fun ordner() = File(context.filesDir, "dokumente").apply { mkdirs() }
+    private fun JSONObject.textOderNull(name: String) = if (isNull(name)) null else getString(name)
+
+    fun sichern(aus: OutputStream, code: String, pruefen: (Int, Int) -> Unit) {
+        val stand = index()
+        require(stand.size <= MAX_DOKUMENTE)
+        val zuordnungen = kategorien.alleLesen()
+        val notizStand = notizen.alleLesen()
+        val eigeneKategorien = FamilienArchivDaten.kategorien(context)
+        val mappenStand = mappen.laden()
+        val meta = JSONObject().put("kategorien", JSONArray(eigeneKategorien))
+            .put("mappen", JSONArray(mappen.kodieren(mappenStand)))
+            .put("dokumente", JSONArray().apply {
+                stand.forEach { (id, titel) ->
+                    put(JSONObject().put("id", id).put("titel", titel)
+                        .put("kategorie", zuordnungen[id] ?: JSONObject.NULL)
+                        .put("notiz", notizStand[id] ?: JSONObject.NULL))
+                }
+            })
+        val schreiber = SicherungFormat.Schreiber(aus, code)
+        schreiber.schreiben(SicherungFormat.METADATEN, meta.toString().toByteArray())
+        stand.forEachIndexed { i, (id, _) ->
+            pruefen(i, stand.size)
+            val pdf = FamilienArchivDaten.entschluesseln(context, id)
+            try { schreiber.schreiben(SicherungFormat.PDF, pdf) } finally { pdf.fill(0) }
+            val ocr = OcrIndexBestand.textFuerMomentaufnahme(context, id) { ArchivSchluessel.holen(context) }
+                ?.toByteArray() ?: ByteArray(0)
+            try { schreiber.schreiben(SicherungFormat.OCR, ocr) } finally { ocr.fill(0) }
+        }
+        check(index() == stand && kategorien.alleLesen() == zuordnungen &&
+            notizen.alleLesen() == notizStand && mappen.laden() == mappenStand &&
+            FamilienArchivDaten.kategorien(context) == eigeneKategorien)
+        pruefen(stand.size, stand.size)
+        schreiber.beenden()
+    }
+
+    private fun metadaten(leser: SicherungFormat.Leser): JSONObject {
+        val daten = leser.lesen(SicherungFormat.METADATEN)
+        return try { JSONObject(daten.toString(Charsets.UTF_8)) } finally { daten.fill(0) }
+    }
+
+    fun pruefen(ein: InputStream, code: String, fortschritt: (Int, Int) -> Unit) {
+        val leser = SicherungFormat.Leser(ein, code)
+        val n = metadaten(leser).getJSONArray("dokumente").length()
+        require(n <= MAX_DOKUMENTE)
+        repeat(n) { i ->
+            fortschritt(i, n)
+            leser.lesen(SicherungFormat.PDF).fill(0)
+            leser.lesen(SicherungFormat.OCR).fill(0)
+        }
+        leser.lesen(SicherungFormat.ENDE)
+        fortschritt(n, n)
+    }
+
+    fun vorbereiten(ein: InputStream, code: String, pruefen: (Int, Int) -> Unit): Plan {
+        check(FamilienGeraeteVertrauen(context).bestaetigtePeers().isEmpty())
+        val vorher = index()
+        val leser = SicherungFormat.Leser(ein, code)
+        val meta = metadaten(leser)
+        val liste = meta.getJSONArray("dokumente")
+        require(liste.length() <= MAX_DOKUMENTE)
+        val quelle = (0 until liste.length()).map {
+            val o = liste.getJSONObject(it)
+            Dokument(o.getString("id"), o.getString("titel"), o.textOderNull("kategorie"), o.textOderNull("notiz"))
+        }
+        require(quelle.map { it.id }.toSet().size == quelle.size && quelle.all {
+            FamilienArchivAustausch.gueltig(it.id) && it.titel.isNotBlank() &&
+                it.titel.none { zeichen -> zeichen == '\n' || zeichen == '\r' }
+        })
+        val kategorienListe = meta.getJSONArray("kategorien").texte()
+        require(kategorienListe.none { it.isBlank() || '\n' in it || '\r' in it })
+        val mappenListe = mappen.lesen(meta.getJSONArray("mappen").toString())
+        val ablage = File(context.cacheDir, "sicherung-import-${UUID.randomUUID()}")
+        check(ablage.mkdir())
+        try {
+            val zielKey = ArchivSchluessel.holen(context, erzeugen = true)
+            val hashes = mutableMapOf<String, String>()
+            vorher.forEachIndexed { i, (id, _) ->
+                pruefen(i, vorher.size + quelle.size)
+                val pdf = FamilienArchivDaten.entschluesseln(context, id)
+                try { hashes.putIfAbsent(DokumentDuplikate.sha256(pdf), id) } finally { pdf.fill(0) }
+            }
+            val idMap = mutableMapOf<String, String>()
+            val neu = mutableListOf<Neu>()
+            quelle.forEachIndexed { i, doc ->
+                pruefen(vorher.size + i, vorher.size + quelle.size)
+                val pdf = leser.lesen(SicherungFormat.PDF)
+                val ocr = leser.lesen(SicherungFormat.OCR)
+                try {
+                    require(pdf.size in 5..ExternerImport.MAX_BYTES && pdf.copyOf(5).contentEquals("%PDF-".toByteArray()))
+                    val hash = DokumentDuplikate.sha256(pdf)
+                    val vorhanden = hashes[hash]
+                    if (vorhanden != null) idMap[doc.id] = vorhanden
+                    else {
+                        val id = "${UUID.randomUUID()}.dp"
+                        idMap[doc.id] = id
+                        ablegen(File(ablage, id), ArchivKryptografie.verschluesseln(pdf, zielKey))
+                        if (ocr.isNotEmpty()) ablegen(File(ablage, "$id.ocr"), ArchivKryptografie.verschluesseln(ocr, zielKey))
+                        neu.add(Neu(id, doc, hash, ocr.isNotEmpty()))
+                    }
+                } finally {
+                    pdf.fill(0)
+                    ocr.fill(0)
+                }
+            }
+            leser.lesen(SicherungFormat.ENDE)
+            pruefen(vorher.size + quelle.size, vorher.size + quelle.size)
+            fun ids(werte: List<String>) = werte.mapNotNull(idMap::get).distinct().toMutableList()
+            val neueMappen = mappenListe.map { mappe ->
+                mappe.copy(id = UUID.randomUUID().toString(), dokumentIds = ids(mappe.dokumentIds),
+                    manuelleNachweise = mappe.manuelleNachweise.mapValues { ids(it.value) }.toMutableMap(),
+                    offeneNachweise = mappe.offeneNachweise.mapValues { ids(it.value) }.toMutableMap(),
+                    ausgeschlosseneNachweise = mappe.ausgeschlosseneNachweise.mapValues { ids(it.value) }.toMutableMap(),
+                    anforderungsQuelle = mappe.anforderungsQuelle?.let(idMap::get))
+            }
+            val schonDa = mappen.laden().map { it.copy(id = "") }.toHashSet()
+            return Plan(ablage, neu, quelle.size - neu.size, vorher,
+                neueMappen.filter { it.copy(id = "") !in schonDa }, kategorienListe)
+        } catch (e: Exception) {
+            ablage.deleteRecursively()
+            throw e
+        }
+    }
+
+    fun uebernehmen(plan: Plan, erlaubt: () -> Unit) = synchronized(sperre) {
+        erlaubt()
+        check(FamilienGeraeteVertrauen(context).bestaetigtePeers().isEmpty())
+        check(plan.vorher == index())
+        val bisherigeMappen = mappen.laden()
+        val alteKategorien = eigene.lesen("liste")
+        val ids = plan.neu.map { it.id }
+        check(ids.none { File(ordner(), it).exists() || OcrHintergrundDienst.ocrDatei(context, it).exists() })
+        val daten = JSONObject().put("mappen", mappen.kodieren(bisherigeMappen))
+            .put("kategorien", alteKategorien ?: JSONObject.NULL).put("neu", JSONArray(ids))
+            .put("index", JSONArray(plan.vorher.map { JSONArray(listOf(it.first, it.second)) }))
+        val klar = daten.toString().toByteArray()
+        val verschluesselt = try {
+            ArchivKryptografie.verschluesseln(klar, ArchivSchluessel.holen(context), journalAad)
+        } finally { klar.fill(0) }
+        val out = journal.startWrite()
+        try {
+            out.write(verschluesselt)
+            journal.finishWrite(out)
+        } catch (e: Exception) {
+            journal.failWrite(out)
+            throw e
+        }
+        try {
+            plan.neu.forEach { neu ->
+                erlaubt()
+                check(File(plan.ablage, neu.id).renameTo(File(ordner(), neu.id)))
+                if (neu.ocr) check(File(plan.ablage, "${neu.id}.ocr")
+                    .renameTo(OcrHintergrundDienst.ocrDatei(context, neu.id)))
+            }
+            check(kategorien.mehrereSpeichern(plan.neu.associate { it.id to it.quelle.kategorie }))
+            check(notizen.mehrereSpeichern(plan.neu.associate { it.id to it.quelle.notiz }))
+            check(duplikate.mehrereSpeichern(plan.neu.associate { it.id to "${it.hash}:" }))
+            val kategorienListe = (FamilienArchivDaten.kategorien(context) + plan.eigeneKategorien).distinct()
+            if (kategorienListe.isNotEmpty()) check(eigene.speichern("liste", kategorienListe.joinToString("\n")))
+            mappen.speichern(bisherigeMappen + plan.neueMappen)
+            erlaubt()
+            FamilienArchivDaten.indexSpeichern(context, plan.vorher + plan.neu.map { it.id to it.quelle.titel })
+            journal.delete()
+            check(!journal.baseFile.exists())
+        } catch (e: Exception) {
+            rollback()
+            throw e
+        }
+    }
+
+    fun rollback(): Unit = synchronized(sperre) {
+        if (!journal.baseFile.exists() && !File(journal.baseFile.path + ".bak").exists()) return@synchronized
+        val klar = ArchivKryptografie.entschluesseln(journal.readFully(), ArchivSchluessel.holen(context), journalAad)
+        val daten = try { JSONObject(klar.toString(Charsets.UTF_8)) } finally { klar.fill(0) }
+        val ids = daten.getJSONArray("neu").texte()
+        require(ids.all(FamilienArchivAustausch::gueltig))
+        val eintraege = daten.getJSONArray("index")
+        // Free the space held by the failed import before replaying the old metadata.
+        ids.forEach {
+            val doc = File(ordner(), it)
+            check(!doc.exists() || doc.delete())
+            AtomicFile(OcrHintergrundDienst.ocrDatei(context, it)).delete()
+        }
+        FamilienArchivDaten.indexSpeichern(context, (0 until eintraege.length()).map {
+            eintraege.getJSONArray(it).let { paar -> paar.getString(0) to paar.getString(1) }
+        })
+        mappen.speichern(mappen.lesen(daten.getString("mappen")))
+        check(eigene.speichern("liste", daten.textOderNull("kategorien")))
+        val entfernen = ids.associateWith { null }
+        check(kategorien.mehrereSpeichern(entfernen))
+        check(notizen.mehrereSpeichern(entfernen))
+        check(duplikate.mehrereSpeichern(entfernen))
+        journal.delete()
+    }
+
+    private fun ablegen(datei: File, daten: ByteArray) {
+        FileOutputStream(datei).use { it.write(daten); it.fd.sync() }
+    }
+
+    companion object {
+        private val sperre = Any()
+        private const val MAX_DOKUMENTE = 20_000
+    }
+}
