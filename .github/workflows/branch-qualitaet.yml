@@ -1,25 +1,7 @@
-name: DokumentenPilot Branch-Qualitaet
-
+name: Wiederherstellung Qualitätsprüfung
 on:
   push:
-    branches:
-      - feature/familien-geraetetest
-      - feature/familienbereich-test
-      - feature/qualitaet-design-familienfreigabe
-  pull_request:
-    branches:
-      - test/sprachauswahl
-      - feature/qualitaet-design-familienfreigabe
-      - test/android-backup-privacy-ci
-      - fix/dokumentenanzeige-navigation
-      - feature/bedienkomfort-assistenten
-      - feature/startseite-assistenten-optimierung
-      - feature/familienbereich-test
-  workflow_dispatch:
-
-concurrency:
-  group: dokumentenpilot-qa-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
+    branches: [ci/wiederherstellung-1.26.19]
 
 permissions:
   contents: read
