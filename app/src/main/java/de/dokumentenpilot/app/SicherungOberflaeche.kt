@@ -76,7 +76,13 @@ internal class SicherungOberflaeche(
         fun aktion(text: String, block: () -> Unit) {
             layout.addView(button(text) { fenster.dismiss(); block() })
         }
-        aktion("Datensicherung erstellen") { mitSchluessel { ordnerAuswahl(MANUELL) } }
+        aktion("Datensicherung erstellen") { mitSchluessel {
+            app.startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/octet-stream"
+                putExtra(Intent.EXTRA_TITLE, dateiname())
+            }, MANUELL)
+        } }
         aktion("Automatische Datensicherung") { automatischeEinstellungen() }
         aktion("Archiv wiederherstellen") {
             if (FamilienGeraeteVertrauen(app).bestaetigtePeers().isNotEmpty()) {
@@ -128,7 +134,8 @@ internal class SicherungOberflaeche(
                 .setPositiveButton("Speichern") { _, _ ->
                     val tageWahl = tage[wahl.selectedItemPosition]
                     if (tageWahl == "0") {
-                        pruefeSpeichern(mapOf("intervall" to null, "ordner" to null))
+                        val alt = prefs.lesen("ordner")?.let(Uri::parse)
+                        if (pruefeSpeichern(mapOf("intervall" to null, "ordner" to null))) zugriffFreigeben(alt)
                     } else {
                         val konfiguration = listOf(tageWahl, if (wlan.isChecked) "1" else "0",
                             if (laden.isChecked) "1" else "0").joinToString("|")
@@ -169,17 +176,37 @@ internal class SicherungOberflaeche(
             AUTOMATISCH -> {
                 val teile = prefs.lesen("auswahl")?.split('|') ?: return
                 if (teile.size != 3) return
-                val ok = runCatching {
+                val alt = prefs.lesen("ordner")?.let(Uri::parse)
+                arbeiten("Sicherungsordner wird geprüft", { pruefen ->
                     val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                     check(intent.flags and flags == flags && DocumentsContract.isTreeUri(uri))
+                    val ordner = DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
+                    val flagSpalte = DocumentsContract.Document.COLUMN_FLAGS
+                    val kannAnlegen = resolver.query(ordner, arrayOf(flagSpalte), null, null, null)?.use {
+                        it.moveToFirst() && it.getInt(0) and DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE != 0
+                    } == true
+                    check(kannAnlegen)
+                    pruefen(0, 0)
                     resolver.takePersistableUriPermission(uri, flags)
-                    check(resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission && it.isWritePermission })
-                    check(pruefeSpeichern(mapOf("intervall" to teile[0], "wlan" to teile[1], "laden" to teile[2],
-                        "ordner" to uri.toString(), "auswahl" to null)))
-                }.isSuccess
-                if (!ok) meldung("Dieser Speicheranbieter hat keinen dauerhaften Schreib- und Lesezugriff gewährt.")
-                else automatisch()
+                    try {
+                        check(resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission && it.isWritePermission })
+                        pruefen(0, 0)
+                        check(prefs.mehrereSpeichern(mapOf("intervall" to teile[0], "wlan" to teile[1], "laden" to teile[2],
+                            "ordner" to uri.toString(), "auswahl" to null)))
+                    } catch (e: Exception) {
+                        if (uri != alt) zugriffFreigeben(uri)
+                        throw e
+                    }
+                    if (alt != uri) zugriffFreigeben(alt)
+                }) { automatisch() }
             }
+        }
+    }
+
+    private fun zugriffFreigeben(uri: Uri?) {
+        if (uri != null) runCatching {
+            resolver.releasePersistableUriPermission(uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         }
     }
 
@@ -207,12 +234,14 @@ internal class SicherungOberflaeche(
         return true
     }
 
+    private fun dateiname(): String {
+        val zeit = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())
+        return "DokumentenPilot-$zeit-${UUID.randomUUID().toString().take(8)}.dpbackup"
+    }
+
     private fun exportieren(basis: Uri, automatisch: Boolean) {
         val code = prefs.lesen("schluessel") ?: return
         arbeiten("Datensicherung wird geschrieben und geprüft", { pruefen ->
-            val zeit = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())
-            val name = "DokumentenPilot-$zeit-${UUID.randomUUID().toString().take(8)}.dpbackup"
-            val ordner = DocumentsContract.buildDocumentUriUsingTree(basis, DocumentsContract.getTreeDocumentId(basis))
             var neu: Uri? = null
             try {
                 val statusPruefen: (Int, Int) -> Unit = { erledigt, gesamt ->
@@ -220,7 +249,10 @@ internal class SicherungOberflaeche(
                     if (automatisch && !automatikBedingungen()) throw InterruptedIOException()
                 }
                 statusPruefen(0, 0)
-                val ziel = checkNotNull(DocumentsContract.createDocument(resolver, ordner, "application/octet-stream", name))
+                val ziel = if (automatisch) {
+                    val ordner = DocumentsContract.buildDocumentUriUsingTree(basis, DocumentsContract.getTreeDocumentId(basis))
+                    checkNotNull(DocumentsContract.createDocument(resolver, ordner, "application/octet-stream", dateiname()))
+                } else basis
                 neu = ziel
                 val sha = MessageDigest.getInstance("SHA-256")
                 var groesse = 0L
