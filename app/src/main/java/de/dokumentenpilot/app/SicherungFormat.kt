@@ -17,7 +17,14 @@ internal object SicherungFormat {
     const val METADATEN = 1
     const val PDF = 2
     const val OCR = 3
-    const val MAX_RECORD = 32 * 1024 * 1024
+    const val MAX_PDF = 64 * 1024 * 1024
+    private const val MAX_METADATEN = 32 * 1024 * 1024
+
+    private fun grenze(typ: Int) = when (typ) {
+        PDF -> MAX_PDF
+        ENDE -> 0
+        else -> MAX_METADATEN
+    }
 
     fun neuerSchluessel(): String = ByteArray(32).let {
         zufall.nextBytes(it)
@@ -44,7 +51,7 @@ internal object SicherungFormat {
         init { aus.write(kopf) }
 
         fun schreiben(typ: Int, daten: ByteArray) {
-            require(!fertig && typ in ENDE..OCR && daten.size <= MAX_RECORD)
+            require(!fertig && typ in ENDE..OCR && daten.size <= grenze(typ))
             val block = ArchivKryptografie.verschluesseln(daten, key, aad(kopf, nummer++, typ))
             aus.writeByte(typ)
             aus.writeInt(block.size)
@@ -71,7 +78,7 @@ internal object SicherungFormat {
             val typ = ein.readUnsignedByte()
             require(typ == erwartet)
             val groesse = ein.readInt()
-            require(groesse in ArchivKryptografie.DATEI_OVERHEAD..MAX_RECORD + ArchivKryptografie.DATEI_OVERHEAD)
+            require(groesse in ArchivKryptografie.DATEI_OVERHEAD..grenze(typ) + ArchivKryptografie.DATEI_OVERHEAD)
             val block = ByteArray(groesse).also(ein::readFully)
             val daten = ArchivKryptografie.entschluesseln(block, key, aad(kopf, nummer++, typ))
             if (typ == ENDE) {

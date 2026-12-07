@@ -35,14 +35,35 @@ internal class ArchivSicherung(private val context: Context) {
     private fun ordner() = File(context.filesDir, "dokumente").apply { mkdirs() }
     private fun JSONObject.textOderNull(name: String) = if (isNull(name)) null else getString(name)
 
+    // The local scanner accepts larger files than the family transfer protocol.
+    private fun eigenesPdf(id: String): ByteArray {
+        require(FamilienArchivAustausch.gueltig(id))
+        val datei = File(ordner(), id)
+        val laenge = datei.length()
+        require(laenge in ArchivKryptografie.DATEI_OVERHEAD.toLong()..(
+            SicherungFormat.MAX_PDF.toLong() + ArchivKryptografie.DATEI_OVERHEAD))
+        val block = java.io.DataInputStream(datei.inputStream()).use {
+            ByteArray(laenge.toInt()).also(it::readFully).also { _ -> require(it.read() == -1) }
+        }
+        return ArchivKryptografie.entschluesseln(block, ArchivSchluessel.holen(context))
+    }
+
     private fun ocrEinstellungen(): JSONObject = JSONObject()
         .put("modus", ocrPrefs.getString("modus", null) ?: JSONObject.NULL)
         .put("nur_laden", if (ocrPrefs.contains("nur_laden")) ocrPrefs.getBoolean("nur_laden", false) else JSONObject.NULL)
         .put("pausiert", if (ocrPrefs.contains("pausiert")) ocrPrefs.getBoolean("pausiert", false) else JSONObject.NULL)
 
-    private fun ocrSpeichern(daten: JSONObject) {
+    private fun ocrPruefen(daten: JSONObject) {
         val modus = daten.textOderNull("modus")
         require(modus == null || OcrWarteschlange.Modus.entries.any { it.name == modus })
+        for (name in listOf("nur_laden", "pausiert")) {
+            require(daten.isNull(name) || daten.get(name) is Boolean)
+        }
+    }
+
+    private fun ocrSpeichern(daten: JSONObject) {
+        ocrPruefen(daten)
+        val modus = daten.textOderNull("modus")
         val editor = ocrPrefs.edit().putString("modus", modus)
         for (name in listOf("nur_laden", "pausiert")) {
             if (daten.isNull(name)) editor.remove(name)
@@ -73,7 +94,7 @@ internal class ArchivSicherung(private val context: Context) {
         try { schreiber.schreiben(SicherungFormat.METADATEN, metaBytes) } finally { metaBytes.fill(0) }
         stand.forEachIndexed { i, (id, _) ->
             pruefen(i, stand.size)
-            val pdf = FamilienArchivDaten.entschluesseln(context, id)
+            val pdf = eigenesPdf(id)
             try { schreiber.schreiben(SicherungFormat.PDF, pdf) } finally { pdf.fill(0) }
             val ocr = OcrIndexBestand.textFuerMomentaufnahme(context, id) { ArchivSchluessel.holen(context) }
                 ?.toByteArray() ?: ByteArray(0)
@@ -122,6 +143,7 @@ internal class ArchivSicherung(private val context: Context) {
         val kategorienListe = meta.getJSONArray("kategorien").texte()
         require(kategorienListe.none { it.isBlank() || '\n' in it || '\r' in it })
         val mappenListe = mappen.lesen(meta.getJSONArray("mappen").toString())
+        val ocrStand = meta.optJSONObject("ocrEinstellungen")?.also(::ocrPruefen)
         val ablage = File(context.cacheDir, "sicherung-import-${UUID.randomUUID()}")
         check(ablage.mkdir())
         try {
@@ -129,7 +151,7 @@ internal class ArchivSicherung(private val context: Context) {
             val hashes = mutableMapOf<String, String>()
             vorher.forEachIndexed { i, (id, _) ->
                 pruefen(i, vorher.size + quelle.size)
-                val pdf = FamilienArchivDaten.entschluesseln(context, id)
+                val pdf = eigenesPdf(id)
                 try { hashes.putIfAbsent(DokumentDuplikate.sha256(pdf), id) } finally { pdf.fill(0) }
             }
             val idMap = mutableMapOf<String, String>()
@@ -139,7 +161,7 @@ internal class ArchivSicherung(private val context: Context) {
                 val pdf = leser.lesen(SicherungFormat.PDF)
                 val ocr = leser.lesen(SicherungFormat.OCR)
                 try {
-                    require(pdf.size in 5..ExternerImport.MAX_BYTES && pdf.copyOf(5).contentEquals("%PDF-".toByteArray()))
+                    require(ExternerImport.format(pdf) == ExternerImport.Format.PDF)
                     val hash = DokumentDuplikate.sha256(pdf)
                     val vorhanden = hashes[hash]
                     if (vorhanden != null) idMap[doc.id] = vorhanden
@@ -168,7 +190,7 @@ internal class ArchivSicherung(private val context: Context) {
             val schonDa = mappen.laden().map { it.copy(id = "") }.toHashSet()
             return Plan(ablage, neu, quelle.size - neu.size, vorher,
                 neueMappen.filter { it.copy(id = "") !in schonDa }, kategorienListe,
-                meta.optJSONObject("ocrEinstellungen"))
+                ocrStand)
         } catch (e: Exception) {
             ablage.deleteRecursively()
             throw e
@@ -229,7 +251,7 @@ internal class ArchivSicherung(private val context: Context) {
         val klar = ArchivKryptografie.entschluesseln(journal.readFully(), ArchivSchluessel.holen(context), journalAad)
         val daten = try { JSONObject(klar.toString(Charsets.UTF_8)) } finally { klar.fill(0) }
         val ids = daten.getJSONArray("neu").texte()
-        require(ids.all(FamilienArchivAustausch::gueltig))
+        require(ids.all { FamilienArchivAustausch.gueltig(it) })
         val eintraege = daten.getJSONArray("index")
         // Free the space held by the failed import before replaying the old metadata.
         ids.forEach {
