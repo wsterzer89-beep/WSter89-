@@ -116,7 +116,8 @@ class ArchivSicherungTest {
         val ziel = TestArchiv(app)
         val alias = "sicherung-test-${UUID.randomUUID()}"
         val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        val providerOrdner = File(app.cacheDir, "pdf_versand").apply { mkdirs() }
+        // The temporary share provider only serves explicitly authorized sharing sessions.
+        val providerOrdner = File(app.cacheDir, "kamera").apply { mkdirs() }
         val datei = File(providerOrdner, "$alias.dpbackup")
         try {
             val altKey = javax.crypto.KeyGenerator.getInstance("AES", "AndroidKeyStore").apply {
@@ -156,7 +157,7 @@ class ArchivSicherungTest {
                 }
             }
             assertTrue(FamilienArchivDaten.indexLesen(ziel).isEmpty())
-            val uri = androidx.core.content.FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", datei)
+            val uri = androidx.core.content.FileProvider.getUriForFile(app, "${app.packageName}.kamera", datei)
             val fortschritt = mutableListOf<Long>()
             SicherungQuelle.lesen(app.contentResolver, uri) { ein, laenge ->
                 assertEquals(datei.length(), laenge)
