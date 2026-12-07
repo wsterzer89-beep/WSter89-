@@ -45,6 +45,14 @@ internal class SicherungOberflaeche(
     private var plan: ArchivSicherung.Plan? = null
     private var auswahl: Pair<Int, Intent>? = null
     private var automaticRetryAt = 0L
+    private var wiederherstellungsUri: Uri? = null
+    private var schluesselDialog: AlertDialog? = null
+
+    fun vorgemerkteWiederherstellung(): String? = wiederherstellungsUri?.toString()
+
+    fun vorgemerkteWiederherstellung(wert: String) {
+        wiederherstellungsUri = Uri.parse(wert).takeIf { it.scheme == "content" }
+    }
 
     private fun dialog(builder: AlertDialog.Builder) {
         val dialog = builder.create()
@@ -91,6 +99,7 @@ internal class SicherungOberflaeche(
                 app.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "*/*"
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }, WIEDERHERSTELLEN)
             }
         }
@@ -158,20 +167,35 @@ internal class SicherungOberflaeche(
 
     fun ergebnis(code: Int, result: Int, intent: Intent?): Boolean {
         if (code !in MANUELL..WIEDERHERSTELLEN) return false
-        if (result == Activity.RESULT_OK && intent?.data?.scheme == "content") {
-            auswahl = code to intent
-            fortsetzen()
+        if (result == Activity.RESULT_OK) {
+            val uri = intent?.data
+            if (uri?.scheme != "content") {
+                if (entsperrt()) meldung("Die Dateiauswahl hat keine lesbare Sicherungsdatei zurückgegeben.")
+            } else {
+                if (code == WIEDERHERSTELLEN) wiederherstellungsUri = uri
+                else auswahl = code to intent
+                fortsetzen()
+            }
         }
         return true
     }
 
     fun fortsetzen() {
         if (!entsperrt() || lauf != null) return
+        val wiederherstellung = wiederherstellungsUri
+        if (wiederherstellung != null) {
+            // Activity results can arrive before onResume or before archive authentication completes.
+            app.window.decorView.post {
+                if (entsperrt() && lauf == null && schluesselDialog == null && wiederherstellungsUri == wiederherstellung) {
+                    schluesselEingeben(wiederherstellung)
+                }
+            }
+            return
+        }
         val (code, intent) = auswahl ?: run { automatisch(); return }
         auswahl = null
         val uri = intent.data ?: return
         when (code) {
-            WIEDERHERSTELLEN -> schluesselEingeben(uri)
             MANUELL -> exportieren(uri, automatisch = false)
             AUTOMATISCH -> {
                 val teile = prefs.lesen("auswahl")?.split('|') ?: return
@@ -289,15 +313,59 @@ internal class SicherungOberflaeche(
             setSingleLine()
             importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
         }
-        dialog(AlertDialog.Builder(app).setTitle("Archiv wiederherstellen").setView(feld)
+        val fenster = AlertDialog.Builder(app).setTitle("Archiv wiederherstellen").setView(feld)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton("Sicherungsdatei prüfen") { _, _ ->
+                if (!entsperrt()) return@setPositiveButton
                 val code = feld.text.toString()
                 feld.text.clear()
+                wiederherstellungsUri = null
                 arbeiten("Sicherung und aktuelle Archivdokumente werden geprüft", { pruefen ->
-                    checkNotNull(resolver.openInputStream(uri)).use { daten.vorbereiten(it, code, pruefen) }
-                }, ::vorschau)
-            })
+                    SicherungQuelle.lesen(resolver, uri) { ein, laenge ->
+                        var letzterStand = -1
+                        val fortschritt = SicherungQuelle.Fortschritt(ein) { bytes ->
+                            if (laenge > 0) {
+                                val stand = (100.0 * bytes / laenge).toInt().coerceIn(0, 99)
+                                if (stand != letzterStand) {
+                                    letzterStand = stand
+                                    pruefen(stand, 100)
+                                } else pruefen(0, 0)
+                            } else pruefen(0, 0)
+                        }
+                        daten.vorbereiten(fortschritt, code) { geprueft, gesamt ->
+                            if (laenge > 0) pruefen(0, 0) else pruefen(geprueft, gesamt)
+                        }
+                    }
+                }, ::wiederherstellungsfehler, ::vorschau)
+            }.create()
+        fenster.setOnDismissListener {
+            feld.text.clear()
+            schluesselDialog = null
+            // Locking dismisses all secure dialogs. Keep only the URI for the next unlock.
+            if (entsperrt() && !app.isChangingConfigurations) wiederherstellungsUri = null
+        }
+        schluesselDialog = fenster
+        anzeigen(fenster)
+    }
+
+    private fun wiederherstellungsfehler(fehler: Throwable): String = when (fehler) {
+        is InterruptedIOException -> "Wiederherstellung abgebrochen. Das Archiv bleibt erhalten."
+        is SicherungQuelle.ZugriffFehler ->
+            "Die Sicherungsdatei konnte nicht gelesen werden. Wähle die Datei erneut und prüfe den Speicheranbieter."
+        is ArchivSicherung.ZielSchluesselFehler ->
+            "Der lokale Archivschlüssel konnte nicht geöffnet oder eingerichtet werden. Entsperre die App erneut."
+        is SicherungFormat.Fehler -> when (fehler.problem) {
+            SicherungFormat.Problem.SCHLUESSELFORMAT -> "Der Wiederherstellungsschlüssel hat ein ungültiges Format."
+            SicherungFormat.Problem.DATEIFORMAT -> "Die Datei ist keine unterstützte DokumentenPilot-Sicherung."
+            SicherungFormat.Problem.ERSTER_NACHWEIS ->
+                "Der Wiederherstellungsschlüssel passt nicht zur Sicherung oder der Dateianfang ist beschädigt."
+            SicherungFormat.Problem.INTEGRITAET -> "Die Sicherungsdatei ist beschädigt. Das Archiv wurde nicht ergänzt."
+        }
+        is java.io.EOFException -> "Die Sicherungsdatei ist unvollständig. Das Archiv wurde nicht ergänzt."
+        else -> if (generateSequence(fehler) { it.cause }.any {
+                it is android.system.ErrnoException && it.errno == android.system.OsConstants.ENOSPC
+            }) "Der freie Speicher reicht für die Wiederherstellung nicht aus."
+            else "Wiederherstellung fehlgeschlagen. Prüfe die Sicherungsdatei und den freien Gerätespeicher."
     }
 
     private fun vorschau(neu: ArchivSicherung.Plan) {
@@ -310,8 +378,8 @@ internal class SicherungOberflaeche(
                 plan = null
                 if (!entsperrt()) { neu.close(); return@setPositiveButton }
                 arbeiten("Archiv wird wiederhergestellt", { pruefen ->
-                    neu.use { daten.uebernehmen(it) { pruefen(0, 0) } }
-                }) {
+                    neu.use { daten.uebernehmen(it, pruefen) { pruefen(0, 0) } }
+                }, ::wiederherstellungsfehler) {
                     aktualisieren()
                     meldung("${neu.neu.size} Dokumente wiederhergestellt. ${neu.duplikate} vorhandene Dokumente wurden wiederverwendet.")
                 }
@@ -326,7 +394,12 @@ internal class SicherungOberflaeche(
         anzeigen(fenster)
     }
 
-    private fun <T> arbeiten(titel: String, aktion: ((Int, Int) -> Unit) -> T, fertig: (T) -> Unit) {
+    private fun <T> arbeiten(
+        titel: String,
+        aktion: ((Int, Int) -> Unit) -> T,
+        fehlertext: ((Throwable) -> String)? = null,
+        fertig: (T) -> Unit
+    ) {
         if (!entsperrt() || lauf != null) return
         val abbruch = AtomicBoolean()
         lauf = abbruch
@@ -358,8 +431,8 @@ internal class SicherungOberflaeche(
                     vorbereitet?.let { worker.execute { it.close() } }
                     if (entsperrt()) meldung("Sicherungsvorgang beendet.")
                 } else result.fold(fertig) {
-                    meldung(if (it is InterruptedIOException) "Sicherungsvorgang abgebrochen."
-                    else "Sicherungsvorgang fehlgeschlagen. Prüfe den Schlüssel, die Datei, den Speicherzugriff und den freien Speicherplatz.")
+                    meldung(fehlertext?.invoke(it) ?: if (it is InterruptedIOException) "Sicherungsvorgang abgebrochen."
+                    else "Datensicherung fehlgeschlagen. Prüfe den Speicherzugriff und den freien Speicherplatz.")
                 }
             }
         }

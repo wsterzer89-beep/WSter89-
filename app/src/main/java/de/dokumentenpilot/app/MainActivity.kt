@@ -976,12 +976,14 @@ class MainActivity : Activity() {
             })
         }
         outState.putString("aufnahme_datei", kameraDatei)
+        sicherung.vorgemerkteWiederherstellung()?.let { outState.putString("sicherungsdatei_auswahl", it) }
     }
 
     override fun onRetainNonConfigurationInstance(): Any? = aktiverScan
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        savedInstanceState?.getString("sicherungsdatei_auswahl")?.let { sicherung.vorgemerkteWiederherstellung(it) }
         aktiverScan = lastNonConfigurationInstance as? AktiverScan
         aktiverScan?.let(::scanBeobachten)
         importZiel = savedInstanceState?.getBundle("aufnahme_ziel")?.let {

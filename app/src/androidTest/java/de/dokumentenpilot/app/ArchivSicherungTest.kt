@@ -74,6 +74,65 @@ class ArchivSicherungTest {
         }
     }
 
+    @Test fun grosseSicherungNachEntfernenDesQuellSchluesselsWiederherstellen() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val quelle = TestArchiv(app)
+        val ziel = TestArchiv(app)
+        val alias = "sicherung-test-${UUID.randomUUID()}"
+        val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        try {
+            val altKey = javax.crypto.KeyGenerator.getInstance("AES", "AndroidKeyStore").apply {
+                init(android.security.keystore.KeyGenParameterSpec.Builder(alias,
+                    android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or
+                        android.security.keystore.KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes("GCM").setEncryptionPaddings("NoPadding").build())
+            }.generateKey()
+            val ordner = File(quelle.filesDir, "dokumente").apply { mkdirs() }
+            val erwartet = mutableMapOf<String, String>()
+            val index = List(8) { i ->
+                val id = "${UUID.randomUUID()}.dp"
+                val titel = "Synthetischer Beleg $i"
+                val pdf = ByteArray(9 * 1024 * 1024) { (65 + i).toByte() }
+                "%PDF-1.4\n".toByteArray().copyInto(pdf)
+                "%%EOF".toByteArray().copyInto(pdf, pdf.size - 5)
+                erwartet[titel] = DokumentDuplikate.sha256(pdf)
+                File(ordner, id).writeBytes(ArchivKryptografie.verschluesseln(pdf, altKey))
+                id to titel
+            }
+            FamilienArchivDaten.indexSpeichern(quelle, index)
+            val code = SicherungFormat.neuerSchluessel()
+            val datei = File(quelle.cacheDir, "synthetisch.dpbackup")
+            datei.outputStream().use { ArchivSicherung(quelle) { altKey }.sichern(it, code) { _, _ -> } }
+            assertTrue(datei.length() >= 70_000_000L)
+            store.deleteEntry(alias)
+            assertFalse(store.containsAlias(alias))
+
+            val restore = ArchivSicherung(ziel)
+            datei.inputStream().use { ein ->
+                assertThrows(SicherungFormat.Fehler::class.java) {
+                    restore.vorbereiten(ein, SicherungFormat.neuerSchluessel()) { _, _ -> }
+                }
+            }
+            datei.inputStream().use { ein ->
+                assertThrows(InterruptedIOException::class.java) {
+                    restore.vorbereiten(ein, code) { n, _ -> if (n >= 2) throw InterruptedIOException() }
+                }
+            }
+            assertTrue(FamilienArchivDaten.indexLesen(ziel).isEmpty())
+            datei.inputStream().use { ein ->
+                restore.vorbereiten(ein, code) { _, _ -> }.use { restore.uebernehmen(it) {} }
+            }
+            val wiederhergestellt = FamilienArchivDaten.indexLesen(ziel).associate { (id, titel) ->
+                titel to DokumentDuplikate.sha256(FamilienArchivDaten.entschluesseln(ziel, id))
+            }
+            assertEquals(erwartet, wiederhergestellt)
+        } finally {
+            if (store.containsAlias(alias)) store.deleteEntry(alias)
+            quelle.close()
+            ziel.close()
+        }
+    }
+
     private class TestArchiv(private val app: Context) : ContextWrapper(app), AutoCloseable {
         private val id = "sicherung-test-${UUID.randomUUID()}"
         private val root = File(app.cacheDir, id).apply { mkdir() }

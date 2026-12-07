@@ -11,6 +11,9 @@ import javax.crypto.spec.SecretKeySpec
 
 /** v1: authenticated header and ordered, bounded records, with a mandatory authenticated terminator. */
 internal object SicherungFormat {
+    enum class Problem { SCHLUESSELFORMAT, DATEIFORMAT, ERSTER_NACHWEIS, INTEGRITAET }
+    class Fehler(val problem: Problem, cause: Throwable? = null) : IllegalArgumentException(null, cause)
+
     private val kennung = "DPBACK01".toByteArray(Charsets.US_ASCII)
     private val zufall = SecureRandom()
     const val ENDE = 0
@@ -32,9 +35,13 @@ internal object SicherungFormat {
     }
 
     private fun schluessel(wert: String): SecretKeySpec {
-        val bytes = Base64.getUrlDecoder().decode(wert.trim())
+        val bytes = try {
+            Base64.getUrlDecoder().decode(wert.trim())
+        } catch (e: IllegalArgumentException) {
+            throw Fehler(Problem.SCHLUESSELFORMAT, e)
+        }
         return try {
-            require(bytes.size == 32)
+            if (bytes.size != 32) throw Fehler(Problem.SCHLUESSELFORMAT)
             SecretKeySpec(bytes, "AES")
         } finally { bytes.fill(0) }
     }
@@ -71,18 +78,28 @@ internal object SicherungFormat {
         private val kopf = ByteArray(kennung.size + 16).also(ein::readFully)
         private var nummer = 0
         private var fertig = false
-        init { require(kopf.copyOf(kennung.size).contentEquals(kennung)) }
+        init {
+            if (!kopf.copyOf(kennung.size).contentEquals(kennung)) throw Fehler(Problem.DATEIFORMAT)
+        }
 
         fun lesen(erwartet: Int): ByteArray {
             check(!fertig)
             val typ = ein.readUnsignedByte()
-            require(typ == erwartet)
+            if (typ != erwartet) throw Fehler(Problem.INTEGRITAET)
             val groesse = ein.readInt()
-            require(groesse in ArchivKryptografie.DATEI_OVERHEAD..grenze(typ) + ArchivKryptografie.DATEI_OVERHEAD)
+            if (groesse !in ArchivKryptografie.DATEI_OVERHEAD..grenze(typ) + ArchivKryptografie.DATEI_OVERHEAD)
+                throw Fehler(Problem.INTEGRITAET)
             val block = ByteArray(groesse).also(ein::readFully)
-            val daten = ArchivKryptografie.entschluesseln(block, key, aad(kopf, nummer++, typ))
+            val daten = try {
+                ArchivKryptografie.entschluesseln(block, key, aad(kopf, nummer, typ))
+            } catch (e: javax.crypto.AEADBadTagException) {
+                throw Fehler(if (nummer == 0) Problem.ERSTER_NACHWEIS else Problem.INTEGRITAET, e)
+            } catch (e: IllegalArgumentException) {
+                throw Fehler(Problem.INTEGRITAET, e)
+            }
+            nummer++
             if (typ == ENDE) {
-                require(daten.isEmpty() && ein.read() == -1)
+                if (daten.isNotEmpty() || ein.read() != -1) throw Fehler(Problem.INTEGRITAET)
                 fertig = true
             }
             return daten

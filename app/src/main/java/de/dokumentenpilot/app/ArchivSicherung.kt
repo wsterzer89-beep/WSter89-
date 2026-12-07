@@ -10,7 +10,12 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
 
-internal class ArchivSicherung(private val context: Context) {
+internal class ArchivSicherung(
+    private val context: Context,
+    private val quellSchluessel: () -> javax.crypto.SecretKey = { ArchivSchluessel.holen(context) }
+) {
+    class ZielSchluesselFehler(cause: Throwable) : IllegalStateException(cause)
+
     private val mappen = UnterlagenMappen(context)
     private val kategorien = ArchivEinstellungen(context, ArchivEinstellungen.KATEGORIEN)
     private val eigene = ArchivEinstellungen(context, ArchivEinstellungen.EIGENE)
@@ -36,7 +41,7 @@ internal class ArchivSicherung(private val context: Context) {
     private fun JSONObject.textOderNull(name: String) = if (isNull(name)) null else getString(name)
 
     // The local scanner accepts larger files than the family transfer protocol.
-    private fun eigenesPdf(id: String): ByteArray {
+    private fun eigenesPdf(id: String, key: javax.crypto.SecretKey): ByteArray {
         require(FamilienArchivAustausch.gueltig(id))
         val datei = File(ordner(), id)
         val laenge = datei.length()
@@ -45,7 +50,7 @@ internal class ArchivSicherung(private val context: Context) {
         val block = java.io.DataInputStream(datei.inputStream()).use {
             ByteArray(laenge.toInt()).also(it::readFully).also { _ -> require(it.read() == -1) }
         }
-        return ArchivKryptografie.entschluesseln(block, ArchivSchluessel.holen(context))
+        return ArchivKryptografie.entschluesseln(block, key)
     }
 
     private fun ocrEinstellungen(): JSONObject = JSONObject()
@@ -92,11 +97,13 @@ internal class ArchivSicherung(private val context: Context) {
         val schreiber = SicherungFormat.Schreiber(aus, code)
         val metaBytes = meta.toString().toByteArray()
         try { schreiber.schreiben(SicherungFormat.METADATEN, metaBytes) } finally { metaBytes.fill(0) }
+        val oberflaechenKey = if (stand.isEmpty()) null else quellSchluessel()
         stand.forEachIndexed { i, (id, _) ->
             pruefen(i, stand.size)
-            val pdf = eigenesPdf(id)
+            val key = checkNotNull(oberflaechenKey)
+            val pdf = eigenesPdf(id, key)
             try { schreiber.schreiben(SicherungFormat.PDF, pdf) } finally { pdf.fill(0) }
-            val ocr = OcrIndexBestand.textFuerMomentaufnahme(context, id) { ArchivSchluessel.holen(context) }
+            val ocr = OcrIndexBestand.textFuerMomentaufnahme(context, id) { key }
                 ?.toByteArray() ?: ByteArray(0)
             try { schreiber.schreiben(SicherungFormat.OCR, ocr) } finally { ocr.fill(0) }
         }
@@ -147,11 +154,15 @@ internal class ArchivSicherung(private val context: Context) {
         val ablage = File(context.cacheDir, "sicherung-import-${UUID.randomUUID()}")
         check(ablage.mkdir())
         try {
-            val zielKey = ArchivSchluessel.holen(context, erzeugen = true)
+            val zielKey = try {
+                ArchivSchluessel.holen(context, erzeugen = true)
+            } catch (e: Exception) {
+                throw ZielSchluesselFehler(e)
+            }
             val hashes = mutableMapOf<String, String>()
             vorher.forEachIndexed { i, (id, _) ->
                 pruefen(i, vorher.size + quelle.size)
-                val pdf = eigenesPdf(id)
+                val pdf = eigenesPdf(id, zielKey)
                 try { hashes.putIfAbsent(DokumentDuplikate.sha256(pdf), id) } finally { pdf.fill(0) }
             }
             val idMap = mutableMapOf<String, String>()
@@ -197,7 +208,7 @@ internal class ArchivSicherung(private val context: Context) {
         }
     }
 
-    fun uebernehmen(plan: Plan, erlaubt: () -> Unit) = synchronized(sperre) {
+    fun uebernehmen(plan: Plan, fortschritt: ((Int, Int) -> Unit)? = null, erlaubt: () -> Unit) = synchronized(sperre) {
         erlaubt()
         check(FamilienGeraeteVertrauen(context).bestaetigtePeers().isEmpty())
         check(plan.vorher == index())
@@ -225,12 +236,14 @@ internal class ArchivSicherung(private val context: Context) {
         // A provider or full disk may prevent a durable AtomicFile commit.
         check(java.security.MessageDigest.isEqual(journal.readFully(), verschluesselt))
         try {
-            plan.neu.forEach { neu ->
+            plan.neu.forEachIndexed { index, neu ->
                 erlaubt()
+                fortschritt?.invoke(index, plan.neu.size + 1)
                 check(File(plan.ablage, neu.id).renameTo(File(ordner(), neu.id)))
                 if (neu.ocr) check(File(plan.ablage, "${neu.id}.ocr")
                     .renameTo(OcrHintergrundDienst.ocrDatei(context, neu.id)))
             }
+            fortschritt?.invoke(plan.neu.size, plan.neu.size + 1)
             check(kategorien.mehrereSpeichern(plan.neu.associate { it.id to it.quelle.kategorie }))
             check(notizen.mehrereSpeichern(plan.neu.associate { it.id to it.quelle.notiz }))
             check(duplikate.mehrereSpeichern(plan.neu.associate { it.id to "${it.hash}:" }))
