@@ -1802,7 +1802,8 @@ class MainActivity : Activity() {
 
     private val sicherung by lazy {
         SicherungOberflaeche(this, archivArbeiter,
-            { entsperrt && appImVordergrund && !isDestroyed && !isFinishing && !DemoProfil.aktiv },
+            { entsperrt && appImVordergrund && !isDestroyed && !isFinishing && !DemoProfil.aktiv &&
+                !archivVorbereitung && externerImport?.aktiv != true },
             { dialog -> dialog.sitzungDialogAnzeigen() }, ::meldung, ::dunkelblauerButton,
             { anmeldungErfolgreich() })
     }

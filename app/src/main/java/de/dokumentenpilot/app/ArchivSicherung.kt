@@ -222,6 +222,8 @@ internal class ArchivSicherung(private val context: Context) {
             journal.failWrite(out)
             throw e
         }
+        // A provider or full disk may prevent a durable AtomicFile commit.
+        check(java.security.MessageDigest.isEqual(journal.readFully(), verschluesselt))
         try {
             plan.neu.forEach { neu ->
                 erlaubt()
