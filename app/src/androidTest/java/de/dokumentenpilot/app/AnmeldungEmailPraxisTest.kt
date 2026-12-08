@@ -463,6 +463,27 @@ class AnmeldungEmailPraxisTest {
             warte("credential dialog for central import") { credentialSichtbar() }
             pinEingeben()
             warte("archive opened") { hatText(activity, R.string.home_archive_total, true) }
+            instrumentation.runOnMainSync {
+                org.junit.Assert.assertEquals("de.dokumentenpilot.app", activity.packageName)
+                assertTrue(FamilienLizenz.erlaubt(activity))
+                assertFalse(activity.resources.getBoolean(R.bool.dp_testanzeigen))
+                assertFalse(activity.resources.getBoolean(R.bool.plus_test_nachweis))
+                assertTrue(runCatching {
+                    activity.classLoader.loadClass("com.google.android.gms.ads.AdView")
+                }.exceptionOrNull() is ClassNotFoundException)
+
+                val elemente = inhalt(activity.window.decorView).toList()
+                val suche = elemente.filterIsInstance<android.widget.EditText>().single()
+                val kategorienScroll = elemente.filterIsInstance<android.widget.ScrollView>().single()
+                val startseitenLayout = kategorienScroll.parent
+                org.junit.Assert.assertSame(startseitenLayout, (suche.parent as android.view.View).parent)
+                val texte = elemente.filterIsInstance<android.widget.TextView>()
+                for (id in listOf(R.string.home_categories, R.string.import_add, R.string.home_folders)) {
+                    val text = texte.single { it.text.toString() == activity.getString(id) }
+                    org.junit.Assert.assertSame(startseitenLayout, text.parent)
+                }
+                assertFalse(texte.any { it.text.toString() == activity.getString(R.string.family_plus_title) })
+            }
             warte("central import button") { dialogKnopf(activity, R.string.import_add) }
             warte("four import sources") {
                 var sichtbar = false

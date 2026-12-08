@@ -5026,7 +5026,10 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, dp(35))
         }
 
-        inhalt.addView(
+        val playStartseite = packageName == "de.dokumentenpilot.app.play"
+        val bedienung = if (playStartseite || DemoProfil.aktiv) inhalt else layout
+
+        bedienung.addView(
             TextView(this).apply {
                 text = getString(R.string.home_subtitle)
                 textSize = 14f
@@ -5035,7 +5038,7 @@ class MainActivity : Activity() {
             }
         )
 
-        inhalt.addView(TextView(this).apply {
+        bedienung.addView(TextView(this).apply {
             text = getString(R.string.home_archive_total, dokumente.count { kategorieVon(it.first) != mappenImportKategorie })
             textSize = 14f
             setTextColor(sekundaerTextfarbe)
@@ -5059,7 +5062,7 @@ class MainActivity : Activity() {
                 } else false
             }
         }
-        inhalt.addView(LinearLayout(this).apply {
+        bedienung.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(startSuche, LinearLayout.LayoutParams(0, -2, 1f))
             addView(suchLupenButton() {
@@ -5068,11 +5071,11 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams(dp(56), -1))
         })
 
-        inhalt.addView(dunkelblauerButton(getString(R.string.import_add)) { importMenue() })
+        bedienung.addView(dunkelblauerButton(getString(R.string.import_add)) { importMenue() })
 
-        inhalt.addView(dunkelblauerButton(getString(R.string.home_folders)) { mappenStarten() })
+        bedienung.addView(dunkelblauerButton(getString(R.string.home_folders)) { mappenStarten() })
 
-        inhalt.addView(
+        bedienung.addView(
             TextView(this).apply {
                 text = getString(R.string.home_categories)
                 textSize = 21f
@@ -5202,11 +5205,11 @@ class MainActivity : Activity() {
         inhalt.addView(dunkelblauerButton(getString(R.string.home_new_category)) { neueKategorieDialog() })
         plusStartangebot = null
         if (DemoProfil.aktiv && plusVorschau ||
-            packageName == "de.dokumentenpilot.app.play" && !familienArchivTestVerfuegbar) {
+            playStartseite && !familienArchivTestVerfuegbar) {
             inhalt.addView(plusHinweis())
         }
         val anzeigenplatz = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        inhalt.addView(anzeigenplatz)
+        if (playStartseite) inhalt.addView(anzeigenplatz)
         scroll.addView(inhalt)
 
         layout.addView(
@@ -5229,7 +5232,7 @@ class MainActivity : Activity() {
                     .setNegativeButton(R.string.home_cancel, null).sitzungDialogAnzeigen()
             })
         })
-        plusWerbung.aufStartseite(anzeigenplatz, scroll)
+        if (playStartseite) plusWerbung.aufStartseite(anzeigenplatz, scroll)
         setContentView(layout)
     }
 
