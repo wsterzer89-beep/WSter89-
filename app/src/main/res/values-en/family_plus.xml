@@ -6,7 +6,6 @@
     <string name="family_plus_price_loading">Loading the Google Play price …</string>
     <string name="family_plus_price_unknown">The local Google Play price is currently unavailable. Planned price in Germany is €3.99 per user as a one-time payment, with no monthly fees.</string>
     <string name="family_plus_unavailable">Purchases and restoration are not yet available in this build.</string>
-    <string name="plus_buy">Buy Plus</string>
     <string name="plus_restore">Restore purchase</string>
     <string name="plus_checking">Checking purchase …</string>
     <string name="plus_free">No valid Plus purchase found.</string>
@@ -15,4 +14,21 @@
     <string name="plus_cancelled">Purchase cancelled.</string>
     <string name="plus_revoked">The Plus entitlement was revoked.</string>
     <string name="plus_ads_privacy">Ads privacy</string>
+    <string name="plus_buy">Unlock Plus now</string>
+    <string name="plus_lifetime">Permanent access. No subscription or monthly fees.</string>
+    <string name="plus_doc_title">Smart document assistant</string>
+    <string name="plus_doc_body">Find and search documents intelligently.</string>
+    <string name="plus_files_title">Smart paperwork assistant</string>
+    <string name="plus_files_body">Find, match and assemble the documents you need automatically.</string>
+    <string name="plus_checklist_title">Smart checklists</string>
+    <string name="plus_checklist_body">Recognize requirements and automatically match supporting documents.</string>
+    <string name="plus_family_title">Family sharing</string>
+    <string name="plus_family_body">Share documents securely on your family Wi-Fi.</string>
+    <string name="plus_manage_title">Shared document management</string>
+    <string name="plus_manage_body">View, edit, import and send shared documents according to your permissions.</string>
+    <string name="plus_no_ads_title">Ad-free use</string>
+    <string name="plus_no_ads_body">Use DokumentenPilot without ads.</string>
+    <string name="plus_free_title">Still free</string>
+    <string name="plus_free_body">Encrypted archive, scanner, text recognition, categories, folders, manual checklists and standard document search. No artificial document limit.</string>
+    <string name="plus_demo_active">Unlocked in demo</string>
 </resources>

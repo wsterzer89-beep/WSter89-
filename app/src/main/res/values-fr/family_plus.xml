@@ -6,7 +6,6 @@
     <string name="family_plus_price_loading">Chargement du prix Google Play…</string>
     <string name="family_plus_price_unknown">Le prix local Google Play est indisponible. Tarif prévu en Allemagne : paiement unique de 3,99 € par utilisateur, sans frais mensuels.</string>
     <string name="family_plus_unavailable">Cette version ne permet pas encore les achats ni leur restauration.</string>
-    <string name="plus_buy">Acheter Plus</string>
     <string name="plus_restore">Restaurer un achat</string>
     <string name="plus_checking">Vérification de l’achat…</string>
     <string name="plus_free">Aucun achat Plus valide trouvé.</string>
@@ -15,4 +14,21 @@
     <string name="plus_cancelled">Achat annulé.</string>
     <string name="plus_revoked">L’activation Plus a été révoquée.</string>
     <string name="plus_ads_privacy">Confidentialité des annonces</string>
+    <string name="plus_buy">Activer Plus</string>
+    <string name="plus_lifetime">Accès permanent. Sans abonnement ni frais mensuels.</string>
+    <string name="plus_doc_title">Assistant de recherche intelligent</string>
+    <string name="plus_doc_body">Trouvez et recherchez vos documents intelligemment.</string>
+    <string name="plus_files_title">Assistant de dossiers intelligent</string>
+    <string name="plus_files_body">Trouvez, associez et rassemblez automatiquement les pièces nécessaires.</string>
+    <string name="plus_checklist_title">Listes intelligentes</string>
+    <string name="plus_checklist_body">Identifiez les exigences et associez automatiquement les justificatifs.</string>
+    <string name="plus_family_title">Partage familial</string>
+    <string name="plus_family_body">Partagez des documents en toute sécurité sur le Wi-Fi familial.</string>
+    <string name="plus_manage_title">Gestion partagée</string>
+    <string name="plus_manage_body">Consultez, modifiez, importez et envoyez les documents partagés selon vos autorisations.</string>
+    <string name="plus_no_ads_title">Sans publicité</string>
+    <string name="plus_no_ads_body">Utilisez DokumentenPilot sans publicité.</string>
+    <string name="plus_free_title">Toujours gratuit</string>
+    <string name="plus_free_body">Archive chiffrée, scanner, reconnaissance de texte, catégories, dossiers, listes manuelles et recherche standard. Sans limite artificielle de documents.</string>
+    <string name="plus_demo_active">Activé dans la démo</string>
 </resources>

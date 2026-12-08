@@ -16,8 +16,8 @@ android {
         minSdk = 26
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 36
-        versionCode = 54
-        versionName = "1.26.20-test"
+        versionCode = 55
+        versionName = "1.26.21"
     }
 
     buildTypes {
@@ -40,6 +40,7 @@ android {
             resValue("string", "plus_pruef_schluessel", konfiguration("dpPlusPublicKey"))
         }
         debug {
+            versionNameSuffix = "-test"
             resValue("string", "dp_app_label", "DokumentenPilot Test")
             resValue("bool", "dp_testanzeigen", "false")
             resValue("bool", "plus_test_nachweis", "false")
@@ -59,7 +60,7 @@ android {
         buildTypes.create("demo") {
             initWith(buildTypes.getByName("debug"))
             applicationIdSuffix = ".demo"
-            versionNameSuffix = "-demo"
+            versionNameSuffix = "-test-demo"
             resValue("string", "dp_app_label", "DokumentenPilot Demo")
         }
     }

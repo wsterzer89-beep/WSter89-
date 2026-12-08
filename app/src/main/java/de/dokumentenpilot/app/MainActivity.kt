@@ -2105,62 +2105,34 @@ class MainActivity : Activity() {
     }
 
     private fun familienPlusAnzeigen() {
-        val inhalt = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), dp(12))
-        }
-        inhalt.addView(titelText(getString(R.string.family_plus_rule)))
+        val angebot = PlusAngebot(
+            this, dunkelblau, sekundaerTextfarbe, kartenFarbe,
+            { text, aktion -> dunkelblauerButton(text, aktion = aktion) }
+        )
+        val fenster = android.app.Dialog(this)
+        val layout = grundLayout()
+        fenster.setContentView(layout)
+        layout.addView(angebot.inhalt(fenster::dismiss))
         if (DemoProfil.aktiv) {
-            inhalt.addView(titelText("In der Demo freigeschaltet"))
-            inhalt.addView(TextView(this).apply {
-                text = "Einmaliger Plus-Kauf · ohne monatliche Kosten\nDemo mit synthetischen Beispielen"
-                setTextColor(sekundaerTextfarbe)
-            })
-            AlertDialog.Builder(this).setTitle(R.string.family_plus_title).setView(inhalt)
-                .setNegativeButton(android.R.string.cancel, null).familienSicherAnzeigen()
-            return
-        }
-        val preis = TextView(this).apply {
-            setTextColor(sekundaerTextfarbe)
-            text = getString(R.string.family_plus_price_loading)
-            setPadding(0, dp(12), 0, dp(8))
-        }
-        inhalt.addView(preis)
-        val lizenzStatus = TextView(this).apply { setTextColor(sekundaerTextfarbe) }
-        inhalt.addView(lizenzStatus)
-        val play = PlusPlayPreis(this) { zustand ->
-            if (zustand != PlusPlayPreis.Zustand.FREI) plusWerbung.freigeben(false)
-            lizenzStatus.text = getString(when (zustand) {
-                PlusPlayPreis.Zustand.PRUEFT -> R.string.plus_checking
-                PlusPlayPreis.Zustand.FREI -> R.string.plus_free
-                PlusPlayPreis.Zustand.AKTIV -> R.string.plus_active
-                PlusPlayPreis.Zustand.AUSSTEHEND -> R.string.plus_pending
-                PlusPlayPreis.Zustand.ABGEBROCHEN -> R.string.plus_cancelled
-                PlusPlayPreis.Zustand.WIDERRUFEN -> R.string.plus_revoked
-                PlusPlayPreis.Zustand.NICHT_VERFUEGBAR -> R.string.family_plus_unavailable
-            })
-        }
-        lizenzStatus.text = getString(R.string.family_plus_unavailable)
-        val kaufen = dunkelblauerButton(getString(R.string.plus_buy)) {
-            plusWerbung.freigeben(false)
-            plusZuletztGeprueft = -1L
-            play.kaufen(this)
-        }
-        if (play.konfiguriert) {
-            kaufen.isEnabled = false
-            inhalt.addView(kaufen)
-            inhalt.addView(dunkelblauerButton(getString(R.string.plus_restore)) { play.wiederherstellen(interaktiv = true) })
-        }
-        val dialog = AlertDialog.Builder(this).setTitle(R.string.family_plus_title).setView(inhalt)
-            .setNegativeButton(android.R.string.cancel, null).familienSicherAnzeigen()
-        dialog.setOnDismissListener { play.close() }
-        play.laden { wert ->
-            if (dialog.isShowing) {
-                preis.text = if (wert == null) getString(R.string.family_plus_price_unknown)
-                    else getString(R.string.family_plus_price, wert)
-                kaufen.isEnabled = wert != null
+            angebot.demoAnzeigen()
+        } else {
+            val play = PlusPlayPreis(this) { zustand ->
+                if (zustand != PlusPlayPreis.Zustand.FREI) plusWerbung.freigeben(false)
+                angebot.statusAnzeigen(zustand)
             }
+            angebot.kaufEinrichten(play.konfiguriert, {
+                plusWerbung.freigeben(false)
+                plusZuletztGeprueft = -1L
+                play.kaufen(this)
+            }, { play.wiederherstellen(interaktiv = true) })
+            fenster.setOnDismissListener { play.close() }
+            fenster.setOnShowListener { play.laden(angebot::preisAnzeigen) }
         }
+        fenster.sitzungDialogAnzeigen()
+        fenster.window?.setLayout(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT
+        )
     }
 
     private fun familienTestAnzeigen() {

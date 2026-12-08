@@ -6,7 +6,6 @@
     <string name="family_plus_price_loading">جارٍ تحميل السعر من Google Play…</string>
     <string name="family_plus_price_unknown">سعر Google Play المحلي غير متاح حاليًا. السعر المخطط في ألمانيا هو 3,99 € لكل مستخدم لمرة واحدة، من دون رسوم شهرية.</string>
     <string name="family_plus_unavailable">الشراء واستعادة المشتريات غير متاحين بعد في هذا الإصدار.</string>
-    <string name="plus_buy">شراء Plus</string>
     <string name="plus_restore">استعادة عملية الشراء</string>
     <string name="plus_checking">جارٍ التحقق من الشراء…</string>
     <string name="plus_free">لم يتم العثور على عملية شراء صالحة لـ Plus.</string>
@@ -15,4 +14,21 @@
     <string name="plus_cancelled">تم إلغاء الشراء.</string>
     <string name="plus_revoked">تم إلغاء تفعيل Plus.</string>
     <string name="plus_ads_privacy">خصوصية الإعلانات</string>
+    <string name="plus_buy">تفعيل Plus الآن</string>
+    <string name="plus_lifetime">وصول دائم. بلا اشتراك أو رسوم شهرية.</string>
+    <string name="plus_doc_title">مساعد البحث الذكي عن المستندات</string>
+    <string name="plus_doc_body">اعثر على المستندات وابحث فيها بذكاء.</string>
+    <string name="plus_files_title">مساعد تجهيز المستندات الذكي</string>
+    <string name="plus_files_body">اعثر على المستندات المطلوبة وطابقها وجهزها تلقائيًا.</string>
+    <string name="plus_checklist_title">قوائم تحقق ذكية</string>
+    <string name="plus_checklist_body">تعرّف على المتطلبات وطابق المستندات المناسبة تلقائيًا.</string>
+    <string name="plus_family_title">المشاركة العائلية</string>
+    <string name="plus_family_body">شارك المستندات بأمان عبر شبكة Wi-Fi العائلية.</string>
+    <string name="plus_manage_title">إدارة المستندات المشتركة</string>
+    <string name="plus_manage_body">اعرض المستندات المشتركة وعدّلها واستوردها وأرسلها وفقًا للأذونات الممنوحة.</string>
+    <string name="plus_no_ads_title">استخدام بلا إعلانات</string>
+    <string name="plus_no_ads_body">استخدم DokumentenPilot بلا إعلانات.</string>
+    <string name="plus_free_title">يبقى مجانيًا</string>
+    <string name="plus_free_body">أرشيف مشفر وماسح ضوئي وتعرّف على النصوص وفئات ومجلدات وقوائم يدوية وبحث عادي. بلا حد مصطنع لعدد المستندات.</string>
+    <string name="plus_demo_active">مفعّل في النسخة التجريبية</string>
 </resources>

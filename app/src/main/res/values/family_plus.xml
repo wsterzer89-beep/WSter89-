@@ -6,7 +6,6 @@
     <string name="family_plus_price_loading">Preis bei Google Play wird geladen …</string>
     <string name="family_plus_price_unknown">Der lokale Google-Play-Preis ist derzeit nicht verfügbar. Vorgesehener Preis in Deutschland: einmalig 3,99 € pro Nutzer, ohne monatliche Kosten.</string>
     <string name="family_plus_unavailable">Kauf und Wiederherstellung sind in diesem Build noch nicht verfügbar.</string>
-    <string name="plus_buy">Plus kaufen</string>
     <string name="plus_restore">Kauf wiederherstellen</string>
     <string name="plus_checking">Kauf wird geprüft …</string>
     <string name="plus_free">Kein gültiger Plus-Kauf gefunden.</string>
@@ -15,4 +14,21 @@
     <string name="plus_cancelled">Kauf abgebrochen.</string>
     <string name="plus_revoked">Die Plus-Freischaltung wurde widerrufen.</string>
     <string name="plus_ads_privacy">Werbe-Datenschutz</string>
+    <string name="plus_buy">Jetzt Plus freischalten</string>
+    <string name="plus_lifetime">Dauerhafte Freischaltung. Kein Abo, keine monatlichen Kosten.</string>
+    <string name="plus_doc_title">Intelligenter Dokumenten-Assistent</string>
+    <string name="plus_doc_body">Dokumente intelligent finden und durchsuchen.</string>
+    <string name="plus_files_title">Intelligenter Unterlagen-Assistent</string>
+    <string name="plus_files_body">Benötigte Dokumente automatisch finden, zuordnen und zusammenstellen.</string>
+    <string name="plus_checklist_title">Intelligente Checklisten</string>
+    <string name="plus_checklist_body">Anforderungen erkennen und passende Unterlagen automatisch zuordnen.</string>
+    <string name="plus_family_title">Familienbereich</string>
+    <string name="plus_family_body">Dokumente sicher im gemeinsamen Familien-WLAN teilen.</string>
+    <string name="plus_manage_title">Gemeinsame Dokumentenverwaltung</string>
+    <string name="plus_manage_body">Freigegebene Dokumente je nach Berechtigung ansehen, bearbeiten, übernehmen und versenden.</string>
+    <string name="plus_no_ads_title">Werbefreie Nutzung</string>
+    <string name="plus_no_ads_body">DokumentenPilot ohne Werbung verwenden.</string>
+    <string name="plus_free_title">Weiterhin kostenlos</string>
+    <string name="plus_free_body">Verschlüsseltes Archiv, Scanner, Texterkennung, Kategorien, Mappen, manuelle Checklisten und normale Dokumentensuche. Ohne künstliche Dokumentenbegrenzung.</string>
+    <string name="plus_demo_active">In der Demo freigeschaltet</string>
 </resources>
