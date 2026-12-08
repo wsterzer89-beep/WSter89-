@@ -31,5 +31,9 @@
     <string name="plus_free_title">Sigue siendo gratis</string>
     <string name="plus_free_body">Archivo cifrado, escáner, reconocimiento de texto, categorías, carpetas, listas manuales y búsqueda normal. Sin límite artificial de documentos.</string>
     <string name="plus_demo_active">Activado en la demo</string>
-    <string name="plus_home_benefits">Asistentes inteligentes, uso compartido en familia y sin anuncios.</string>
+    <string name="plus_home_benefits">Asistentes · Familia · Sin anuncios</string>
+    <string name="plus_home_planned_label">Pago único · precio previsto en Alemania</string>
+    <string name="plus_home_one_time">Pago único</string>
+    <string name="plus_home_planned_price">3,99 €</string>
+    <string name="plus_home_arrow">›</string>
 </resources>

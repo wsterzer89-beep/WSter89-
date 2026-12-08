@@ -31,5 +31,9 @@
     <string name="plus_free_title">Nadal bezpłatne</string>
     <string name="plus_free_body">Szyfrowane archiwum, skaner, rozpoznawanie tekstu, kategorie, foldery, ręczne listy kontrolne i zwykłe wyszukiwanie. Bez sztucznego limitu dokumentów.</string>
     <string name="plus_demo_active">Odblokowane w wersji demo</string>
-    <string name="plus_home_benefits">Inteligentni asystenci, udostępnianie rodzinne i brak reklam.</string>
+    <string name="plus_home_benefits">Asystenci · Rodzina · Bez reklam</string>
+    <string name="plus_home_planned_label">Jednorazowo · planowana cena w Niemczech</string>
+    <string name="plus_home_one_time">Płatność jednorazowa</string>
+    <string name="plus_home_planned_price">3,99 €</string>
+    <string name="plus_home_arrow">›</string>
 </resources>

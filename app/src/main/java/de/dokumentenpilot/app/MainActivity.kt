@@ -4914,33 +4914,48 @@ class MainActivity : Activity() {
     }
 
     private fun plusHinweis(): View {
+        val weiss = Color.WHITE
+        val gold = Color.rgb(232, 195, 115)
+        fun text(groesse: Float, farbe: Int, fett: Boolean = false) = TextView(this).apply {
+            textSize = groesse
+            setTextColor(farbe)
+            if (fett) setTypeface(null, Typeface.BOLD)
+        }
+
         val karte = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = hintergrund(kartenFarbe, 16f)
-            setPadding(dp(16), dp(12), dp(16), dp(12))
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(80)
+            background = hintergrund(Color.rgb(21, 43, 82), 14f)
+            setPadding(dp(12), dp(7), dp(12), dp(7))
             isFocusable = true
             setOnClickListener { familienPlusAnzeigen() }
         }
         plusStartangebot = karte
-        karte.addView(TextView(this).apply {
-            setText(R.string.family_plus_title)
-            setTextColor(dunkelblau)
-            setTypeface(null, Typeface.BOLD)
-            textSize = 17f
-        })
-        karte.addView(TextView(this).apply {
-            setText(R.string.plus_home_benefits)
-            setTextColor(sekundaerTextfarbe)
-            textSize = 14f
-        })
-        val preis = TextView(this).apply {
-            setTextColor(sekundaerTextfarbe)
-            textSize = 14f
+        val preis = text(15f, weiss, fett = true)
+        val zeile = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(android.widget.ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.plus_krone)
+                setColorFilter(gold)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(7) })
+            addView(text(15f, weiss, fett = true).apply { setText(R.string.family_plus_title) },
+                LinearLayout.LayoutParams(0, -2, 1f))
+            addView(preis, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
+            addView(text(16f, gold).apply {
+                setText(R.string.plus_home_arrow)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
         }
-        karte.addView(preis)
+        karte.addView(zeile)
+        karte.addView(text(12f, weiss).apply { setText(R.string.plus_home_benefits) })
+        val preishinweis = text(11f, gold)
+        karte.addView(preishinweis)
         fun anzeigen(wert: String?) {
-            preis.text = wert?.let { getString(R.string.family_plus_price, it) }
-                ?: getString(R.string.family_plus_price_unknown)
+            preis.text = wert ?: getString(R.string.plus_home_planned_price)
+            preishinweis.setText(if (wert == null) R.string.plus_home_planned_label else R.string.plus_home_one_time)
         }
         anzeigen(plusPreisStartseite)
         karte.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
@@ -5045,6 +5060,14 @@ class MainActivity : Activity() {
             setPadding(dp(4), 0, dp(4), dp(10))
         })
 
+        plusStartangebot = null
+        if (DemoProfil.aktiv && plusVorschau ||
+            playStartseite && !familienArchivTestVerfuegbar) {
+            bedienung.addView(plusHinweis(), LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = dp(8)
+            })
+        }
+
         val startSuche = EditText(this).apply {
             hint = getString(R.string.home_search_hint)
             contentDescription = getString(R.string.home_search_hint)
@@ -5074,6 +5097,9 @@ class MainActivity : Activity() {
         bedienung.addView(dunkelblauerButton(getString(R.string.import_add)) { importMenue() })
 
         bedienung.addView(dunkelblauerButton(getString(R.string.home_folders)) { mappenStarten() })
+
+        val anzeigenplatz = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        if (playStartseite) inhalt.addView(anzeigenplatz)
 
         bedienung.addView(
             TextView(this).apply {
@@ -5203,13 +5229,6 @@ class MainActivity : Activity() {
         }
 
         inhalt.addView(dunkelblauerButton(getString(R.string.home_new_category)) { neueKategorieDialog() })
-        plusStartangebot = null
-        if (DemoProfil.aktiv && plusVorschau ||
-            playStartseite && !familienArchivTestVerfuegbar) {
-            inhalt.addView(plusHinweis())
-        }
-        val anzeigenplatz = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        if (playStartseite) inhalt.addView(anzeigenplatz)
         scroll.addView(inhalt)
 
         layout.addView(

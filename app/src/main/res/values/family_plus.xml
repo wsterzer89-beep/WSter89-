@@ -31,5 +31,9 @@
     <string name="plus_free_title">Weiterhin kostenlos</string>
     <string name="plus_free_body">Verschlüsseltes Archiv, Scanner, Texterkennung, Kategorien, Mappen, manuelle Checklisten und normale Dokumentensuche. Ohne künstliche Dokumentenbegrenzung.</string>
     <string name="plus_demo_active">In der Demo freigeschaltet</string>
-    <string name="plus_home_benefits">Intelligente Assistenten, Familienfreigaben und werbefreie Nutzung.</string>
+    <string name="plus_home_benefits">Assistenten · Familie · Werbefrei</string>
+    <string name="plus_home_planned_label">Einmalig · vorgesehener Deutschlandpreis</string>
+    <string name="plus_home_one_time">Einmalig</string>
+    <string name="plus_home_planned_price">3,99 €</string>
+    <string name="plus_home_arrow">›</string>
 </resources>

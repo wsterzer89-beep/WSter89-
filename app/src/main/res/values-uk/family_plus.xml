@@ -31,5 +31,9 @@
     <string name="plus_free_title">Далі безплатно</string>
     <string name="plus_free_body">Зашифрований архів, сканер, розпізнавання тексту, категорії, папки, ручні списки та звичайний пошук. Без штучного обмеження кількості документів.</string>
     <string name="plus_demo_active">Доступно в демоверсії</string>
-    <string name="plus_home_benefits">Розумні помічники, сімейний доступ і користування без реклами.</string>
+    <string name="plus_home_benefits">Помічники · Сім’я · Без реклами</string>
+    <string name="plus_home_planned_label">Разовий платіж · запланована ціна в Німеччині</string>
+    <string name="plus_home_one_time">Разовий платіж</string>
+    <string name="plus_home_planned_price">3,99 €</string>
+    <string name="plus_home_arrow">›</string>
 </resources>

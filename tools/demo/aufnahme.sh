@@ -90,6 +90,25 @@ adb shell wm size 720x1280
 adb shell wm density 320
 erwarte "SYNTHETISCHES ARCHIV"
 adb shell am start -W -n "$component" --es demo_screen plus-start
+erwarte "vorgesehener Deutschlandpreis"
+python3 - <<'PY_INNER'
+import re
+import subprocess
+import xml.etree.ElementTree as ET
+
+nodes = list(ET.fromstring(subprocess.check_output(
+    ["adb", "exec-out", "cat", "/sdcard/dp-demo.xml"])).iter("node"))
+
+def oben(begriff):
+    feld = next(n for n in nodes if begriff in n.get("text", "") or begriff in n.get("content-desc", ""))
+    return int(re.findall(r"\d+", feld.get("bounds"))[1])
+
+assert oben("Dokumente im Archiv: 48") < oben("DokumentenPilot Plus") < oben("Dokumente durchsuchen")
+PY_INNER
+adb exec-out screencap -p > "$out/start-klein-plus.png"
+tippen "DokumentenPilot Plus"
+erwarte "In der Demo freigeschaltet"
+adb shell am start -W -n "$component" --es demo_screen plus-start
 for versuch in {1..5}; do
     adb shell input swipe 500 925 500 560 450
     adb shell rm -f /sdcard/dp-demo.xml
@@ -97,11 +116,6 @@ for versuch in {1..5}; do
     if adb exec-out cat /sdcard/dp-demo.xml | grep -Fi "Finanzen" >/dev/null; then break; fi
 done
 erwarte "Finanzen"
-adb exec-out screencap -p > "$out/start-klein-kategorien.png"
-for versuch in {1..4}; do adb shell input swipe 500 1050 500 410 400; done
-erwarte "Vorgesehener Preis in Deutschland"
 erwarte "ASSISTENTEN"
-adb exec-out screencap -p > "$out/start-klein-plus.png"
-tippen "DokumentenPilot Plus"
-erwarte "In der Demo freigeschaltet"
+adb exec-out screencap -p > "$out/start-klein-kategorien.png"
 rm -f "$out/fenster.xml"

@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [feature/familien-geraetetest]
+    branches: [feature/google-play-startseite-1.26.23]
     paths: [.github/workflows/google-play-aab.yml]
 
 permissions:
@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/feature/familien-geraetetest'
+    if: github.ref == 'refs/heads/feature/google-play-startseite-1.26.23'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -34,7 +34,7 @@ jobs:
         run: test -d "$ANDROID_HOME/platforms/android-36" || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36'
       - name: Automatisierte Tests, Lint und Release-AAB
         env:
-          DP_TESTANZEIGEN: ${{ inputs.testanzeigen == true }}
+          DP_TESTANZEIGEN: ${{ inputs.testanzeigen == true || github.event_name == 'push' }}
         run: |
           gradle :app:testDebugUnitTest :app:lintRelease :app:bundleRelease \
             -PdpDemo=false -PdpPlusTest=false -PdpTestAds="$DP_TESTANZEIGEN" --no-daemon

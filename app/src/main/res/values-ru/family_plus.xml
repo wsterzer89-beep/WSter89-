@@ -31,5 +31,9 @@
     <string name="plus_free_title">По-прежнему бесплатно</string>
     <string name="plus_free_body">Зашифрованный архив, сканер, распознавание текста, категории, папки, ручные списки и обычный поиск. Без искусственного ограничения числа документов.</string>
     <string name="plus_demo_active">Доступно в демоверсии</string>
-    <string name="plus_home_benefits">Умные помощники, семейный доступ и использование без рекламы.</string>
+    <string name="plus_home_benefits">Помощники · Семья · Без рекламы</string>
+    <string name="plus_home_planned_label">Разовый платёж · планируемая цена в Германии</string>
+    <string name="plus_home_one_time">Разовый платёж</string>
+    <string name="plus_home_planned_price">3,99 €</string>
+    <string name="plus_home_arrow">›</string>
 </resources>

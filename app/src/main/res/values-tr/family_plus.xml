@@ -31,5 +31,9 @@
     <string name="plus_free_title">Ücretsiz kalan özellikler</string>
     <string name="plus_free_body">Şifreli arşiv, tarayıcı, metin tanıma, kategoriler, klasörler, manuel kontrol listeleri ve standart belge arama. Belge sayısına yapay sınır yok.</string>
     <string name="plus_demo_active">Demoda etkin</string>
-    <string name="plus_home_benefits">Akıllı asistanlar, aile paylaşımı ve reklamsız kullanım.</string>
+    <string name="plus_home_benefits">Asistanlar · Aile · Reklamsız</string>
+    <string name="plus_home_planned_label">Tek seferlik · Almanya için planlanan fiyat</string>
+    <string name="plus_home_one_time">Tek seferlik ödeme</string>
+    <string name="plus_home_planned_price">3,99 €</string>
+    <string name="plus_home_arrow">›</string>
 </resources>

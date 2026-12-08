@@ -31,5 +31,9 @@
     <string name="plus_free_title">يبقى مجانيًا</string>
     <string name="plus_free_body">أرشيف مشفر وماسح ضوئي وتعرّف على النصوص وفئات ومجلدات وقوائم يدوية وبحث عادي. بلا حد مصطنع لعدد المستندات.</string>
     <string name="plus_demo_active">مفعّل في النسخة التجريبية</string>
-    <string name="plus_home_benefits">مساعدات ذكية ومشاركة عائلية واستخدام بلا إعلانات.</string>
+    <string name="plus_home_benefits">مساعدات · العائلة · بلا إعلانات</string>
+    <string name="plus_home_planned_label">مرة واحدة · السعر المقرر في ألمانيا</string>
+    <string name="plus_home_one_time">دفعة واحدة</string>
+    <string name="plus_home_planned_price">3,99 €</string>
+    <string name="plus_home_arrow">‹</string>
 </resources>

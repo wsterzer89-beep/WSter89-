@@ -79,6 +79,15 @@ android {
     }
 }
 
+androidComponents {
+    onVariants(selector().withBuildType("release")) { release ->
+        release.outputs.forEach {
+            it.versionName.set("1.26.23")
+            it.versionCode.set(57)
+        }
+    }
+}
+
 dependencies {
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.6.2")
