@@ -909,7 +909,7 @@ class MainActivity : Activity() {
         if (!DemoProfil.aktiv || !entsperrt || !appImVordergrund) return
         sitzungDialoge.toList().forEach { it.dismiss() }
         assistentFenster.schliessen()
-        startseiteAnzeigen()
+        startseiteAnzeigen(plusVorschau = ziel == "plus-start")
         when (ziel) {
             "archiv" -> dokumentenAnsichtAnzeigen("Alle Kategorien")
             "scan" -> importMenue()
@@ -1047,7 +1047,9 @@ class MainActivity : Activity() {
     private fun plusPruefen() {
         if (FamilienLizenzBuild.geraetetestErlaubt(this) || plusHintergrundPruefung != null) return
         val jetzt = android.os.SystemClock.elapsedRealtime()
-        if (plusZuletztGeprueft >= 0L && jetzt - plusZuletztGeprueft < 60_000L) return
+        val testanzeigen = resources.getBoolean(R.bool.dp_testanzeigen)
+        if (!testanzeigen && plusZuletztGeprueft >= 0L && jetzt - plusZuletztGeprueft < 60_000L) return
+        if (testanzeigen) plusWerbung.freigeben(false)
         if (!PlusPruefdienst(this).erneuerungFaellig()) {
             plusStartangebot?.visibility = View.GONE
             plusWerbung.freigeben(false)
@@ -1061,7 +1063,7 @@ class MainActivity : Activity() {
                 plusWerbung.freigeben(zustand == PlusPlayPreis.Zustand.FREI)
             }
         }
-        if (!play.konfiguriert && !resources.getBoolean(R.bool.dp_testanzeigen)) {
+        if (!play.konfiguriert && !testanzeigen) {
             play.close()
             return
         }
@@ -4965,7 +4967,7 @@ class MainActivity : Activity() {
         return karte
     }
 
-    private fun startseiteAnzeigen() {
+    private fun startseiteAnzeigen(plusVorschau: Boolean = false) {
         if (!entsperrt) return
         archivSucheAbbrechen()
         if (familienSeite && familienPilot == null) {
@@ -5199,7 +5201,8 @@ class MainActivity : Activity() {
 
         inhalt.addView(dunkelblauerButton(getString(R.string.home_new_category)) { neueKategorieDialog() })
         plusStartangebot = null
-        if (packageName == "de.dokumentenpilot.app.play" && !familienArchivTestVerfuegbar) {
+        if (DemoProfil.aktiv && plusVorschau ||
+            packageName == "de.dokumentenpilot.app.play" && !familienArchivTestVerfuegbar) {
             inhalt.addView(plusHinweis())
         }
         val anzeigenplatz = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }

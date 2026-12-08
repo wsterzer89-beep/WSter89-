@@ -83,3 +83,20 @@ aufnahme sicherung "Anleitung mit Beispieldaten"
 tippen "Archiv wiederherstellen"
 erwarte ".dpbackup-Datei"
 rm -f "$out/fenster.xml"
+
+# On a compact display the header and assistant button stay reachable,
+# while the category grid and the synthetic Plus preview share the scroll area.
+adb shell wm size 720x1280
+adb shell wm density 320
+adb shell am start -W -n "$component" --es demo_screen plus-start
+erwarte "SYNTHETISCHES ARCHIV"
+adb shell input swipe 500 925 500 435 450
+erwarte "Finanzen"
+adb exec-out screencap -p > "$out/start-klein-kategorien.png"
+for versuch in {1..4}; do adb shell input swipe 500 1050 500 410 400; done
+erwarte "Vorgesehener Preis in Deutschland"
+erwarte "ASSISTENTEN"
+adb exec-out screencap -p > "$out/start-klein-plus.png"
+tippen "DokumentenPilot Plus"
+erwarte "In der Demo freigeschaltet"
+rm -f "$out/fenster.xml"
