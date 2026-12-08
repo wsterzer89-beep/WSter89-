@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [feature/google-play-startseite-1.26.23]
+    branches: [feature/play-store-release]
     paths: [.github/workflows/google-play-aab.yml]
 
 permissions:
@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/feature/google-play-startseite-1.26.23'
+    if: github.ref == 'refs/heads/feature/play-store-release'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

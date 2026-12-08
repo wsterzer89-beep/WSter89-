@@ -4,7 +4,7 @@
     <string name="family_plus_rule">يحتاج كل فرد مشارك من العائلة إلى تفعيل DokumentenPilot Plus الخاص به لاستخدام المشاركة العائلية.</string>
     <string name="family_plus_price">دفعة واحدة بقيمة %1$s لكل مستخدم، من دون رسوم شهرية.</string>
     <string name="family_plus_price_loading">جارٍ تحميل السعر من Google Play…</string>
-    <string name="family_plus_price_unknown">سعر Google Play المحلي غير متاح حاليًا. السعر المخطط في ألمانيا هو 3,99 € لكل مستخدم لمرة واحدة، من دون رسوم شهرية.</string>
+    <string name="family_plus_price_unknown">سعر Google Play المحلي غير متاح حاليًا. السعر المخطط في ألمانيا هو %1$s لكل مستخدم لمرة واحدة، من دون رسوم شهرية.</string>
     <string name="family_plus_unavailable">الشراء واستعادة المشتريات غير متاحين بعد في هذا الإصدار.</string>
     <string name="plus_restore">استعادة عملية الشراء</string>
     <string name="plus_checking">جارٍ التحقق من الشراء…</string>
@@ -34,6 +34,6 @@
     <string name="plus_home_benefits">مساعدات · العائلة · بلا إعلانات</string>
     <string name="plus_home_planned_label">مرة واحدة · السعر المقرر في ألمانيا</string>
     <string name="plus_home_one_time">دفعة واحدة</string>
-    <string name="plus_home_planned_price">3,99 €</string>
     <string name="plus_home_arrow">‹</string>
+    <string name="plus_ad_test_label">إعلان تجريبي</string>
 </resources>

@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import com.google.android.gms.ads.AdListener
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.AdRequest
@@ -24,6 +25,7 @@ internal class PlusTestWerbung(private val activity: Activity) {
     private var gestartet = false
     private var startseite = WeakReference<ViewGroup>(null)
     private var banner: AdView? = null
+    private var beschriftung: TextView? = null
     private var fehlgeschlagen = false
     private var gescrollt = false
     private var scroll = WeakReference<ScrollView>(null)
@@ -138,6 +140,16 @@ internal class PlusTestWerbung(private val activity: Activity) {
             setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(activity, breite))
             adUnitId = "ca-app-pub-3940256099942544/9214589741"
             adListener = object : AdListener() {
+                override fun onAdLoaded() {
+                    if (banner !== this@apply || beschriftung != null || !erlaubt()) return
+                    beschriftung = TextView(activity).apply {
+                        setText(R.string.plus_ad_test_label)
+                        textSize = 11f
+                        gravity = android.view.Gravity.CENTER
+                    }.also { layout.addView(it, 0, LinearLayout.LayoutParams(-1, -2)) }
+                }
+
+
                 override fun onAdFailedToLoad(error: LoadAdError) {
                     if (banner !== this@apply) return
                     fehlgeschlagen = true
@@ -152,6 +164,8 @@ internal class PlusTestWerbung(private val activity: Activity) {
     }
 
     private fun entfernen() {
+        beschriftung?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        beschriftung = null
         banner?.let {
             (it.parent as? ViewGroup)?.removeView(it)
             it.destroy()

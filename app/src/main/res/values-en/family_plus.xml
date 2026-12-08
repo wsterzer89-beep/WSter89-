@@ -4,7 +4,7 @@
     <string name="family_plus_rule">Every family member who participates needs their own DokumentenPilot Plus unlock to use family sharing.</string>
     <string name="family_plus_price">One-time payment of %1$s per user, with no monthly fees.</string>
     <string name="family_plus_price_loading">Loading the Google Play price …</string>
-    <string name="family_plus_price_unknown">The local Google Play price is currently unavailable. Planned price in Germany is €3.99 per user as a one-time payment, with no monthly fees.</string>
+    <string name="family_plus_price_unknown">The local Google Play price is currently unavailable. Planned price in Germany is %1$s per user as a one-time payment, with no monthly fees.</string>
     <string name="family_plus_unavailable">Purchases and restoration are not yet available in this build.</string>
     <string name="plus_restore">Restore purchase</string>
     <string name="plus_checking">Checking purchase …</string>
@@ -34,6 +34,6 @@
     <string name="plus_home_benefits">Assistants · Family · Ad-free</string>
     <string name="plus_home_planned_label">One-time · planned price for Germany</string>
     <string name="plus_home_one_time">One-time payment</string>
-    <string name="plus_home_planned_price">3,99 €</string>
     <string name="plus_home_arrow">›</string>
+    <string name="plus_ad_test_label">Test ad</string>
 </resources>

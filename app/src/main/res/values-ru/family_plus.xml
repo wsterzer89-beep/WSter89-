@@ -4,7 +4,7 @@
     <string name="family_plus_rule">Для семейного доступа каждому участнику нужна собственная активация DokumentenPilot Plus.</string>
     <string name="family_plus_price">Разовый платёж %1$s за пользователя без ежемесячной платы.</string>
     <string name="family_plus_price_loading">Загрузка цены Google Play…</string>
-    <string name="family_plus_price_unknown">Местная цена Google Play пока недоступна. Планируемая цена в Германии — разовый платёж 3,99 € за пользователя без ежемесячной платы.</string>
+    <string name="family_plus_price_unknown">Местная цена Google Play пока недоступна. Планируемая цена в Германии — разовый платёж %1$s за пользователя без ежемесячной платы.</string>
     <string name="family_plus_unavailable">В этой версии покупки и их восстановление пока недоступны.</string>
     <string name="plus_restore">Восстановить покупку</string>
     <string name="plus_checking">Проверка покупки…</string>
@@ -34,6 +34,6 @@
     <string name="plus_home_benefits">Помощники · Семья · Без рекламы</string>
     <string name="plus_home_planned_label">Разовый платёж · планируемая цена в Германии</string>
     <string name="plus_home_one_time">Разовый платёж</string>
-    <string name="plus_home_planned_price">3,99 €</string>
     <string name="plus_home_arrow">›</string>
+    <string name="plus_ad_test_label">Тестовая реклама</string>
 </resources>

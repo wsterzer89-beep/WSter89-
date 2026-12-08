@@ -4,7 +4,7 @@
     <string name="family_plus_rule">Każdy uczestniczący członek rodziny potrzebuje własnej aktywacji DokumentenPilot Plus, aby korzystać z funkcji rodzinnych.</string>
     <string name="family_plus_price">Jednorazowa opłata %1$s za użytkownika, bez opłat miesięcznych.</string>
     <string name="family_plus_price_loading">Pobieranie ceny z Google Play…</string>
-    <string name="family_plus_price_unknown">Lokalna cena Google Play jest niedostępna. Planowana cena w Niemczech to jednorazowa opłata 3,99 € za użytkownika, bez opłat miesięcznych.</string>
+    <string name="family_plus_price_unknown">Lokalna cena Google Play jest niedostępna. Planowana cena w Niemczech to jednorazowa opłata %1$s za użytkownika, bez opłat miesięcznych.</string>
     <string name="family_plus_unavailable">Kupowanie ani przywracanie zakupów nie jest jeszcze dostępne w tej wersji.</string>
     <string name="plus_restore">Przywróć zakup</string>
     <string name="plus_checking">Sprawdzanie zakupu…</string>
@@ -34,6 +34,6 @@
     <string name="plus_home_benefits">Asystenci · Rodzina · Bez reklam</string>
     <string name="plus_home_planned_label">Jednorazowo · planowana cena w Niemczech</string>
     <string name="plus_home_one_time">Płatność jednorazowa</string>
-    <string name="plus_home_planned_price">3,99 €</string>
     <string name="plus_home_arrow">›</string>
+    <string name="plus_ad_test_label">Reklama testowa</string>
 </resources>

@@ -1771,13 +1771,14 @@ class MainActivity : Activity() {
     private fun spracheAuswaehlen() {
         if (!entsperrt) return
 
+        val playVersion = packageName == "de.dokumentenpilot.app.play"
         val sprachcodes = listOf(
             "auto", "de", "en", "tr", "ar",
             "es", "ru", "pl", "uk", "fr"
         )
 
         val sprachen = listOf(
-            "Automatisch (Gerätesprache)",
+            if (playVersion) getString(R.string.language_automatic) else "Automatisch (Gerätesprache)",
             "Deutsch",
             "English",
             "Türkçe",
@@ -1788,6 +1789,27 @@ class MainActivity : Activity() {
             "Українська",
             "Français"
         )
+
+        if (playVersion) {
+            val ausgewaehlt = if (Build.VERSION.SDK_INT >= 33) {
+                val sprachenAndroid = getSystemService(LocaleManager::class.java).applicationLocales
+                if (sprachenAndroid.isEmpty) "auto" else sprachenAndroid[0]?.language
+            } else gespeicherteSprache()
+            AlertDialog.Builder(this)
+                .setTitle(R.string.settings_language)
+                .setSingleChoiceItems(sprachen.toTypedArray(), sprachcodes.indexOf(ausgewaehlt)) { dialog, position ->
+                    dialog.dismiss()
+                    val sprachcode = sprachcodes[position]
+                    if (sprachcode != ausgewaehlt) {
+                        startseiteAktiv = true
+                        spracheSpeichern(sprachcode)
+                        if (Build.VERSION.SDK_INT >= 33) androidSpracheSetzen(sprachcode) else recreate()
+                    }
+                }
+                .setNegativeButton(R.string.settings_cancel, null)
+                .sitzungDialogAnzeigen()
+            return
+        }
 
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.settings_language))
@@ -4954,8 +4976,8 @@ class MainActivity : Activity() {
         val preishinweis = text(11f, gold)
         karte.addView(preishinweis)
         fun anzeigen(wert: String?) {
-            preis.text = wert ?: getString(R.string.plus_home_planned_price)
-            preishinweis.setText(if (wert == null) R.string.plus_home_planned_label else R.string.plus_home_one_time)
+            preis.text = PlusPreisAnzeige.preis(wert, resources.configuration.locales[0])
+            preishinweis.setText(if (wert.isNullOrBlank()) R.string.plus_home_planned_label else R.string.plus_home_one_time)
         }
         anzeigen(plusPreisStartseite)
         karte.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {

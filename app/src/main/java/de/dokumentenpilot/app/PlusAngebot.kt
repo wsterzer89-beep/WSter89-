@@ -88,7 +88,10 @@ internal class PlusAngebot(
         playPreis = wert?.takeIf { it.isNotBlank() }
         preis.textSize = if (playPreis == null) 15f else 21f
         preis.text = playPreis?.let { context.getString(R.string.family_plus_price, it) }
-            ?: context.getString(R.string.family_plus_price_unknown)
+            ?: context.getString(
+                R.string.family_plus_price_unknown,
+                PlusPreisAnzeige.preis(null, context.resources.configuration.locales[0])
+            )
         aktionenAktualisieren()
     }
 

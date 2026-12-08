@@ -4,7 +4,7 @@
     <string name="family_plus_rule">Aile paylaşımını kullanmak için katılan her aile üyesinin kendi DokumentenPilot Plus lisansına sahip olması gerekir.</string>
     <string name="family_plus_price">Kullanıcı başına tek seferlik %1$s, aylık ücret yok.</string>
     <string name="family_plus_price_loading">Google Play fiyatı yükleniyor…</string>
-    <string name="family_plus_price_unknown">Yerel Google Play fiyatı şu anda kullanılamıyor. Almanya için planlanan ücret kullanıcı başına tek seferlik 3,99 €, aylık ücret yok.</string>
+    <string name="family_plus_price_unknown">Yerel Google Play fiyatı şu anda kullanılamıyor. Almanya için planlanan ücret kullanıcı başına tek seferlik %1$s, aylık ücret yok.</string>
     <string name="family_plus_unavailable">Bu sürümde satın alma ve geri yükleme henüz kullanılamıyor.</string>
     <string name="plus_restore">Satın alımı geri yükle</string>
     <string name="plus_checking">Satın alım denetleniyor…</string>
@@ -34,6 +34,6 @@
     <string name="plus_home_benefits">Asistanlar · Aile · Reklamsız</string>
     <string name="plus_home_planned_label">Tek seferlik · Almanya için planlanan fiyat</string>
     <string name="plus_home_one_time">Tek seferlik ödeme</string>
-    <string name="plus_home_planned_price">3,99 €</string>
     <string name="plus_home_arrow">›</string>
+    <string name="plus_ad_test_label">Test reklamı</string>
 </resources>
