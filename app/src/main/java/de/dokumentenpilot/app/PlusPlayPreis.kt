@@ -36,7 +36,7 @@ internal class PlusPlayPreis(private val activity: Activity, private val status:
         .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
         .build()
 
-    fun laden(danach: (String?) -> Unit) = verbinden {
+    fun laden(bestandPruefen: Boolean = true, danach: (String?) -> Unit) = verbinden {
         val artikel = QueryProductDetailsParams.Product.newBuilder().setProductId(FamilienLizenz.PLUS_PRODUKT)
             .setProductType(BillingClient.ProductType.INAPP).build()
         client.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(listOf(artikel)).build()) {
@@ -50,7 +50,7 @@ internal class PlusPlayPreis(private val activity: Activity, private val status:
                 }
             }
         }
-        if (konfiguriert) wiederherstellen()
+        if (bestandPruefen && konfiguriert) wiederherstellen()
     }
 
     private fun verbinden(aktion: () -> Unit) {
@@ -68,6 +68,18 @@ internal class PlusPlayPreis(private val activity: Activity, private val status:
                 }
             }
         })
+    }
+
+    fun testWerbungPruefen() {
+        if (arbeitet || !activity.resources.getBoolean(R.bool.dp_testanzeigen)) return
+        arbeitet = true
+        status(Zustand.PRUEFT)
+        verbinden {
+            abfragen { bestand ->
+                val frei = dienst.nachweis() == null && bestand.none { FamilienLizenz.PLUS_PRODUKT in it.products }
+                melden(if (frei) Zustand.FREI else Zustand.NICHT_VERFUEGBAR)
+            }
+        }
     }
 
     fun wiederherstellen(interaktiv: Boolean = false) {

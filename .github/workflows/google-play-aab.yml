@@ -2,6 +2,11 @@ name: DokumentenPilot Google Play AAB
 
 on:
   workflow_dispatch:
+    inputs:
+      testanzeigen:
+        description: Offizielle AdMob-Testbanner für den internen Play-Test
+        type: boolean
+        default: false
   push:
     branches: [feature/familien-geraetetest]
     paths: [.github/workflows/google-play-aab.yml]
@@ -28,9 +33,11 @@ jobs:
       - name: Android SDK 36 prüfen
         run: test -d "$ANDROID_HOME/platforms/android-36" || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36'
       - name: Automatisierte Tests, Lint und Release-AAB
+        env:
+          DP_TESTANZEIGEN: ${{ inputs.testanzeigen == true }}
         run: |
           gradle :app:testDebugUnitTest :app:lintRelease :app:bundleRelease \
-            -PdpDemo=false -PdpPlusTest=false -PdpTestAds=false --no-daemon
+            -PdpDemo=false -PdpPlusTest=false -PdpTestAds="$DP_TESTANZEIGEN" --no-daemon
       - name: Bundle, Paketkennung, Version und Signaturstatus prüfen
         shell: bash
         run: |

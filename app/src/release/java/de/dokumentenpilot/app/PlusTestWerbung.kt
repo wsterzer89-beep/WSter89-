@@ -1,9 +1,14 @@
 package de.dokumentenpilot.app
 
 import android.app.Activity
+import android.graphics.Rect
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import android.widget.ScrollView
+import com.google.android.gms.ads.AdListener
+import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
@@ -19,6 +24,9 @@ internal class PlusTestWerbung(private val activity: Activity) {
     private var gestartet = false
     private var startseite = WeakReference<ViewGroup>(null)
     private var banner: AdView? = null
+    private var fehlgeschlagen = false
+    private var gescrollt = false
+    private var scroll = WeakReference<ScrollView>(null)
 
     fun datenschutzVerfuegbar(): Boolean = activity.resources.getBoolean(R.bool.dp_testanzeigen) &&
         UserMessagingPlatform.getConsentInformation(activity).privacyOptionsRequirementStatus ==
@@ -28,7 +36,10 @@ internal class PlusTestWerbung(private val activity: Activity) {
         if (!datenschutzVerfuegbar()) return
         entfernen()
         UserMessagingPlatform.showPrivacyOptionsForm(activity) { fehler ->
-            if (fehler == null) pruefen()
+            if (fehler == null) {
+                fehlgeschlagen = false
+                pruefen()
+            }
         }
     }
 
@@ -43,13 +54,26 @@ internal class PlusTestWerbung(private val activity: Activity) {
 
     fun freigeben(frei: Boolean) {
         this.frei = frei
+        platzAktualisieren()
         if (!frei) entfernen() else pruefen()
     }
 
-    fun aufStartseite(layout: ViewGroup) {
+    fun aufStartseite(layout: ViewGroup, scroll: ScrollView) {
+        if (!activity.resources.getBoolean(R.bool.dp_testanzeigen)) return
         if (startseite.get() === layout) return
         entfernen()
         startseite = WeakReference(layout)
+        this.scroll = WeakReference(scroll)
+        fehlgeschlagen = false
+        gescrollt = false
+        scroll.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_MOVE) gescrollt = true
+            false
+        }
+        platzAktualisieren()
+        scroll.setOnScrollChangeListener { _, _, _, _, _ ->
+            if (startseite.get() === layout) pruefen()
+        }
         layout.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(view: View) { pruefen() }
             override fun onViewDetachedFromWindow(view: View) {
@@ -58,33 +82,61 @@ internal class PlusTestWerbung(private val activity: Activity) {
         })
     }
 
-    private fun erlaubt() = vordergrund && activity.hasWindowFocus() && frei && activity.resources.getBoolean(R.bool.dp_testanzeigen) &&
+    private fun platzAktualisieren() {
+        val platz = startseite.get() ?: return
+        platz.minimumHeight = if (frei && !fehlgeschlagen) {
+            (56 * activity.resources.displayMetrics.density + 0.5f).toInt()
+        } else 0
+    }
+
+    private fun erlaubt() = vordergrund && activity.hasWindowFocus() && frei &&
+        activity.resources.getBoolean(R.bool.dp_testanzeigen) &&
         startseite.get()?.isAttachedToWindow == true && !activity.isFinishing && !activity.isDestroyed &&
         PlusPruefdienst(activity).nachweis() == null
 
+    private fun platzSichtbar(): Boolean {
+        val platz = startseite.get() ?: return false
+        return gescrollt && (scroll.get()?.scrollY ?: 0) > 0 && platz.width > 0 && platz.getGlobalVisibleRect(Rect())
+    }
+
     private fun pruefen() {
-        if (!erlaubt() || gestartet || banner != null) return
+        if (!erlaubt() || !platzSichtbar() || fehlgeschlagen || gestartet || banner != null) return
         gestartet = true
         val consent = UserMessagingPlatform.getConsentInformation(activity)
         consent.requestConsentInfoUpdate(activity, ConsentRequestParameters.Builder().build(), {
             UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { fehler ->
-                if (fehler == null && consent.canRequestAds() && erlaubt()) {
+                if (fehler == null && consent.canRequestAds() && erlaubt() && platzSichtbar()) {
                     MobileAds.initialize(activity) {
                         activity.runOnUiThread {
                             gestartet = false
-                            if (erlaubt() && consent.canRequestAds() && banner == null) anzeigen()
+                            if (erlaubt() && platzSichtbar() && consent.canRequestAds() && banner == null) anzeigen()
                         }
                     }
-                } else gestartet = false
+                } else {
+                    gestartet = false
+                    if (fehler != null || !consent.canRequestAds()) fehlgeschlagen = true
+                }
             }
-        }, { gestartet = false })
+        }, {
+            gestartet = false
+            fehlgeschlagen = true
+        })
     }
 
     private fun anzeigen() {
         val layout = startseite.get() ?: return
         val werbung = AdView(activity).apply {
-            setAdSize(AdSize.BANNER)
-            adUnitId = "ca-app-pub-3940256099942544/6300978111"
+            val breite = (layout.width / activity.resources.displayMetrics.density).toInt()
+            setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(activity, breite))
+            adUnitId = "ca-app-pub-3940256099942544/9214589741"
+            adListener = object : AdListener() {
+                override fun onAdFailedToLoad(error: LoadAdError) {
+                    if (banner !== this@apply) return
+                    fehlgeschlagen = true
+                    entfernen()
+                    platzAktualisieren()
+                }
+            }
         }
         banner = werbung
         layout.addView(werbung, LinearLayout.LayoutParams(-1, -2))

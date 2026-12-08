@@ -31,4 +31,5 @@
     <string name="plus_free_title">Still free</string>
     <string name="plus_free_body">Encrypted archive, scanner, text recognition, categories, folders, manual checklists and standard document search. No artificial document limit.</string>
     <string name="plus_demo_active">Unlocked in demo</string>
+    <string name="plus_home_benefits">Smart assistants, family sharing and an ad-free experience.</string>
 </resources>

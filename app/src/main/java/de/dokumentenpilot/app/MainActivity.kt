@@ -1040,6 +1040,8 @@ class MainActivity : Activity() {
 
     private var plusHintergrundPruefung: PlusPlayPreis? = null
     private var plusZuletztGeprueft = -1L
+    private var plusStartangebot: View? = null
+    private var plusPreisStartseite: String? = null
     private val plusWerbung by lazy { PlusTestWerbung(this) }
 
     private fun plusPruefen() {
@@ -1047,6 +1049,7 @@ class MainActivity : Activity() {
         val jetzt = android.os.SystemClock.elapsedRealtime()
         if (plusZuletztGeprueft >= 0L && jetzt - plusZuletztGeprueft < 60_000L) return
         if (!PlusPruefdienst(this).erneuerungFaellig()) {
+            plusStartangebot?.visibility = View.GONE
             plusWerbung.freigeben(false)
             return
         }
@@ -1054,16 +1057,17 @@ class MainActivity : Activity() {
             if (zustand != PlusPlayPreis.Zustand.PRUEFT) {
                 plusHintergrundPruefung?.close()
                 plusHintergrundPruefung = null
+                plusStartangebot?.visibility = if (familienArchivTestVerfuegbar) View.GONE else View.VISIBLE
                 plusWerbung.freigeben(zustand == PlusPlayPreis.Zustand.FREI)
             }
         }
-        if (!play.konfiguriert) {
+        if (!play.konfiguriert && !resources.getBoolean(R.bool.dp_testanzeigen)) {
             play.close()
             return
         }
         plusHintergrundPruefung = play
         plusZuletztGeprueft = jetzt
-        play.wiederherstellen()
+        if (play.konfiguriert) play.wiederherstellen() else play.testWerbungPruefen()
     }
 
     override fun onResume() {
@@ -2116,6 +2120,7 @@ class MainActivity : Activity() {
         } else {
             val play = PlusPlayPreis(this) { zustand ->
                 if (zustand != PlusPlayPreis.Zustand.FREI) plusWerbung.freigeben(false)
+                if (zustand == PlusPlayPreis.Zustand.AKTIV) plusStartangebot?.visibility = View.GONE
                 angebot.statusAnzeigen(zustand)
             }
             angebot.kaufEinrichten(play.konfiguriert, {
@@ -2124,7 +2129,7 @@ class MainActivity : Activity() {
                 play.kaufen(this)
             }, { play.wiederherstellen(interaktiv = true) })
             fenster.setOnDismissListener { play.close() }
-            fenster.setOnShowListener { play.laden(angebot::preisAnzeigen) }
+            fenster.setOnShowListener { play.laden(danach = angebot::preisAnzeigen) }
         }
         fenster.sitzungDialogAnzeigen()
         fenster.window?.setLayout(
@@ -4906,6 +4911,60 @@ class MainActivity : Activity() {
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
+    private fun plusHinweis(): View {
+        val karte = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = hintergrund(kartenFarbe, 16f)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            isFocusable = true
+            setOnClickListener { familienPlusAnzeigen() }
+        }
+        plusStartangebot = karte
+        karte.addView(TextView(this).apply {
+            setText(R.string.family_plus_title)
+            setTextColor(dunkelblau)
+            setTypeface(null, Typeface.BOLD)
+            textSize = 17f
+        })
+        karte.addView(TextView(this).apply {
+            setText(R.string.plus_home_benefits)
+            setTextColor(sekundaerTextfarbe)
+            textSize = 14f
+        })
+        val preis = TextView(this).apply {
+            setTextColor(sekundaerTextfarbe)
+            textSize = 14f
+        }
+        karte.addView(preis)
+        fun anzeigen(wert: String?) {
+            preis.text = wert?.let { getString(R.string.family_plus_price, it) }
+                ?: getString(R.string.family_plus_price_unknown)
+        }
+        anzeigen(plusPreisStartseite)
+        karte.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            private var play: PlusPlayPreis? = null
+
+            override fun onViewAttachedToWindow(view: View) {
+                if (plusPreisStartseite != null || familienArchivTestVerfuegbar) return
+                play = PlusPlayPreis(this@MainActivity) {}.also { client ->
+                    client.laden(bestandPruefen = false) { wert ->
+                        if (!view.isAttachedToWindow) return@laden
+                        plusPreisStartseite = wert
+                        anzeigen(wert)
+                        client.close()
+                        play = null
+                    }
+                }
+            }
+
+            override fun onViewDetachedFromWindow(view: View) {
+                play?.close()
+                play = null
+            }
+        })
+        return karte
+    }
+
     private fun startseiteAnzeigen() {
         if (!entsperrt) return
         archivSucheAbbrechen()
@@ -4956,7 +5015,16 @@ class MainActivity : Activity() {
         layout.addView(startseitenArbeitsanzeige, LinearLayout.LayoutParams(-1, dp(8)))
         startseitenArbeitsstatusAktualisieren()
 
-        layout.addView(
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+        }
+
+        val inhalt = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, dp(35))
+        }
+
+        inhalt.addView(
             TextView(this).apply {
                 text = getString(R.string.home_subtitle)
                 textSize = 14f
@@ -4965,7 +5033,7 @@ class MainActivity : Activity() {
             }
         )
 
-        layout.addView(TextView(this).apply {
+        inhalt.addView(TextView(this).apply {
             text = getString(R.string.home_archive_total, dokumente.count { kategorieVon(it.first) != mappenImportKategorie })
             textSize = 14f
             setTextColor(sekundaerTextfarbe)
@@ -4989,7 +5057,7 @@ class MainActivity : Activity() {
                 } else false
             }
         }
-        layout.addView(LinearLayout(this).apply {
+        inhalt.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(startSuche, LinearLayout.LayoutParams(0, -2, 1f))
             addView(suchLupenButton() {
@@ -4998,11 +5066,11 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams(dp(56), -1))
         })
 
-        layout.addView(dunkelblauerButton(getString(R.string.import_add)) { importMenue() })
+        inhalt.addView(dunkelblauerButton(getString(R.string.import_add)) { importMenue() })
 
-        layout.addView(dunkelblauerButton(getString(R.string.home_folders)) { mappenStarten() })
+        inhalt.addView(dunkelblauerButton(getString(R.string.home_folders)) { mappenStarten() })
 
-        layout.addView(
+        inhalt.addView(
             TextView(this).apply {
                 text = getString(R.string.home_categories)
                 textSize = 21f
@@ -5011,15 +5079,6 @@ class MainActivity : Activity() {
                 setPadding(dp(4), dp(8), 0, dp(6))
             }
         )
-
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-        }
-
-        val inhalt = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, 0, 0, dp(35))
-        }
 
         val symbole = mapOf(
             "Arbeit" to "💼",
@@ -5139,6 +5198,12 @@ class MainActivity : Activity() {
         }
 
         inhalt.addView(dunkelblauerButton(getString(R.string.home_new_category)) { neueKategorieDialog() })
+        plusStartangebot = null
+        if (packageName == "de.dokumentenpilot.app.play" && !familienArchivTestVerfuegbar) {
+            inhalt.addView(plusHinweis())
+        }
+        val anzeigenplatz = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        inhalt.addView(anzeigenplatz)
         scroll.addView(inhalt)
 
         layout.addView(
@@ -5161,7 +5226,7 @@ class MainActivity : Activity() {
                     .setNegativeButton(R.string.home_cancel, null).sitzungDialogAnzeigen()
             })
         })
-        plusWerbung.aufStartseite(layout)
+        plusWerbung.aufStartseite(anzeigenplatz, scroll)
         setContentView(layout)
     }
 
