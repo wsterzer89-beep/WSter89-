@@ -100,10 +100,14 @@ internal class PlusTestWerbung(private val activity: Activity) {
     }
 
     private fun pruefen() {
-        if (!erlaubt() || !platzSichtbar() || fehlgeschlagen || gestartet || banner != null) return
+        if (fehlgeschlagen || gestartet || banner != null || !platzSichtbar() || !erlaubt()) return
         gestartet = true
         val consent = UserMessagingPlatform.getConsentInformation(activity)
         consent.requestConsentInfoUpdate(activity, ConsentRequestParameters.Builder().build(), {
+            if (!erlaubt() || !platzSichtbar()) {
+                gestartet = false
+                return@requestConsentInfoUpdate
+            }
             UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { fehler ->
                 if (fehler == null && consent.canRequestAds() && erlaubt() && platzSichtbar()) {
                     MobileAds.initialize(activity) {
@@ -114,12 +118,16 @@ internal class PlusTestWerbung(private val activity: Activity) {
                     }
                 } else {
                     gestartet = false
-                    if (fehler != null || !consent.canRequestAds()) fehlgeschlagen = true
+                    if (fehler != null || !consent.canRequestAds()) {
+                        fehlgeschlagen = true
+                        platzAktualisieren()
+                    }
                 }
             }
         }, {
             gestartet = false
             fehlgeschlagen = true
+            platzAktualisieren()
         })
     }
 

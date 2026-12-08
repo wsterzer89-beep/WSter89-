@@ -88,9 +88,14 @@ rm -f "$out/fenster.xml"
 # while the category grid and the synthetic Plus preview share the scroll area.
 adb shell wm size 720x1280
 adb shell wm density 320
-adb shell am start -W -n "$component" --es demo_screen plus-start
 erwarte "SYNTHETISCHES ARCHIV"
-adb shell input swipe 500 925 500 435 450
+adb shell am start -W -n "$component" --es demo_screen plus-start
+for versuch in {1..5}; do
+    adb shell input swipe 500 925 500 560 450
+    adb shell rm -f /sdcard/dp-demo.xml
+    adb shell uiautomator dump /sdcard/dp-demo.xml >/dev/null 2>&1 || true
+    if adb exec-out cat /sdcard/dp-demo.xml | grep -Fi "Finanzen" >/dev/null; then break; fi
+done
 erwarte "Finanzen"
 adb exec-out screencap -p > "$out/start-klein-kategorien.png"
 for versuch in {1..4}; do adb shell input swipe 500 1050 500 410 400; done
