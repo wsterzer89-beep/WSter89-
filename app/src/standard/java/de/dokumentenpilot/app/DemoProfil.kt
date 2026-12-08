@@ -6,5 +6,6 @@ import android.content.Context
 internal object DemoProfil {
     const val aktiv = false
     const val MAPPE = ""
+    fun sicherungAnzeigen(context: Context) = Unit
     fun vorbereiten(context: Context) = Unit
 }

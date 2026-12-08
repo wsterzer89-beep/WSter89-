@@ -1,5 +1,6 @@
 package de.dokumentenpilot.app
 
+import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Paint
@@ -14,6 +15,29 @@ import java.util.UUID
 internal object DemoProfil {
     const val aktiv = true
     const val MAPPE = "demo-baufinanzierung"
+
+    fun sicherungAnzeigen(context: Context) {
+        check(context.packageName == "de.dokumentenpilot.app.demo")
+        AlertDialog.Builder(context)
+            .setTitle(R.string.demo_backup_title)
+            .setMessage(R.string.demo_backup_overview)
+            .setPositiveButton(R.string.demo_backup_create) { _, _ ->
+                sicherungSchrittAnzeigen(context, R.string.demo_backup_create, R.string.demo_backup_create_steps)
+            }
+            .setNeutralButton(R.string.demo_backup_restore) { _, _ ->
+                sicherungSchrittAnzeigen(context, R.string.demo_backup_restore, R.string.demo_backup_restore_steps)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun sicherungSchrittAnzeigen(context: Context, titel: Int, schritte: Int) {
+        AlertDialog.Builder(context)
+            .setTitle(titel)
+            .setMessage(schritte)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
 
     private data class Beleg(val kategorie: String, val titel: String, val inhalt: String) {
         val id = "${UUID.nameUUIDFromBytes("demo:$titel".toByteArray())}.dp"

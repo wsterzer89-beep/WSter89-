@@ -929,6 +929,7 @@ class MainActivity : Activity() {
             }
             "hintergrund" -> familienHintergrundAnzeigen()
             "plus" -> familienPlusAnzeigen()
+            "sicherung" -> DemoProfil.sicherungAnzeigen(this)
         }
     }
 
@@ -1830,7 +1831,9 @@ class MainActivity : Activity() {
         })
 
         layout.addView(dunkelblauerButton(getString(R.string.ocr_settings)) { ocrEinstellungenAnzeigen() })
-        if (!DemoProfil.aktiv) layout.addView(dunkelblauerButton("Datensicherung & Wiederherstellung") { sicherung.menue() })
+        layout.addView(dunkelblauerButton("Datensicherung & Wiederherstellung") {
+            if (DemoProfil.aktiv) DemoProfil.sicherungAnzeigen(this) else sicherung.menue()
+        })
         if (packageName == "de.dokumentenpilot.app.play") {
             layout.addView(dunkelblauerButton(getString(R.string.operator_information)) {
                 AlertDialog.Builder(this).setTitle(R.string.operator_information)

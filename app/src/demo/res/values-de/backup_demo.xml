@@ -1,0 +1,8 @@
+<resources>
+    <string name="demo_backup_title">Datensicherung &amp; Wiederherstellung</string>
+    <string name="demo_backup_overview">Demo · Anleitung mit Beispieldaten\n\nSichere eine verschlüsselte Kopie deines eigenen Archivs. Zur Wiederherstellung auf einem anderen kompatiblen Android-Gerät brauchst du die Sicherungsdatei und den passenden Wiederherstellungsschlüssel.\n\nIn dieser Demo werden keine Sicherungsdateien gelesen oder geschrieben.</string>
+    <string name="demo_backup_create">Sicherung erstellen</string>
+    <string name="demo_backup_restore">Archiv wiederherstellen</string>
+    <string name="demo_backup_create_steps">1. Entsperre die App und öffne in den Einstellungen „Datensicherung &amp; Wiederherstellung“.\n\n2. Bewahre deinen Wiederherstellungsschlüssel getrennt vom Handy und von der Sicherungsdatei auf.\n\n3. Wähle den Speicherort in der Android-Dateiauswahl. Bewahre eine überprüfte Kopie außerhalb des Handys auf.</string>
+    <string name="demo_backup_restore_steps">1. Richte DokumentenPilot auf dem neuen Gerät ein und entsperre die App.\n\n2. Wähle die .dpbackup-Datei aus und gib den passenden Wiederherstellungsschlüssel ein.\n\n3. Prüfe die Vorschau, bevor du die Übernahme bestätigst. Familiengeräte müssen erneut gekoppelt werden.</string>
+</resources>

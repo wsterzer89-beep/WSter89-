@@ -18,6 +18,7 @@ SERIES = [
     ("mappe", "Unterlagen automatisch\nzusammenstellen."),
     ("familie", "Gemeinsam als Familie\norganisiert."),
     ("regeln", "Du bestimmst,\nwer Zugriff erhält."),
+    ("sicherung", "Neues Handy? Deine\nDokumente ziehen mit."),
     ("plus", "Einmal Plus.\nDauerhaft freigeschaltet."),
 ]
 
@@ -88,6 +89,7 @@ def main():
     for name, screen, title in [
         ("startseite", "start", "Deine Dokumente.\nDeine Kontrolle."),
         ("unterlagen", "mappe", "Unterlagen automatisch\nzusammenstellen."),
+        ("sicherung", "sicherung", "Neues Handy? Deine\nDokumente ziehen mit."),
         ("familie", "familie", "Gemeinsam als Familie\norganisiert."),
     ]:
         card = Image.new("RGB", (1600, 900), NAVY)
