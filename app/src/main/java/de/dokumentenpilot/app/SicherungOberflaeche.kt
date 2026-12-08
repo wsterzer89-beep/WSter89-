@@ -111,14 +111,27 @@ internal class SicherungOberflaeche(
     private fun mitSchluessel(danach: () -> Unit) {
         val vorhanden = prefs.lesen("schluessel")
         val code = vorhanden ?: SicherungFormat.neuerSchluessel()
-        dialog(AlertDialog.Builder(app).setTitle("Wiederherstellungsschlüssel")
+        val fenster = AlertDialog.Builder(app).setTitle("Wiederherstellungsschlüssel")
             .setMessage("$code\n\nBewahre den Schlüssel getrennt vom Handy auf. Du benötigst die Sicherungsdatei und diesen Schlüssel. Ohne Schlüssel ist keine Entschlüsselung möglich. DokumentenPilot kann einen verlorenen Schlüssel nicht zurücksetzen. Das Google-Konto allein reicht nicht aus.")
+            .setNeutralButton("Schlüssel kopieren", null)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(if (vorhanden == null) "Getrennt aufbewahrt" else "Weiter") { _, _ ->
                 if (!entsperrt()) return@setPositiveButton
                 if (vorhanden == null && !prefs.speichern("schluessel", code)) meldung("Schlüssel konnte nicht gespeichert werden.")
                 else danach()
-            })
+            }.create()
+        fenster.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        anzeigen(fenster)
+        fenster.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
+            if (!entsperrt()) return@setOnClickListener
+            val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)
+            val clip = android.content.ClipData.newPlainText("Wiederherstellungsschlüssel", code)
+            clip.description.extras = android.os.PersistableBundle().apply {
+                putBoolean("android.content.extra.IS_SENSITIVE", true)
+            }
+            clipboard.setPrimaryClip(clip)
+            if (android.os.Build.VERSION.SDK_INT < 33) meldung("Schlüssel kopiert.")
+        }
     }
 
     private fun automatischeEinstellungen() {
