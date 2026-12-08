@@ -313,31 +313,40 @@ internal class SicherungOberflaeche(
             setSingleLine()
             importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
         }
-        val fenster = AlertDialog.Builder(app).setTitle("Archiv wiederherstellen").setView(feld)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton("Sicherungsdatei prüfen") { _, _ ->
-                if (!entsperrt()) return@setPositiveButton
-                val code = feld.text.toString()
-                feld.text.clear()
-                wiederherstellungsUri = null
-                arbeiten("Sicherung und aktuelle Archivdokumente werden geprüft", { pruefen ->
-                    SicherungQuelle.lesen(resolver, uri) { ein, laenge ->
-                        var letzterStand = -1
-                        val fortschritt = SicherungQuelle.Fortschritt(ein) { bytes ->
-                            if (laenge > 0) {
-                                val stand = (100.0 * bytes / laenge).toInt().coerceIn(0, 99)
-                                if (stand != letzterStand) {
-                                    letzterStand = stand
-                                    pruefen(stand, 100)
-                                } else pruefen(0, 0)
+        fun pruefen(code: String) {
+            if (!entsperrt()) return
+            feld.text.clear()
+            wiederherstellungsUri = null
+            arbeiten("Sicherung und aktuelle Archivdokumente werden geprüft", { pruefen ->
+                SicherungQuelle.lesen(resolver, uri) { ein, laenge ->
+                    var letzterStand = -1
+                    val fortschritt = SicherungQuelle.Fortschritt(ein) { bytes ->
+                        if (laenge > 0) {
+                            val stand = (100.0 * bytes / laenge).toInt().coerceIn(0, 99)
+                            if (stand != letzterStand) {
+                                letzterStand = stand
+                                pruefen(stand, 100)
                             } else pruefen(0, 0)
-                        }
-                        daten.vorbereiten(fortschritt, code) { geprueft, gesamt ->
-                            if (laenge > 0) pruefen(0, 0) else pruefen(geprueft, gesamt)
-                        }
+                        } else pruefen(0, 0)
                     }
-                }, ::wiederherstellungsfehler, ::vorschau)
-            }.create()
+                    daten.vorbereiten(fortschritt, code) { geprueft, gesamt ->
+                        if (laenge > 0) pruefen(0, 0) else pruefen(geprueft, gesamt)
+                    }
+                }
+            }, ::wiederherstellungsfehler, ::vorschau)
+        }
+        val builder = AlertDialog.Builder(app).setTitle("Archiv wiederherstellen").setView(feld)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton("Sicherungsdatei prüfen", null)
+        if (prefs.vorhanden("schluessel")) {
+            builder.setNeutralButton("Gespeicherten Schlüssel verwenden") { _, _ ->
+                if (!entsperrt()) return@setNeutralButton
+                val code = runCatching { prefs.lesen("schluessel") }.getOrNull()
+                if (code.isNullOrBlank()) meldung("Der gespeicherte Schlüssel ist nicht verfügbar. Gib den Schlüssel dieser Sicherung ein.")
+                else pruefen(code)
+            }
+        }
+        val fenster = builder.create()
         fenster.setOnDismissListener {
             feld.text.clear()
             schluesselDialog = null
@@ -346,6 +355,15 @@ internal class SicherungOberflaeche(
         }
         schluesselDialog = fenster
         anzeigen(fenster)
+        fenster.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+            val code = feld.text.toString()
+            if (code.isBlank()) {
+                feld.error = "Gib den Schlüssel dieser Sicherung ein oder verwende den gespeicherten Schlüssel."
+            } else {
+                fenster.dismiss()
+                pruefen(code)
+            }
+        }
     }
 
     private fun wiederherstellungsfehler(fehler: Throwable): String = when (fehler) {
