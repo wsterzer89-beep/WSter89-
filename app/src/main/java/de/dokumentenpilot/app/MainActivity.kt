@@ -1840,9 +1840,7 @@ class MainActivity : Activity() {
                     .setMessage(R.string.operator_details)
                     .setPositiveButton(android.R.string.ok, null).sitzungDialogAnzeigen()
             })
-            if (!familienArchivTestVerfuegbar) {
-                layout.addView(dunkelblauerButton(getString(R.string.family_plus_title)) { familienPlusAnzeigen() })
-            }
+            layout.addView(dunkelblauerButton(getString(R.string.family_plus_title)) { familienPlusAnzeigen() })
         }
         if (plusWerbung.datenschutzVerfuegbar()) layout.addView(
             dunkelblauerButton(getString(R.string.plus_ads_privacy)) { plusWerbung.datenschutzAnzeigen() }
