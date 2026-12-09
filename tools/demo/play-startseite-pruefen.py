@@ -82,11 +82,15 @@ print("Kompaktes Display und 150 % Schrift: gemeinsames Scrollen bis Neue Katego
 
 
 def lokalisierte_ansicht(ziel, tasten):
+    def vergleich(text):
+        # Android uppercases buttons using the app locale, including Turkish dotted İ.
+        return text.casefold().replace("\u0307", "")
+
     for _ in range(8):
         adb("shell", "am", "start", "-W", "-n", COMPONENT, "--es", "demo_screen", ziel)
         knoten = ansicht()
-        sichtbar = [node.get("text", "").casefold() for node in knoten]
-        if all(any(text.casefold() in wert for wert in sichtbar) for text in tasten):
+        sichtbar = [vergleich(node.get("text", "")) for node in knoten]
+        if all(any(vergleich(text) in wert for wert in sichtbar) for text in tasten):
             return
         time.sleep(1)
     raise AssertionError((ziel, tasten, sichtbar))
