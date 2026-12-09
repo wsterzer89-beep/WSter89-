@@ -2415,16 +2415,25 @@ class MainActivity : Activity() {
         }, 120_000L)
     }
 
+    private fun familienDauerTitel(dauer: FamilienFreigabedauer): String = getString(when (dauer) {
+        FamilienFreigabedauer.AUS -> R.string.family_duration_off
+        FamilienFreigabedauer.MINUTEN_30 -> R.string.ocr_background_30
+        FamilienFreigabedauer.STUNDE -> R.string.family_duration_hour
+        FamilienFreigabedauer.STUNDEN_4 -> R.string.family_duration_four
+        FamilienFreigabedauer.STUNDEN_12 -> R.string.family_duration_twelve
+        FamilienFreigabedauer.UNBEGRENZT -> R.string.family_duration_unlimited
+    })
+
     private fun familienHintergrundStatus(peer: String, rechte: FamilienHintergrundRechte): String {
         val dauer = rechte.dauer(peer)
-        if (DemoProfil.aktiv) return "Demo · ${dauer.titel}"
+        if (DemoProfil.aktiv) return "Demo · ${familienDauerTitel(dauer)}"
         val rest = FamilienHintergrundDienst.rest(peer)
         return when {
-            rest == 0L -> "Inaktiv · ${dauer.titel}"
+            rest == 0L -> getString(R.string.family_access_inactive) + " · " + familienDauerTitel(dauer)
             else -> {
-                val status = if (FamilienHintergrundDienst.erreichbar()) "Aktiv" else "WLAN-Dienst nicht verfügbar"
-                if (rest == null) "$status · ${dauer.titel}"
-                else "$status · ${dauer.titel} · noch ${(rest + 59_999) / 60_000} Min."
+                val status = if (FamilienHintergrundDienst.erreichbar()) getString(R.string.family_access_active) else getString(R.string.family_access_service_unavailable)
+                if (rest == null) "$status · ${familienDauerTitel(dauer)}"
+                else "$status · ${familienDauerTitel(dauer)} · noch ${(rest + 59_999) / 60_000} Min."
             }
         }
     }
@@ -2447,13 +2456,13 @@ class MainActivity : Activity() {
         val anzahl = zeile()
         inhalt.addView(gesamt)
         inhalt.addView(anzahl)
-        inhalt.addView(zeile("Nur im gemeinsamen WLAN"))
+        inhalt.addView(zeile(getString(R.string.family_same_wifi)))
         if (namen.isEmpty()) inhalt.addView(zeile("Noch kein Familienmitglied gekoppelt."))
 
         val scroll = ScrollView(this).apply { addView(inhalt) }
         val dialog = AlertDialog.Builder(this).setTitle(getString(R.string.family_background_access))
             .setView(scroll).setNegativeButton("‹ " + getString(R.string.settings_back), null)
-            .setPositiveButton("Alle Hintergrundzugriffe beenden", null).familienSicherAnzeigen()
+            .setPositiveButton(getString(R.string.family_stop_background), null).familienSicherAnzeigen()
         val beenden = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
         val dunkel = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         val aktivFarbe = if (dunkel) 0xFF81C784.toInt() else 0xFF216637.toInt()
@@ -2471,12 +2480,12 @@ class MainActivity : Activity() {
             val startet = namen.keys.any(FamilienHintergrundDienst::startAusstehend)
             gesamt.text = when {
                 DemoProfil.aktiv -> "Demo · Simulierte Zugriffe"
-                aktive > 0 && erreichbar -> "Hintergrundzugriff aktiv"
+                aktive > 0 && erreichbar -> getString(R.string.family_background_active)
                 aktive > 0 -> "Autorisierung aktiv · WLAN-Dienst nicht erreichbar"
-                startet -> "Hintergrunddienst wird gestartet"
-                else -> FamilienHintergrundDienst.letzteMeldung ?: "Hintergrundzugriff inaktiv"
+                startet -> getString(R.string.family_background_starting)
+                else -> FamilienHintergrundDienst.letzteMeldung ?: getString(R.string.family_background_inactive)
             }
-            anzahl.text = "$aktive von ${namen.size} Familienmitgliedern aktiviert"
+            anzahl.text = getString(R.string.family_background_enabled_count, aktive, namen.size)
             beenden.isEnabled = aktive > 0 || startet
             for ((peer, karte) in karten) {
                 val uebrig = rest[peer]
@@ -2486,13 +2495,13 @@ class MainActivity : Activity() {
                 karte.status.setTextColor(if (an && erreichbar) aktivFarbe else sekundaerTextfarbe)
                 val status = when {
                     wartet -> "Wird gestartet"
-                    !an -> "Inaktiv"
-                    erreichbar -> "Aktiv"
-                    else -> "WLAN-Dienst derzeit nicht erreichbar"
+                    !an -> getString(R.string.family_access_inactive)
+                    erreichbar -> getString(R.string.family_access_active)
+                    else -> getString(R.string.family_access_service_unavailable)
                 }
                 val restText = when {
                     !an -> ""
-                    uebrig == null -> " · Bis zur manuellen Deaktivierung"
+                    uebrig == null -> " · " + getString(R.string.family_duration_unlimited)
                     else -> {
                         val sekunden = (uebrig + 999) / 1000
                         " · Noch " + if (sekunden < 60) "$sekunden Sek." else "${sekunden / 60} Min. ${sekunden % 60} Sek."
@@ -2501,7 +2510,7 @@ class MainActivity : Activity() {
                 karte.status.text = status + restText
                 val dauer = rechte.dauer(peer).takeUnless { it == FamilienFreigabedauer.AUS }
                     ?: FamilienFreigabedauer.MINUTEN_30
-                karte.dauer.text = "Zugriffsdauer · ${dauer.titel}"
+                karte.dauer.text = getString(R.string.family_access_duration, familienDauerTitel(dauer))
             }
         }
 
@@ -2515,7 +2524,7 @@ class MainActivity : Activity() {
                 text = getString(R.string.family_background_access)
                 setTextColor(dunkelblau)
                 minimumHeight = dp(48)
-                contentDescription = "Hintergrundzugriff für $name"
+                contentDescription = getString(R.string.family_background_for, name)
             }
             val initialen = name.split(Regex("""\s+""")).mapNotNull { wort -> wort.firstOrNull { it.isLetter() } }
                 .take(2).joinToString("").uppercase(Locale.getDefault())
@@ -2554,8 +2563,8 @@ class MainActivity : Activity() {
                 val auswahl = FamilienFreigabedauer.entries.filter { it != FamilienFreigabedauer.AUS }
                 val bisher = rechte.dauer(peer).takeUnless { it == FamilienFreigabedauer.AUS }
                     ?: FamilienFreigabedauer.MINUTEN_30
-                AlertDialog.Builder(this).setTitle("Zugriffsdauer für $name")
-                    .setSingleChoiceItems(auswahl.map { it.titel }.toTypedArray(), auswahl.indexOf(bisher)) { fenster, i ->
+                AlertDialog.Builder(this).setTitle(getString(R.string.family_access_duration_for, name))
+                    .setSingleChoiceItems(auswahl.map(::familienDauerTitel).toTypedArray(), auswahl.indexOf(bisher)) { fenster, i ->
                         if (!entsperrt || !appImVordergrund) return@setSingleChoiceItems
                         val neu = auswahl[i]
                         if (rechte.speichern(peer, neu)) FamilienHintergrundDienst.dauerAendern(peer, neu)
@@ -4443,20 +4452,20 @@ class MainActivity : Activity() {
         if (!entsperrt || !appImVordergrund) return
         val store = FamilienGeraeteVertrauen(this)
         val peers = store.bestaetigtePeers().sorted()
-        if (peers.isEmpty()) { meldung("Keine bestätigten Familiengeräte."); return }
-        AlertDialog.Builder(this).setTitle("Bestätigte Familiengeräte")
+        if (peers.isEmpty()) { meldung(getString(R.string.family_no_confirmed_devices)); return }
+        AlertDialog.Builder(this).setTitle(getString(R.string.family_confirmed_devices))
             .setItems(peers.map(::familienName).toTypedArray()) { _, index ->
                 if (!entsperrt || !appImVordergrund) return@setItems
                 val peer = peers[index]
                 val name = familienName(peer)
                 val zuletzt = familienLetzteVerbindung.getLong(peer, 0L)
-                val datum = if (zuletzt == 0L) "Noch keine Archivverbindung"
+                val datum = if (zuletzt == 0L) getString(R.string.family_no_archive_connection)
                     else java.text.DateFormat.getDateTimeInstance().format(java.util.Date(zuletzt))
                 val owner = runCatching { FamilienGeraeteIdentitaet.laden().fingerprint }.getOrNull()
                 val gesendet = owner?.let { FamilienArchivFreigaben(this).lesen(it, peer)?.freigaben?.size } ?: 0
                 AlertDialog.Builder(this).setTitle(name)
-                    .setItems(arrayOf("Name ändern", "Hintergrundzugriff · " + familienHintergrundStatus(peer, FamilienHintergrundRechte(this)),
-                        "Geräteinformationen und Sicherheit")) { _, i ->
+                    .setItems(arrayOf(getString(R.string.family_rename_device), getString(R.string.family_background_line, familienHintergrundStatus(peer, FamilienHintergrundRechte(this))),
+                        getString(R.string.family_device_security))) { _, i ->
                         when (i) {
                             0 -> familienGeraetBenennen(peer)
                             1 -> familienHintergrundAnzeigen(peer)
@@ -4468,7 +4477,7 @@ class MainActivity : Activity() {
 
     private fun familienGeraetSicherheit(peer: String, name: String, datum: String, gesendet: Int) {
         val store = FamilienGeraeteVertrauen(this)
-        AlertDialog.Builder(this).setTitle("Geräteinformationen und Sicherheit")
+        AlertDialog.Builder(this).setTitle(getString(R.string.family_device_security))
             .setMessage("$name\nGerät gekoppelt\nLetzte Archivverbindung: $datum\nErteilte Freigaben: $gesendet\n\nFingerabdruck\n" +
                 peer.chunked(8).joinToString(" "))
             .setNeutralButton("Gerät sperren") { _, _ ->

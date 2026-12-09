@@ -41,4 +41,26 @@
     <string name="family_archive_unavailable">Архив недоступен по Wi-Fi · перезапустите в настройках безопасности</string>
     <string name="backup_key_instructions">Храните ключ отдельно от телефона. Для расшифровки нужны файл копии и этот ключ. DokumentenPilot не может сбросить утерянный ключ. Одной учётной записи Google недостаточно.</string>
     <string name="backup_restore_key_required">Введите ключ этой копии или используйте сохранённый ключ.</string>
+    <string name="family_confirmed_devices">Подтверждённые устройства семьи</string>
+    <string name="family_no_confirmed_devices">Нет подтверждённых устройств семьи.</string>
+    <string name="family_no_archive_connection">Подключений к архиву пока нет</string>
+    <string name="family_rename_device">Изменить имя</string>
+    <string name="family_device_security">Сведения об устройстве и безопасность</string>
+    <string name="family_same_wifi">Только в общей сети Wi-Fi</string>
+    <string name="family_stop_background">Завершить весь фоновый доступ</string>
+    <string name="family_background_active">Фоновый доступ активен</string>
+    <string name="family_background_inactive">Фоновый доступ неактивен</string>
+    <string name="family_background_starting">Запуск фоновой службы</string>
+    <string name="family_background_enabled_count">Включено для %1$d из %2$d членов семьи</string>
+    <string name="family_access_duration">Длительность доступа · %1$s</string>
+    <string name="family_access_duration_for">Длительность доступа для %1$s</string>
+    <string name="family_background_for">Фоновый доступ для %1$s</string>
+    <string name="family_duration_off">Отключено</string>
+    <string name="family_duration_hour">60 минут (1 час)</string>
+    <string name="family_duration_four">4 часа</string>
+    <string name="family_duration_twelve">12 часов</string>
+    <string name="family_duration_unlimited">До отключения вручную</string>
+    <string name="family_access_inactive">Неактивно</string>
+    <string name="family_access_active">Активно</string>
+    <string name="family_access_service_unavailable">Служба Wi-Fi сейчас недоступна</string>
 </resources>

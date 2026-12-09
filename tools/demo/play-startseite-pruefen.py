@@ -81,17 +81,22 @@ assert any("assistenten" in node.get("text", "").casefold() for node in nachher)
 print("Kompaktes Display und 150 % Schrift: gemeinsames Scrollen bis Neue Kategorie und Assistenten erreichbar")
 
 
-def lokalisierte_ansicht(ziel, tasten):
-    def vergleich(text):
-        # Android uppercases buttons using the app locale, including Turkish dotted İ.
-        return text.casefold().replace("\u0307", "")
+def vergleich(text):
+    # Android uppercases buttons using the app locale, including Turkish dotted İ.
+    return text.casefold().replace("\u0307", "")
 
+
+def sichtbare_texte(knoten):
+    return [vergleich(node.get("text", "")) for node in knoten]
+
+
+def lokalisierte_ansicht(ziel, tasten):
     for _ in range(8):
         adb("shell", "am", "start", "-W", "-n", COMPONENT, "--es", "demo_screen", ziel)
         knoten = ansicht()
-        sichtbar = [vergleich(node.get("text", "")) for node in knoten]
+        sichtbar = sichtbare_texte(knoten)
         if all(any(vergleich(text) in wert for wert in sichtbar) for text in tasten):
-            return
+            return knoten
         time.sleep(1)
     raise AssertionError((ziel, tasten, sichtbar))
 
@@ -111,4 +116,15 @@ for sprache in ("en", "ar", "de", "es", "fr", "pl", "ru", "tr", "uk"):
     )])
     lokalisierte_ansicht("eingang", [uebersetzung("family_incoming"), uebersetzung("family_open_archive")])
     lokalisierte_ansicht("archiv", [uebersetzung("archive_recognize_pdf_text")])
-    print(f"{sprache}: Familienübersicht, empfangene Freigaben und PDF-OCR geprüft", flush=True)
+    mitglieder = lokalisierte_ansicht("mitglieder", [uebersetzung("family_confirmed_devices")])
+    link, oben, rechts, unten = position(mitglieder, "text", "Jona Beispiel")
+    adb("shell", "input", "tap", str((link + rechts) // 2), str((oben + unten) // 2))
+    details = sichtbare_texte(ansicht())
+    assert vergleich(uebersetzung("family_device_security")) in details, (sprache, details)
+
+    status_texte = [uebersetzung("family_background_access"), uebersetzung("family_same_wifi"),
+                    uebersetzung("family_stop_background")]
+    hintergrund = lokalisierte_ansicht("hintergrund", status_texte)
+    dauer = uebersetzung("family_access_duration").split("%1$s")
+    assert any(all(vergleich(teil) in text for teil in dauer) for text in sichtbare_texte(hintergrund)), sprache
+    print(f"{sprache}: Familienübersicht, Geräteliste, Sicherheitsmenü, Hintergrundzugriff und PDF-OCR geprüft", flush=True)

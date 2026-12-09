@@ -41,4 +41,26 @@
     <string name="family_archive_unavailable">Arşiv Wi-Fi üzerinden erişilemiyor · Ayarlar ve güvenlik bölümünden yeniden başlatın</string>
     <string name="backup_key_instructions">Anahtarı telefonunuzdan ayrı saklayın. Şifreyi çözmek için yedek dosyası ve bu anahtar gerekir. DokumentenPilot kaybolan anahtarı sıfırlayamaz. Google hesabınız tek başına yeterli değildir.</string>
     <string name="backup_restore_key_required">Bu yedeğin anahtarını girin veya kayıtlı anahtarı kullanın.</string>
+    <string name="family_confirmed_devices">Onaylı aile cihazları</string>
+    <string name="family_no_confirmed_devices">Onaylı aile cihazı yok.</string>
+    <string name="family_no_archive_connection">Henüz arşiv bağlantısı yok</string>
+    <string name="family_rename_device">Adı değiştir</string>
+    <string name="family_device_security">Cihaz bilgileri ve güvenlik</string>
+    <string name="family_same_wifi">Yalnızca aynı Wi-Fi ağında</string>
+    <string name="family_stop_background">Tüm arka plan erişimlerini durdur</string>
+    <string name="family_background_active">Arka planda erişim etkin</string>
+    <string name="family_background_inactive">Arka planda erişim etkin değil</string>
+    <string name="family_background_starting">Arka plan hizmeti başlatılıyor</string>
+    <string name="family_background_enabled_count">%2$d aile üyesinden %1$d tanesi için etkin</string>
+    <string name="family_access_duration">Erişim süresi · %1$s</string>
+    <string name="family_access_duration_for">%1$s için erişim süresi</string>
+    <string name="family_background_for">%1$s için arka planda erişim</string>
+    <string name="family_duration_off">Devre dışı</string>
+    <string name="family_duration_hour">60 dakika (1 saat)</string>
+    <string name="family_duration_four">4 saat</string>
+    <string name="family_duration_twelve">12 saat</string>
+    <string name="family_duration_unlimited">Elle devre dışı bırakılana kadar</string>
+    <string name="family_access_inactive">Etkin değil</string>
+    <string name="family_access_active">Etkin</string>
+    <string name="family_access_service_unavailable">Wi-Fi hizmetine şu anda erişilemiyor</string>
 </resources>

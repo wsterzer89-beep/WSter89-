@@ -41,4 +41,26 @@
     <string name="family_archive_unavailable">Archiwum niedostępne przez Wi-Fi · uruchom ponownie w ustawieniach bezpieczeństwa</string>
     <string name="backup_key_instructions">Przechowuj klucz oddzielnie od telefonu. Do odszyfrowania potrzebujesz pliku kopii i klucza. DokumentenPilot nie może zresetować utraconego klucza. Samo konto Google nie wystarczy.</string>
     <string name="backup_restore_key_required">Wpisz klucz tej kopii lub użyj zapisanego klucza.</string>
+    <string name="family_confirmed_devices">Potwierdzone urządzenia rodzinne</string>
+    <string name="family_no_confirmed_devices">Brak potwierdzonych urządzeń rodzinnych.</string>
+    <string name="family_no_archive_connection">Brak połączenia z archiwum</string>
+    <string name="family_rename_device">Zmień nazwę</string>
+    <string name="family_device_security">Informacje o urządzeniu i bezpieczeństwo</string>
+    <string name="family_same_wifi">Tylko w tej samej sieci Wi-Fi</string>
+    <string name="family_stop_background">Zakończ wszystkie dostępy w tle</string>
+    <string name="family_background_active">Dostęp w tle aktywny</string>
+    <string name="family_background_inactive">Dostęp w tle nieaktywny</string>
+    <string name="family_background_starting">Uruchamianie usługi w tle</string>
+    <string name="family_background_enabled_count">Włączono dla %1$d z %2$d członków rodziny</string>
+    <string name="family_access_duration">Czas dostępu · %1$s</string>
+    <string name="family_access_duration_for">Czas dostępu dla %1$s</string>
+    <string name="family_background_for">Dostęp w tle dla %1$s</string>
+    <string name="family_duration_off">Wyłączono</string>
+    <string name="family_duration_hour">60 minut (1 godzina)</string>
+    <string name="family_duration_four">4 godziny</string>
+    <string name="family_duration_twelve">12 godzin</string>
+    <string name="family_duration_unlimited">Do ręcznego wyłączenia</string>
+    <string name="family_access_inactive">Nieaktywny</string>
+    <string name="family_access_active">Aktywny</string>
+    <string name="family_access_service_unavailable">Usługa Wi-Fi jest obecnie niedostępna</string>
 </resources>
