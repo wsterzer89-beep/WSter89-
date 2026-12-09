@@ -48,12 +48,12 @@ def wischen(von, bis):
 
 
 for sprache in ("de", "en", "ar", "es", "fr", "pl", "ru", "tr", "uk"):
-    vorher = vorschau(sprache, 720, 1600, "1.0")
+    vorher = vorschau(sprache, 1080 if sprache in ("ar", "fr", "pl") else 720, 1600, "1.0")
     verzeichnis = "values" if sprache == "de" else f"values-{sprache}"
     texte = ET.parse(Path("app/src/main/res") / verzeichnis / "strings.xml")
     titel = texte.find("./string[@name='home_categories']").text
     assert position(vorher, "text", titel), sprache
-    wischen(1390, 980)
+    wischen(1270, 930)
     nachher = ansicht()
     for attribut, wert in (("text", "☰"), ("class", "android.widget.EditText")):
         ort = position(vorher, attribut, wert)
@@ -62,11 +62,11 @@ for sprache in ("de", "en", "ar", "es", "fr", "pl", "ru", "tr", "uk"):
     print(f"{sprache}: Kopfposition konstant, Kategorien scrollen", flush=True)
 
 vorher = vorschau("de", 720, 940, "1.5")
-wischen(765, 310)
+wischen(650, 290)
 nachher = ansicht()
 assert position(nachher, "text", "☰") != position(vorher, "text", "☰")
 for _ in range(8):
-    wischen(765, 310)
+    wischen(650, 290)
 nachher = ansicht()
 assert position(nachher, "text", "＋ Neue Kategorie") or any(
     "neue kategorie" in node.get("text", "").casefold() for node in nachher
