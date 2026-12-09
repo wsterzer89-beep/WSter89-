@@ -112,7 +112,7 @@ internal class SicherungOberflaeche(
         val vorhanden = prefs.lesen("schluessel")
         val code = vorhanden ?: SicherungFormat.neuerSchluessel()
         val fenster = AlertDialog.Builder(app).setTitle(app.getString(R.string.backup_recovery_key))
-            .setMessage("$code\n\nBewahre den Schlüssel getrennt vom Handy auf. Du benötigst die Sicherungsdatei und diesen Schlüssel. Ohne Schlüssel ist keine Entschlüsselung möglich. DokumentenPilot kann einen verlorenen Schlüssel nicht zurücksetzen. Das Google-Konto allein reicht nicht aus.")
+            .setMessage("$code\n\n" + app.getString(R.string.backup_key_instructions))
             .setNeutralButton(app.getString(R.string.backup_copy_key), null)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(if (vorhanden == null) app.getString(R.string.backup_saved_separately) else app.getString(R.string.home_next)) { _, _ ->
@@ -371,7 +371,7 @@ internal class SicherungOberflaeche(
         fenster.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
             val code = feld.text.toString()
             if (code.isBlank()) {
-                feld.error = "Gib den Schlüssel dieser Sicherung ein oder verwende den gespeicherten Schlüssel."
+                feld.error = app.getString(R.string.backup_restore_key_required)
             } else {
                 fenster.dismiss()
                 pruefen(code)

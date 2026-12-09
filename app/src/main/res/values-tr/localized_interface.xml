@@ -32,4 +32,13 @@
     <string name="backup_restore_incomplete">Yedek dosyası eksik. Arşive hiçbir şey eklenmedi.</string>
     <string name="backup_restore_no_space">Yedeği geri yüklemek için yeterli boş alan yok.</string>
     <string name="backup_restore_canceled">Geri yükleme iptal edildi. Arşiv değişmedi.</string>
+    <string name="family_no_snapshot">Geçerli bir eşitlenmiş liste yok</string>
+    <string name="family_last_snapshot">Son eşitlenen liste · %1$s %2$s</string>
+    <string name="family_document_offline">Aile cihazı yeniden erişilebilir olduğunda bu belgeyi açabilirsiniz.</string>
+    <string name="family_connection_unchecked">Bağlantı henüz denetlenmedi</string>
+    <string name="family_serving_archive">Arşiv Wi-Fi üzerinden erişime açılıyor…</string>
+    <string name="family_archive_available">Eşleştirilmiş cihazlar · Arşive Wi-Fi üzerinden erişilebilir</string>
+    <string name="family_archive_unavailable">Arşiv Wi-Fi üzerinden erişilemiyor · Ayarlar ve güvenlik bölümünden yeniden başlatın</string>
+    <string name="backup_key_instructions">Anahtarı telefonunuzdan ayrı saklayın. Şifreyi çözmek için yedek dosyası ve bu anahtar gerekir. DokumentenPilot kaybolan anahtarı sıfırlayamaz. Google hesabınız tek başına yeterli değildir.</string>
+    <string name="backup_restore_key_required">Bu yedeğin anahtarını girin veya kayıtlı anahtarı kullanın.</string>
 </resources>

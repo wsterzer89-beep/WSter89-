@@ -32,4 +32,13 @@
     <string name="backup_restore_incomplete">Le fichier de sauvegarde est incomplet. Rien n’a été ajouté aux archives.</string>
     <string name="backup_restore_no_space">L’espace libre est insuffisant pour restaurer la sauvegarde.</string>
     <string name="backup_restore_canceled">Restauration annulée. Les archives restent intactes.</string>
+    <string name="family_no_snapshot">Aucune liste synchronisée valide</string>
+    <string name="family_last_snapshot">Dernière liste synchronisée · %1$s %2$s</string>
+    <string name="family_document_offline">Tu pourras ouvrir ce document lorsque l’appareil familial sera de nouveau accessible.</string>
+    <string name="family_connection_unchecked">Connexion pas encore vérifiée</string>
+    <string name="family_serving_archive">Mise à disposition des archives en Wi-Fi…</string>
+    <string name="family_archive_available">Appareils associés · Archives accessibles en Wi-Fi</string>
+    <string name="family_archive_unavailable">Archives indisponibles en Wi-Fi · relancer dans Paramètres et sécurité</string>
+    <string name="backup_key_instructions">Conserve la clé séparément du téléphone. Le fichier et cette clé sont nécessaires au déchiffrement. DokumentenPilot ne peut pas réinitialiser une clé perdue. Ton compte Google seul ne suffit pas.</string>
+    <string name="backup_restore_key_required">Saisis la clé de cette sauvegarde ou utilise la clé enregistrée.</string>
 </resources>

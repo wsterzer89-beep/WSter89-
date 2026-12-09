@@ -32,4 +32,13 @@
     <string name="backup_restore_incomplete">The backup file is incomplete. Nothing was added to the archive.</string>
     <string name="backup_restore_no_space">There is not enough free storage to restore the backup.</string>
     <string name="backup_restore_canceled">Restore canceled. The archive is unchanged.</string>
+    <string name="family_no_snapshot">No valid synced list available</string>
+    <string name="family_last_snapshot">Last synced list · %1$s %2$s</string>
+    <string name="family_document_offline">You can open this document when the family device is available again.</string>
+    <string name="family_connection_unchecked">Connection not checked yet</string>
+    <string name="family_serving_archive">Making the archive available on Wi-Fi …</string>
+    <string name="family_archive_available">Paired devices · Archive available on Wi-Fi</string>
+    <string name="family_archive_unavailable">Archive unavailable on Wi-Fi · restart in settings and security</string>
+    <string name="backup_key_instructions">Keep the key separate from your phone. You need both the backup file and this key. Decryption requires the key. DokumentenPilot cannot reset a lost key. Your Google account alone is insufficient.</string>
+    <string name="backup_restore_key_required">Enter the key for this backup or use the saved key.</string>
 </resources>

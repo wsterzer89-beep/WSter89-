@@ -32,4 +32,13 @@
     <string name="backup_restore_incomplete">La copia está incompleta. No se añadió nada al archivo de documentos.</string>
     <string name="backup_restore_no_space">No hay espacio libre suficiente para restaurar la copia.</string>
     <string name="backup_restore_canceled">Restauración cancelada. El archivo de documentos no ha cambiado.</string>
+    <string name="family_no_snapshot">No hay una lista sincronizada válida</string>
+    <string name="family_last_snapshot">Última lista sincronizada · %1$s %2$s</string>
+    <string name="family_document_offline">Puedes abrir este documento cuando el dispositivo familiar vuelva a estar disponible.</string>
+    <string name="family_connection_unchecked">Conexión aún sin comprobar</string>
+    <string name="family_serving_archive">Preparando el archivo para compartirlo por Wi-Fi…</string>
+    <string name="family_archive_available">Dispositivos vinculados · Archivo disponible por Wi-Fi</string>
+    <string name="family_archive_unavailable">Archivo no disponible por Wi-Fi · reinicia en Ajustes y seguridad</string>
+    <string name="backup_key_instructions">Guarda la clave por separado del teléfono. Necesitas la copia y esta clave para descifrarla. DokumentenPilot no puede restablecer una clave perdida. Tu cuenta de Google por sí sola no basta.</string>
+    <string name="backup_restore_key_required">Introduce la clave de esta copia o usa la clave guardada.</string>
 </resources>
