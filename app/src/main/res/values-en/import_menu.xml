@@ -1,0 +1,16 @@
+<resources>
+  <string name="import_add">Add document</string>
+  <string name="import_scan">Scan document</string>
+  <string name="import_scan_description">Digitize paper documents as a multipage PDF</string>
+  <string name="import_file">Import file</string>
+  <string name="import_file_description">Choose PDF and image files</string>
+  <string name="import_photo">Take photo</string>
+  <string name="import_photo_description">Capture one document with the camera</string>
+  <string name="import_gallery">Choose from gallery</string>
+  <string name="import_gallery_description">Choose one or more existing images</string>
+  <string name="import_working">Processing import…</string>
+  <string name="import_notes">Notes (optional)</string>
+  <string name="import_from_archive">Existing document from the archive</string>
+  <string name="request_source_archive">Documents from the archive</string>
+  <string name="request_source_scan">Scan file</string>
+</resources>

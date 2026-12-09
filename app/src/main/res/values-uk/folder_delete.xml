@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_only_document">Зберегти лише в папці</string>
+    <string name="folder_only_requires_folder">Виберіть папку для цього документа.</string>
+    <string name="folder_delete_count">Буде видалено назавжди: %1$d\nЗалишиться в архіві: %2$d\nДокументи з іншими зв’язками або окремими записами в архіві буде збережено.</string>
+    <string name="folder_delete_irreversible">Остаточне видалення документів не можна скасувати.</string>
+    <string name="folder_delete_show_documents">Показати зачеплені документи</string>
+    <string name="folder_delete_confirm">Повністю видалити папку «%1$s»?</string>
+    <string name="folder_delete_action">Видалити папку</string>
+</resources>

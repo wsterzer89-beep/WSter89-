@@ -1,0 +1,8 @@
+<resources>
+    <string name="demo_backup_title">Backup &amp; restore</string>
+    <string name="demo_backup_overview">Demo · Walkthrough with sample data\n\nSave an encrypted copy of your own archive. To restore it on another compatible Android device, you need the backup file and the matching recovery key.\n\nThis demo does not read or write backup files.</string>
+    <string name="demo_backup_create">Create backup</string>
+    <string name="demo_backup_restore">Restore archive</string>
+    <string name="demo_backup_create_steps">1. Unlock the app and open Backup &amp; restore in Settings.\n\n2. Save your recovery key separately from the phone and the backup file.\n\n3. Choose a location in Android’s file picker. Keep a verified copy outside the phone.</string>
+    <string name="demo_backup_restore_steps">1. Set up and unlock the app on the new device.\n\n2. Choose the .dpbackup file and enter its recovery key.\n\n3. Review the verified preview before confirming. Family devices must be paired again.</string>
+</resources>

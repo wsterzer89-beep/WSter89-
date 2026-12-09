@@ -1,0 +1,5 @@
+<resources>
+    <string name="archiv_suche_laeuft">Archiv wird durchsucht …</string>
+    <string name="archiv_suche_abgebrochen">Suche abgebrochen</string>
+    <string name="archiv_suche_unvollstaendig">Suche unvollständig · %1$d Treffer</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="document_category_none">Kategorisiz</string>
+    <string name="document_delete_locations">Bu belgenin bağlantıları:\n%1$s</string>
+    <string name="document_delete_everywhere">Belgeyi tamamen sil</string>
+    <string name="document_remove_category_only">Yalnızca kategoriden kaldır</string>
+    <string name="document_remove_folder_only">Yalnızca bu klasörden kaldır</string>
+    <string name="folder_delete_keep_documents">Orijinal belgeler arşivde kalır.</string>
+</resources>

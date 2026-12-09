@@ -3,6 +3,7 @@ name: DokumentenPilot Branch-Qualitaet
 on:
   push:
     branches:
+      - feature/familien-geraetetest
       - feature/familienbereich-test
       - feature/qualitaet-design-familienfreigabe
   pull_request:
@@ -13,6 +14,7 @@ on:
       - fix/dokumentenanzeige-navigation
       - feature/bedienkomfort-assistenten
       - feature/startseite-assistenten-optimierung
+      - feature/familienbereich-test
   workflow_dispatch:
 
 concurrency:
@@ -25,6 +27,8 @@ permissions:
 jobs:
   pruefen:
     runs-on: ubuntu-latest
+    env:
+      ONLY_DEVICE_TEST: ${{ (github.head_ref || github.ref_name) == 'feature/familien-geraetetest' }}
     timeout-minutes: 55
     steps:
       - name: Quellcode auschecken
@@ -35,22 +39,38 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Vorinstalliertes Android SDK pruefen
-        run: test -d "$ANDROID_HOME/platforms/android-35" || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35'
+        run: test -d "$ANDROID_HOME/platforms/android-36" || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36'
       - name: Gradle 8.9 einrichten
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Tests, Lint, Debug und Release bauen
-        run: gradle testDebugUnitTest lintDebug assembleDebug assembleRelease bundleRelease --no-daemon --stacktrace
+      - name: Tests, Lint und ausgewählte Builds
+        run: |
+          tasks=(testDebugUnitTest lintDebug assembleDebug)
+          if [[ "$ONLY_DEVICE_TEST" != true ]]; then tasks+=(assembleRelease bundleRelease); fi
+          gradle "${tasks[@]}" --no-daemon --stacktrace
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Kaufprüfdienst mit synthetischen Play-Antworten testen
+        run: |
+          python3 -m pip install -r tools/plus-verifier/requirements.txt
+          python3 -m unittest discover -s tools/plus-verifier -v
       - name: Vergleich der Manifest-Berechtigungen mit PR 8
         run: |
           git fetch --depth=1 origin f4e6ea9045e5771c4d0588128f0ba66f41a2fc0e
           git worktree add --detach "$RUNNER_TEMP/pr8" FETCH_HEAD
-          gradle -p "$RUNNER_TEMP/pr8" :app:processDebugMainManifest :app:processReleaseMainManifest --no-daemon
+          tasks=(:app:processDebugMainManifest)
+          varianten=(debug)
+          if [[ "$ONLY_DEVICE_TEST" != true ]]; then
+            tasks+=(:app:processReleaseMainManifest)
+            varianten+=(release)
+          fi
+          gradle -p "$RUNNER_TEMP/pr8" "${tasks[@]}" --no-daemon
           mkdir -p manifest-vergleich/pr8 manifest-vergleich/pr9
-          cp "$RUNNER_TEMP/pr8"/app/build/outputs/logs/manifest-merger-*-report.txt manifest-vergleich/pr8/
-          cp app/build/outputs/logs/manifest-merger-*-report.txt manifest-vergleich/pr9/
-          for variant in debug release; do
+          for variant in "${varianten[@]}"; do
+            cp "$RUNNER_TEMP/pr8/app/build/outputs/logs/manifest-merger-$variant-report.txt" manifest-vergleich/pr8/
+            cp "app/build/outputs/logs/manifest-merger-$variant-report.txt" manifest-vergleich/pr9/
             diff -u "manifest-vergleich/pr8/manifest-merger-$variant-report.txt" "manifest-vergleich/pr9/manifest-merger-$variant-report.txt" > "manifest-vergleich/$variant.diff" || test "$?" = 1
           done
       - name: Manifest-Vergleich aufbewahren
@@ -70,8 +90,42 @@ jobs:
             app/build/test-results/
             app/build/reports/lint-results-debug.html
           if-no-files-found: ignore
-      - name: Unsigned APK und AAB bereitstellen
+      - name: Signatur der Debug-Test-APK pruefen
         if: success()
+        run: |
+          set -euo pipefail
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          test -n "$apksigner"
+          for apk in app/build/outputs/apk/debug/*.apk; do
+            "$apksigner" verify --verbose --print-certs "$apk"
+            sha256sum "$apk"
+          done
+      - name: Installierbare Debug-Test-APK separat bereitstellen
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dokumentenpilot-debug-geraetetest
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - name: Paketkennungen beider Varianten pruefen
+        run: |
+          set -euo pipefail
+          aapt2="$(find "$ANDROID_HOME/build-tools" -type f -name aapt2 | sort -V | tail -n 1)"
+          "$aapt2" dump badging app/build/outputs/apk/debug/app-debug.apk > "$RUNNER_TEMP/test-badging.txt"
+          grep -F "package: name='de.dokumentenpilot.app'" "$RUNNER_TEMP/test-badging.txt"
+          if [[ "$ONLY_DEVICE_TEST" != true ]]; then
+            "$aapt2" dump badging app/build/outputs/apk/release/app-release-unsigned.apk > "$RUNNER_TEMP/release-badging.txt"
+            grep -F "package: name='de.dokumentenpilot.app.play'" "$RUNNER_TEMP/release-badging.txt"
+          fi
+      - name: Signierbares Release-AAB separat bereitstellen
+        if: env.ONLY_DEVICE_TEST != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dokumentenpilot-release-aab
+          path: app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+      - name: APK und AAB bereitstellen
+        if: success() && env.ONLY_DEVICE_TEST != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: dokumentenpilot-test-builds

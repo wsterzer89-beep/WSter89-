@@ -1,0 +1,13 @@
+<resources>
+    <string name="lock_session_settings">Вход и автоматическая блокировка</string>
+    <string name="lock_auto_prompt">Запрашивать подтверждение при открытии</string>
+    <string name="lock_on_screen_off">Блокировать при выключении экрана или блокировке устройства</string>
+    <string name="lock_delay">Блокировать архив при выходе из приложения</string>
+    <string name="lock_delay_now">Сразу</string>
+    <plurals name="lock_delay_minutes">
+        <item quantity="one">Через %d минуту</item>
+        <item quantity="other">Через %d минут</item>
+        <item quantity="few">Через %d минуты</item>
+        <item quantity="many">Через %d минут</item>
+    </plurals>
+</resources>

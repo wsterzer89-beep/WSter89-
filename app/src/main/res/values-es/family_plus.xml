@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="family_plus_title">DokumentenPilot Plus</string>
+    <string name="family_plus_rule">Cada familiar que participe necesita su propia activación de DokumentenPilot Plus para usar la función familiar.</string>
+    <string name="family_plus_price">Pago único de %1$s por usuario, sin cuotas mensuales.</string>
+    <string name="family_plus_price_loading">Cargando el precio de Google Play…</string>
+    <string name="family_plus_price_unknown">El precio local de Google Play no está disponible. Precio previsto en Alemania: pago único de 3,99 € por usuario, sin cuotas mensuales.</string>
+    <string name="family_plus_unavailable">Esta versión todavía no permite comprar ni restaurar compras.</string>
+    <string name="plus_restore">Restaurar compra</string>
+    <string name="plus_checking">Verificando la compra…</string>
+    <string name="plus_free">No se encontró una compra válida de Plus.</string>
+    <string name="plus_active">Plus está activo.</string>
+    <string name="plus_pending">La compra está pendiente.</string>
+    <string name="plus_cancelled">Compra cancelada.</string>
+    <string name="plus_revoked">Se revocó la activación de Plus.</string>
+    <string name="plus_ads_privacy">Privacidad de anuncios</string>
+    <string name="plus_buy">Activar Plus</string>
+    <string name="plus_lifetime">Acceso permanente. Sin suscripción ni cuotas mensuales.</string>
+    <string name="plus_doc_title">Asistente inteligente de documentos</string>
+    <string name="plus_doc_body">Encuentra y busca documentos de forma inteligente.</string>
+    <string name="plus_files_title">Asistente inteligente de expedientes</string>
+    <string name="plus_files_body">Encuentra, asigna y reúne automáticamente los documentos necesarios.</string>
+    <string name="plus_checklist_title">Listas de verificación inteligentes</string>
+    <string name="plus_checklist_body">Detecta requisitos y asigna automáticamente los justificantes.</string>
+    <string name="plus_family_title">Uso compartido en familia</string>
+    <string name="plus_family_body">Comparte documentos de forma segura en la red Wi-Fi familiar.</string>
+    <string name="plus_manage_title">Gestión compartida</string>
+    <string name="plus_manage_body">Consulta, edita, importa y envía documentos compartidos según tus permisos.</string>
+    <string name="plus_no_ads_title">Sin anuncios</string>
+    <string name="plus_no_ads_body">Usa DokumentenPilot sin publicidad.</string>
+    <string name="plus_free_title">Sigue siendo gratis</string>
+    <string name="plus_free_body">Archivo cifrado, escáner, reconocimiento de texto, categorías, carpetas, listas manuales y búsqueda normal. Sin límite artificial de documentos.</string>
+    <string name="plus_demo_active">Activado en la demo</string>
+    <string name="plus_home_benefits">Asistentes inteligentes, uso compartido en familia y sin anuncios.</string>
+</resources>

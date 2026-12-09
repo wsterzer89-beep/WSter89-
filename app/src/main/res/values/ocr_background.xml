@@ -1,0 +1,20 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="ocr_background_allow">Texterkennung außerhalb der App erlauben</string>
+    <string name="ocr_background_start">Verarbeitung erlauben</string>
+    <string name="ocr_background_stop">Hintergrund-Texterkennung abbrechen</string>
+    <string name="ocr_background_running">DokumentenPilot – Texterkennung läuft</string>
+    <string name="ocr_background_waiting">DokumentenPilot – Texterkennung wartet</string>
+    <string name="ocr_background_paused">DokumentenPilot – Texterkennung pausiert</string>
+    <string name="ocr_background_done">DokumentenPilot – Texterkennung abgeschlossen</string>
+    <string name="ocr_background_expired">DokumentenPilot – OCR-Freigabe beendet</string>
+    <string name="ocr_background_pending">Ausstehende Dokumente: %1$d</string>
+    <string name="ocr_background_result">%1$d verarbeitet · %2$d fehlgeschlagen</string>
+    <string name="ocr_background_30">30 Minuten</string>
+    <string name="ocr_background_60">1 Stunde</string>
+    <string name="ocr_background_all">Bis alle autorisierten Dokumente verarbeitet sind</string>
+    <string name="ocr_background_charge_only">Nur während des Akkuladens</string>
+    <string name="ocr_background_confirm">%1$d derzeit ausstehende Dokumente zur Texterkennung freigeben. Dauer: %2$s. Die App bleibt beim Verlassen gesperrt. Neu hinzukommende Dokumente benötigen eine weitere Freigabe.</string>
+    <string name="ocr_background_start_failed">Die Hintergrund-Texterkennung konnte nicht gestartet werden. Prüfe die Benachrichtigungseinstellungen und versuche es erneut.</string>
+    <string name="ocr_background_need_notification">Für OCR außerhalb der App sind sichtbare Benachrichtigungen erforderlich.</string>
+    <string name="ocr_background_no_jobs">Wähle zuerst ein oder mehrere noch nicht erfasste Dokumente zur Texterkennung aus.</string>
+</resources>

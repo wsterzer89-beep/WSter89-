@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="operator_information">Правовая информация, конфиденциальность и поддержка</string>
+    <string name="operator_details">DokumentenPilot Software\nВладелец: Waldemar Sterzer\nKarl-Gehrke-Weg 2a\n29336 Nienhagen, Германия\n\nВопросы конфиденциальности и поддержка: dokumentenpilot.software@gmail.com\n\nАрхив остаётся зашифрованным на устройстве. Google Play обрабатывает данные покупок и восстановления. Если проверка покупок включена, служба получает данные покупки и подтверждение, привязанное к устройству. Семейный доступ работает через локальную сеть Wi-Fi. Настройки конфиденциальности рекламы отображаются, если они доступны для этой версии и региона.</string>
+</resources>

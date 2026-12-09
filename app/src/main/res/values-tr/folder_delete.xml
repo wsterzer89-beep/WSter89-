@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_only_document">Yalnızca klasöre kaydet</string>
+    <string name="folder_only_requires_folder">Bu belge için bir klasör seç.</string>
+    <string name="folder_delete_count">Kalıcı olarak silinecek: %1$d\nArşivde kalacak: %2$d\nBaşka bağlantıları veya kendi arşiv kaydı olan belgeler korunur.</string>
+    <string name="folder_delete_irreversible">Belgelerin kalıcı olarak silinmesi geri alınamaz.</string>
+    <string name="folder_delete_show_documents">Etkilenen belgeleri göster</string>
+    <string name="folder_delete_confirm">“%1$s” klasörü tamamen silinsin mi?</string>
+    <string name="folder_delete_action">Klasörü sil</string>
+</resources>

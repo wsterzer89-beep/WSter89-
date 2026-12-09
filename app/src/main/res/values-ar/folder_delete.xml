@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_only_document">حفظ في المجلد فقط</string>
+    <string name="folder_only_requires_folder">اختر مجلدًا لهذا المستند.</string>
+    <string name="folder_delete_count">ستُحذف نهائيًا: %1$d\nستبقى في الأرشيف: %2$d\nتبقى المستندات المرتبطة بمواقع أخرى أو المحفوظة بشكل مستقل في الأرشيف.</string>
+    <string name="folder_delete_irreversible">لا يمكن التراجع عن حذف المستندات نهائيًا.</string>
+    <string name="folder_delete_show_documents">عرض المستندات المتأثرة</string>
+    <string name="folder_delete_confirm">هل تريد حذف المجلد «%1$s» بالكامل؟</string>
+    <string name="folder_delete_action">حذف المجلد</string>
+</resources>

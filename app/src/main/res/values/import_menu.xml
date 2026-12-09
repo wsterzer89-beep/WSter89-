@@ -1,0 +1,16 @@
+<resources>
+  <string name="import_add">Dokument hinzufügen</string>
+  <string name="import_scan">Dokument scannen</string>
+  <string name="import_scan_description">Papierdokumente als mehrseitige PDF digitalisieren</string>
+  <string name="import_file">Datei importieren</string>
+  <string name="import_file_description">PDF- und Bilddateien auswählen</string>
+  <string name="import_photo">Foto aufnehmen</string>
+  <string name="import_photo_description">Ein Dokument mit der Kamera aufnehmen</string>
+  <string name="import_gallery">Aus Galerie auswählen</string>
+  <string name="import_gallery_description">Ein oder mehrere vorhandene Bilder auswählen</string>
+  <string name="import_working">Import wird verarbeitet …</string>
+  <string name="import_notes">Notizen (optional)</string>
+  <string name="import_from_archive">Vorhandenes Dokument aus dem Archiv</string>
+  <string name="request_source_archive">Unterlagen aus dem Archiv</string>
+  <string name="request_source_scan">Datei scannen</string>
+</resources>

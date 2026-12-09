@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="document_category_none">Sin categoría</string>
+    <string name="document_delete_locations">Este documento está vinculado a:\n%1$s</string>
+    <string name="document_delete_everywhere">Eliminar el documento por completo</string>
+    <string name="document_remove_category_only">Quitar solo de la categoría</string>
+    <string name="document_remove_folder_only">Quitar solo de esta carpeta</string>
+    <string name="folder_delete_keep_documents">Los documentos originales se conservan en el archivo.</string>
+</resources>

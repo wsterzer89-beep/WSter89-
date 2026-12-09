@@ -1,0 +1,16 @@
+<resources>
+  <string name="import_add">إضافة مستند</string>
+  <string name="import_scan">مسح مستند</string>
+  <string name="import_scan_description">رقمنة الصفحات في ملف PDF متعدد الصفحات</string>
+  <string name="import_file">استيراد ملف</string>
+  <string name="import_file_description">اختر ملفات PDF والصور</string>
+  <string name="import_photo">التقاط صورة</string>
+  <string name="import_photo_description">التقط صورة لمستند بالكاميرا</string>
+  <string name="import_gallery">الاختيار من المعرض</string>
+  <string name="import_gallery_description">اختر صورة واحدة أو أكثر</string>
+  <string name="import_working">جارٍ تنفيذ الاستيراد…</string>
+  <string name="import_notes">ملاحظات (اختياري)</string>
+  <string name="import_from_archive">مستند موجود في الأرشيف</string>
+  <string name="request_source_archive">مستندات من الأرشيف</string>
+  <string name="request_source_scan">مسح ملف ضوئيًا</string>
+</resources>

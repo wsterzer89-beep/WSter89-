@@ -1,0 +1,5 @@
+<resources>
+    <string name="archiv_suche_laeuft">Arşiv aranıyor…</string>
+    <string name="archiv_suche_abgebrochen">Arama iptal edildi</string>
+    <string name="archiv_suche_unvollstaendig">Arama tamamlanmadı · %1$d sonuç</string>
+</resources>

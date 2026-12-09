@@ -1,0 +1,25 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="lock_tagline">Deine Dokumente. Deine Familie. Deine Kontrolle.</string>
+    <string name="lock_protected_title">Dein Archiv ist geschützt</string>
+    <string name="lock_no_device_security">Auf diesem Gerät ist keine sichere Bildschirmsperre eingerichtet. Richte in Android eine PIN, ein Passwort oder ein Muster ein, um das Archiv zu öffnen.</string>
+    <string name="lock_configure_device">Android-Bildschirmsperre einrichten</string>
+    <string name="lock_open_settings_manually">Öffne die Android-Einstellungen und suche nach „Bildschirmsperre“.</string>
+    <string name="lock_method_biometric_icon">◎  Sichere Biometrie</string>
+    <string name="lock_method_device_icon">🔒  Android-Gerätesicherheit</string>
+    <string name="lock_use_device">Mit Geräte-PIN, Passwort oder Muster</string>
+    <string name="lock_security_settings">Sicherheit und Entsperrung</string>
+    <string name="lock_method_standard">Android entscheidet</string>
+    <string name="lock_method_device">Nur Geräte-PIN, Passwort oder Muster</string>
+    <string name="lock_method_biometric">Sichere Biometrie bevorzugen</string>
+    <string name="lock_now">Archiv jetzt sperren</string>
+    <string name="lock_current_method">%1$s (aktuell)</string>
+    <string name="lock_change_method">Entsperrmethode ändern</string>
+    <string name="lock_confirm_change">Von „%1$s“ zu „%2$s“ wechseln? Bestätige mit deiner Android-Bildschirmsperre. Aktive Hintergrundfreigaben enden und können anschließend neu gestartet werden.</string>
+    <string name="lock_confirm_device">Mit Android bestätigen</string>
+    <string name="lock_auth_cancelled">Entsperrung nicht abgeschlossen. Du kannst es erneut versuchen.</string>
+    <string name="lock_auth_unavailable">Android konnte die Entsperrung nicht starten. Prüfe deine Bildschirmsperre.</string>
+    <string name="lock_biometric_unavailable">Sichere Biometrie ist derzeit nicht verfügbar. Die Entsperrmethode wurde beibehalten.</string>
+    <string name="lock_method_saved">Entsperrmethode gespeichert. Öffne das Archiv mit der gewählten Methode.</string>
+    <string name="lock_save_failed">Die Entsperrmethode konnte nicht gespeichert werden.</string>
+    <string name="lock_key_unavailable">Der ursprüngliche Archivschlüssel ist nicht verfügbar. Vorhandene Dateien bleiben erhalten. Lösche die App oder ihre Daten nicht.</string>
+</resources>

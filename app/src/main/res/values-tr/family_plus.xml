@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="family_plus_title">DokumentenPilot Plus</string>
+    <string name="family_plus_rule">Aile paylaşımını kullanmak için katılan her aile üyesinin kendi DokumentenPilot Plus lisansına sahip olması gerekir.</string>
+    <string name="family_plus_price">Kullanıcı başına tek seferlik %1$s, aylık ücret yok.</string>
+    <string name="family_plus_price_loading">Google Play fiyatı yükleniyor…</string>
+    <string name="family_plus_price_unknown">Yerel Google Play fiyatı şu anda kullanılamıyor. Almanya için planlanan ücret kullanıcı başına tek seferlik 3,99 €, aylık ücret yok.</string>
+    <string name="family_plus_unavailable">Bu sürümde satın alma ve geri yükleme henüz kullanılamıyor.</string>
+    <string name="plus_restore">Satın alımı geri yükle</string>
+    <string name="plus_checking">Satın alım denetleniyor…</string>
+    <string name="plus_free">Geçerli Plus satın alımı bulunamadı.</string>
+    <string name="plus_active">Plus etkin.</string>
+    <string name="plus_pending">Satın alım beklemede.</string>
+    <string name="plus_cancelled">Satın alım iptal edildi.</string>
+    <string name="plus_revoked">Plus yetkisi iptal edildi.</string>
+    <string name="plus_ads_privacy">Reklam gizliliği</string>
+    <string name="plus_buy">Plus kilidini aç</string>
+    <string name="plus_lifetime">Kalıcı erişim. Abonelik ve aylık ücret yok.</string>
+    <string name="plus_doc_title">Akıllı belge asistanı</string>
+    <string name="plus_doc_body">Belgeleri akıllıca bulun ve arayın.</string>
+    <string name="plus_files_title">Akıllı dosya asistanı</string>
+    <string name="plus_files_body">Gerekli belgeleri otomatik olarak bulun, eşleştirin ve bir araya getirin.</string>
+    <string name="plus_checklist_title">Akıllı kontrol listeleri</string>
+    <string name="plus_checklist_body">Gereksinimleri belirleyin ve uygun belgeleri otomatik eşleştirin.</string>
+    <string name="plus_family_title">Aile paylaşımı</string>
+    <string name="plus_family_body">Aile Wi-Fi ağında belgeleri güvenli şekilde paylaşın.</string>
+    <string name="plus_manage_title">Ortak belge yönetimi</string>
+    <string name="plus_manage_body">Paylaşılan belgeleri izinlerinize göre görüntüleyin, düzenleyin, içe aktarın ve gönderin.</string>
+    <string name="plus_no_ads_title">Reklamsız kullanım</string>
+    <string name="plus_no_ads_body">DokumentenPilot uygulamasını reklamsız kullanın.</string>
+    <string name="plus_free_title">Ücretsiz kalan özellikler</string>
+    <string name="plus_free_body">Şifreli arşiv, tarayıcı, metin tanıma, kategoriler, klasörler, manuel kontrol listeleri ve standart belge arama. Belge sayısına yapay sınır yok.</string>
+    <string name="plus_demo_active">Demoda etkin</string>
+    <string name="plus_home_benefits">Akıllı asistanlar, aile paylaşımı ve reklamsız kullanım.</string>
+</resources>

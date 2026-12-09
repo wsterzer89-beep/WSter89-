@@ -1,0 +1,8 @@
+<resources>
+    <string name="ocr_no_text">لم يُتعرف على نص. يظل المستند متاحًا.</string>
+    <string name="import_format_unsupported">تنسيق الملف هذا غير مدعوم.</string>
+    <string name="import_file_damaged">الملف فارغ أو تالف.</string>
+    <string name="import_file_too_large">يتجاوز الملف الحجم المسموح.</string>
+    <string name="import_source_unavailable">تعذر قراءة الملف من مصدره.</string>
+    <string name="import_save_failed_retry">تعذر حفظ المستند. تبقى المعاينة مفتوحة لإعادة المحاولة.</string>
+</resources>

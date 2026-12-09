@@ -1,0 +1,7 @@
+<resources>
+    <string name="email_related">E-posta ve ekler</string>
+    <string name="email_no_related">Bağlı ek veya özgün e-posta yok.</string>
+    <string name="email_export">Özgün EML dosyasını dışa aktar</string>
+    <string name="email_exported">Özgün EML seçilen konuma kaydedildi.</string>
+    <string name="email_export_failed">Özgün EML kaydedilemedi.</string>
+</resources>

@@ -1,0 +1,25 @@
+<resources>
+    <string name="assistant_question">Analyzing the search query …</string>
+    <string name="assistant_scan">Searching documents …</string>
+    <string name="assistant_rank">Identifying relevant documents …</string>
+    <string name="assistant_assemble">Preparing results …</string>
+    <string name="assistant_search_done">Search complete.</string>
+    <string name="assistant_request">Analyzing the request …</string>
+    <string name="assistant_required">Identifying required documents …</string>
+    <string name="assistant_existing">Checking available documents …</string>
+    <string name="assistant_assign">Matching documents …</string>
+    <string name="assistant_list">Preparing the document list …</string>
+    <string name="assistant_analysis_done">Analysis complete.</string>
+    <string name="assistant_documents_checked">%1$d of %2$d documents checked</string>
+    <string name="assistant_provisional">Early possible matches\n%1$s</string>
+    <string name="assistant_incomplete_index">%1$d document(s) have no recognized text. Available titles and indexed text were checked. Results may be incomplete.</string>
+    <string name="assistant_no_verified_hit">No matching evidence found so far. More matches may appear once more text is recognized.</string>
+    <string name="assistant_unverified">Not yet verified</string>
+    <string name="assistant_index_now">Recognize missing text</string>
+    <string name="assistant_stop_work">Stop processing</string>
+    <string name="assistant_cancelled">Processing canceled.</string>
+    <string name="assistant_retry">Try again</string>
+    <string name="assistant_work_failed">Processing could not finish. You can try again.</string>
+    <string name="assistant_open_results">View results</string>
+    <string name="assistant_family_search">Ask assistant</string>
+</resources>

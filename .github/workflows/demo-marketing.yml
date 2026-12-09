@@ -1,0 +1,83 @@
+name: DokumentenPilot Demo und Marketing
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/familien-geraetetest]
+    paths:
+      - app/src/demo/**
+      - tools/demo/**
+      - .github/workflows/demo-marketing.yml
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Demo-APK bauen und Isolation prüfen
+        run: |
+          set -euo pipefail
+          test -d "$ANDROID_HOME/platforms/android-36" || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36'
+          gradle assembleDemo -PdpDemo=true --no-daemon
+          mkdir -p ergebnis
+          cp app/build/outputs/apk/demo/app-demo.apk ergebnis/DokumentenPilot-Demo.apk
+          aapt2="$(find "$ANDROID_HOME/build-tools" -type f -name aapt2 | sort -V | tail -n 1)"
+          "$aapt2" dump badging ergebnis/DokumentenPilot-Demo.apk > "$RUNNER_TEMP/demo-manifest.txt"
+          grep -F "package: name='de.dokumentenpilot.app.demo'" "$RUNNER_TEMP/demo-manifest.txt"
+          grep -F "application-label:'DokumentenPilot Demo'" "$RUNNER_TEMP/demo-manifest.txt"
+          ! grep -E "uses-permission.*(android\.permission\.INTERNET|com\.android\.vending\.BILLING)" "$RUNNER_TEMP/demo-manifest.txt"
+      - name: Demo-APK bereitstellen
+        uses: actions/upload-artifact@v4
+        with:
+          name: DokumentenPilot-Demo-APK
+          path: ergebnis/DokumentenPilot-Demo.apk
+      - name: KVM erlauben
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            adb install ergebnis/DokumentenPilot-Demo.apk
+            bash tools/demo/aufnahme.sh ergebnis/app-ansichten
+      - name: Marketinggrafiken aus echten App-Aufnahmen setzen
+        run: |
+          python3 -m pip install Pillow==11.3.0
+          python3 tools/demo/grafiken.py ergebnis/app-ansichten ergebnis
+          cd ergebnis/play-store-screenshots
+          zip -q ../DokumentenPilot-Play-Store-Grafiken.zip *.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DokumentenPilot-Play-Store-Grafiken
+          path: ergebnis/DokumentenPilot-Play-Store-Grafiken.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DokumentenPilot-App-Symbol-und-Feature-Grafik
+          path: |
+            ergebnis/play-store-symbol-512.png
+            ergebnis/feature-grafik-1024x500.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DokumentenPilot-Website-Marketinggrafiken
+          path: ergebnis/website/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DokumentenPilot-Demo-App-Ansichten
+          path: ergebnis/app-ansichten/
+          if-no-files-found: ignore

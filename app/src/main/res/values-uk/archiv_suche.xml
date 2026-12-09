@@ -1,0 +1,5 @@
+<resources>
+    <string name="archiv_suche_laeuft">Пошук в архіві…</string>
+    <string name="archiv_suche_abgebrochen">Пошук скасовано</string>
+    <string name="archiv_suche_unvollstaendig">Пошук не завершено · %1$d результатів</string>
+</resources>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="family_plus_title">DokumentenPilot Plus</string>
+    <string name="family_plus_rule">Для семейного доступа каждому участнику нужна собственная активация DokumentenPilot Plus.</string>
+    <string name="family_plus_price">Разовый платёж %1$s за пользователя без ежемесячной платы.</string>
+    <string name="family_plus_price_loading">Загрузка цены Google Play…</string>
+    <string name="family_plus_price_unknown">Местная цена Google Play пока недоступна. Планируемая цена в Германии — разовый платёж 3,99 € за пользователя без ежемесячной платы.</string>
+    <string name="family_plus_unavailable">В этой версии покупки и их восстановление пока недоступны.</string>
+    <string name="plus_restore">Восстановить покупку</string>
+    <string name="plus_checking">Проверка покупки…</string>
+    <string name="plus_free">Действующая покупка Plus не найдена.</string>
+    <string name="plus_active">Plus активирован.</string>
+    <string name="plus_pending">Покупка ожидает завершения.</string>
+    <string name="plus_cancelled">Покупка отменена.</string>
+    <string name="plus_revoked">Доступ к Plus отозван.</string>
+    <string name="plus_ads_privacy">Конфиденциальность рекламы</string>
+    <string name="plus_buy">Подключить Plus</string>
+    <string name="plus_lifetime">Бессрочный доступ. Без подписки и ежемесячных платежей.</string>
+    <string name="plus_doc_title">Умный помощник по поиску документов</string>
+    <string name="plus_doc_body">Находите и просматривайте документы с помощью умного поиска.</string>
+    <string name="plus_files_title">Умный помощник по сбору документов</string>
+    <string name="plus_files_body">Автоматически находите, сопоставляйте и собирайте необходимые документы.</string>
+    <string name="plus_checklist_title">Умные списки требований</string>
+    <string name="plus_checklist_body">Распознавайте требования и автоматически подбирайте подходящие документы.</string>
+    <string name="plus_family_title">Семейный доступ</string>
+    <string name="plus_family_body">Безопасно делитесь документами в семейной сети Wi-Fi.</string>
+    <string name="plus_manage_title">Совместная работа с документами</string>
+    <string name="plus_manage_body">Просматривайте, редактируйте, импортируйте и отправляйте документы в пределах выданных прав.</string>
+    <string name="plus_no_ads_title">Без рекламы</string>
+    <string name="plus_no_ads_body">Пользуйтесь DokumentenPilot без рекламы.</string>
+    <string name="plus_free_title">По-прежнему бесплатно</string>
+    <string name="plus_free_body">Зашифрованный архив, сканер, распознавание текста, категории, папки, ручные списки и обычный поиск. Без искусственного ограничения числа документов.</string>
+    <string name="plus_demo_active">Доступно в демоверсии</string>
+    <string name="plus_home_benefits">Умные помощники, семейный доступ и использование без рекламы.</string>
+</resources>

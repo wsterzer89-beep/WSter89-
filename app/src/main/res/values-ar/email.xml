@@ -1,0 +1,7 @@
+<resources>
+    <string name="email_related">البريد الإلكتروني والمرفقات</string>
+    <string name="email_no_related">لا توجد مرفقات مرتبطة أو رسالة أصلية.</string>
+    <string name="email_export">تصدير ملف EML الأصلي</string>
+    <string name="email_exported">تم حفظ ملف EML الأصلي في الموقع المحدد.</string>
+    <string name="email_export_failed">تعذر حفظ ملف EML الأصلي.</string>
+</resources>

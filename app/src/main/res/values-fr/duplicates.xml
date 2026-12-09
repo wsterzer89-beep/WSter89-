@@ -1,0 +1,15 @@
+<resources>
+    <string name="duplicate_exact_title">Document déjà présent</string>
+    <string name="duplicate_exact_message">Ce document se trouve déjà dans vos archives. Souhaitez-vous le classer quand même ?</string>
+    <string name="duplicate_name_title">Un document porte le même titre</string>
+    <string name="duplicate_name_message">Ce titre existe déjà dans vos archives. Les fichiers ont des contenus différents. Souhaitez-vous conserver le nouveau document ?</string>
+    <string name="duplicate_possible_title">Doublon possible</string>
+    <string name="duplicate_possible_message">Le texte ressemble à celui d’un document existant. Souhaitez-vous conserver le nouveau document ?</string>
+    <string name="duplicate_category">Catégorie : %1$s</string>
+    <string name="duplicate_folders">Dossiers : %1$s</string>
+    <string name="duplicate_open">Ouvrir le document existant</string>
+    <string name="duplicate_previous">Page précédente</string>
+    <string name="duplicate_next">Page suivante</string>
+    <string name="duplicate_yes">Oui</string>
+    <string name="duplicate_no">Non</string>
+</resources>

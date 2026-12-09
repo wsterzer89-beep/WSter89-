@@ -1,0 +1,19 @@
+<resources>
+    <string name="external_import_title">Document import</string>
+    <string name="external_import_unlock">Unlock your archive to review the shared files.</string>
+    <string name="external_import_invalid">The share has no readable supported file or contains more than 12 files.</string>
+    <string name="external_import_summary">%1$d imported · %2$d duplicates · %3$d invalid or unreadable · %4$d skipped</string>
+    <string name="external_import_default_name">Document</string>
+    <string name="external_import_progress">Document %1$d of %2$d</string>
+    <string name="external_import_preview">First page preview</string>
+    <string name="external_import_name">Document name</string>
+    <string name="external_import_category">Category</string>
+    <string name="external_import_folder">Folder</string>
+    <string name="external_import_no_folder">No folder</string>
+    <string name="external_import_skip">Skip</string>
+    <string name="external_import_cancel">Cancel</string>
+    <string name="external_import_save">Import</string>
+    <string name="external_import_invalid_name">Enter a valid document name.</string>
+    <string name="external_import_folder_missing">The selected folder is no longer available. Choose another folder.</string>
+    <string name="external_import_folder_failed">The document is in the archive. The folder could not be assigned.</string>
+</resources>

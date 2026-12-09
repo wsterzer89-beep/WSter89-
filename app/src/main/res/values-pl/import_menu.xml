@@ -1,0 +1,16 @@
+<resources>
+  <string name="import_add">Dodaj dokument</string>
+  <string name="import_scan">Skanuj dokument</string>
+  <string name="import_scan_description">Zeskanuj strony do pliku PDF</string>
+  <string name="import_file">Importuj plik</string>
+  <string name="import_file_description">Wybierz pliki PDF i obrazy</string>
+  <string name="import_photo">Zrób zdjęcie</string>
+  <string name="import_photo_description">Zrób zdjęcie dokumentu</string>
+  <string name="import_gallery">Wybierz z galerii</string>
+  <string name="import_gallery_description">Wybierz co najmniej jeden obraz</string>
+  <string name="import_working">Trwa importowanie…</string>
+  <string name="import_notes">Notatki (opcjonalnie)</string>
+  <string name="import_from_archive">Istniejący dokument z archiwum</string>
+  <string name="request_source_archive">Dokumenty z archiwum</string>
+  <string name="request_source_scan">Zeskanuj plik</string>
+</resources>

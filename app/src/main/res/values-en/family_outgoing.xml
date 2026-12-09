@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="family_outgoing">Shared by me</string>
+    <string name="family_outgoing_description">Manage permissions and private exceptions</string>
+    <string name="family_rule_count">Rules and permissions (%1$d)</string>
+    <string name="family_access_count">Accessible documents (%1$d)</string>
+    <string name="family_background_line">Background access · %1$s</string>
+    <string name="family_right_view">View</string>
+    <string name="family_right_edit">Edit</string>
+    <string name="family_right_copy">Copy to own archive</string>
+    <string name="family_right_send">Send</string>
+    <string name="family_right_search">Search</string>
+    <string name="family_right_assistant">Assistant</string>
+    <string name="family_right_export">Export</string>
+    <string name="family_right_delete">Request deletion</string>
+    <string name="family_right_submit">Submit PDFs</string>
+    <string name="family_future_documents">Include future documents</string>
+    <string name="family_allowed">Allowed</string>
+    <string name="family_not_allowed">Not allowed</string>
+    <string name="family_access_grouping">Group documents</string>
+    <string name="family_by_categories">By category</string>
+    <string name="family_by_folders">By folder</string>
+    <string name="family_all_documents">All documents</string>
+    <string name="family_access_search">Search accessible documents</string>
+    <string name="family_add_share">Add or extend sharing</string>
+    <string name="family_edit_rule">Edit sharing rule</string>
+    <string name="family_revoke_rule">Revoke sharing rule</string>
+    <string name="family_without_folder">No folder</string>
+    <string name="family_no_results">No matching documents</string>
+    <string name="family_effective_rights">Effective permissions</string>
+    <string name="family_private_count">Private exceptions (%1$d)</string>
+    <string name="family_manage_private">Manage private exceptions</string>
+</resources>

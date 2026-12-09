@@ -1,0 +1,7 @@
+<resources>
+    <string name="email_related">Письмо и вложения</string>
+    <string name="email_no_related">Нет связанных вложений или исходного письма.</string>
+    <string name="email_export">Экспортировать исходный EML</string>
+    <string name="email_exported">Исходный EML сохранён в выбранном месте.</string>
+    <string name="email_export_failed">Не удалось сохранить исходный EML.</string>
+</resources>

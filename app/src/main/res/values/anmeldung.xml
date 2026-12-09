@@ -1,0 +1,11 @@
+<resources>
+    <string name="lock_session_settings">Anmeldung und automatische Sperre</string>
+    <string name="lock_auto_prompt">Beim Öffnen automatisch authentifizieren</string>
+    <string name="lock_on_screen_off">Bei Gerätesperrung oder ausgeschaltetem Bildschirm sofort sperren</string>
+    <string name="lock_delay">Archiv nach Verlassen der App sperren</string>
+    <string name="lock_delay_now">Sofort</string>
+    <plurals name="lock_delay_minutes">
+        <item quantity="one">Nach %d Minute</item>
+        <item quantity="other">Nach %d Minuten</item>
+    </plurals>
+</resources>

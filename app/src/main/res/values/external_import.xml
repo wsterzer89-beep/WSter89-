@@ -1,0 +1,19 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="external_import_title">Dokumentimport</string>
+    <string name="external_import_unlock">Entsperre dein Archiv, um die geteilten Dateien zu prüfen.</string>
+    <string name="external_import_invalid">Die Freigabe enthält keine lesbare unterstützte Datei oder mehr als 12 Dateien.</string>
+    <string name="external_import_summary">%1$d importiert · %2$d Duplikate · %3$d ungültig oder nicht lesbar · %4$d übersprungen</string>
+    <string name="external_import_default_name">Dokument</string>
+    <string name="external_import_progress">Dokument %1$d von %2$d</string>
+    <string name="external_import_preview">Vorschau der ersten Seite</string>
+    <string name="external_import_name">Dokumentname</string>
+    <string name="external_import_category">Kategorie</string>
+    <string name="external_import_folder">Mappe</string>
+    <string name="external_import_no_folder">Keine Mappe</string>
+    <string name="external_import_skip">Überspringen</string>
+    <string name="external_import_cancel">Abbrechen</string>
+    <string name="external_import_save">Importieren</string>
+    <string name="external_import_invalid_name">Gib einen gültigen Dokumentnamen ein.</string>
+    <string name="external_import_folder_missing">Die gewählte Mappe ist nicht mehr vorhanden. Wähle eine andere Mappe.</string>
+    <string name="external_import_folder_failed">Das Dokument ist im Archiv gespeichert. Die Zuordnung zur Mappe ist fehlgeschlagen.</string>
+</resources>

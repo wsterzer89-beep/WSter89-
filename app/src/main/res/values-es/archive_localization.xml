@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="archive_document_count">
+        <item quantity="one">%1$d documento</item>
+        <item quantity="other">%1$d documentos</item>
+    </plurals>
+    <string name="folder_documents_added">Se añadieron: %1$s</string>
+    <string name="family_share_document">Compartir con la familia</string>
+    <string name="family_shared_with">Compartido con</string>
+    <string name="backup_restore_title">Copia de seguridad y restauración</string>
+    <string name="backup_restore_archive">Restaurar archivo</string>
+    <string name="backup_key_copied">Clave copiada.</string>
+    <string name="backup_create">Crear copia de seguridad</string>
+    <string name="backup_manage_key">Gestionar clave de recuperación</string>
+    <string name="backup_recovery_key">Clave de recuperación</string>
+    <string name="backup_copy_key">Copiar clave</string>
+    <string name="backup_saved_separately">Guardada por separado</string>
+    <string name="backup_automatic">Copia automática</string>
+    <string name="backup_off">Desactivada</string>
+    <string name="backup_daily">Diaria</string>
+    <string name="backup_weekly">Semanal</string>
+    <string name="backup_monthly">Mensual</string>
+    <string name="backup_wifi_only">Solo con Wi-Fi</string>
+    <string name="backup_charging_only">Solo durante la carga</string>
+    <string name="backup_check_file">Verificar copia de seguridad</string>
+    <string name="backup_use_saved_key">Usar clave guardada</string>
+    <string name="backup_confirm_restore">Confirmar restauración</string>
+    <string name="backup_add_to_archive">Añadir al archivo</string>
+    <string name="backup_writing">Escribiendo y verificando la copia</string>
+    <string name="backup_written">Copia escrita y verificada.</string>
+    <string name="backup_checking">Comprobando la copia y los documentos actuales</string>
+    <string name="backup_restoring">Restaurando el archivo</string>
+    <string name="backup_canceled">Copia cancelada.</string>
+    <string name="backup_finished">Operación de copia finalizada.</string>
+</resources>

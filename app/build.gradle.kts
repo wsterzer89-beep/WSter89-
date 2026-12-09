@@ -9,15 +9,60 @@ plugins {
 
 android {
     namespace = "de.dokumentenpilot.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "de.dokumentenpilot.app"
         minSdk = 26
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        targetSdk = 35
-        versionCode = 4
-        versionName = "1.2.0-test"
+        targetSdk = 36
+        versionCode = 59
+        versionName = "1.26.25"
+    }
+
+    buildTypes {
+        release {
+            applicationIdSuffix = ".play"
+            fun konfiguration(name: String): String =
+                providers.gradleProperty(name).orElse("").get().also {
+                    require(it.matches(Regex("[A-Za-z0-9:/._=+,\\-]*")))
+                }
+            resValue("string", "dp_app_label", "DokumentenPilot")
+            resValue("bool", "dp_testanzeigen", providers.gradleProperty("dpTestAds").orElse("false").get().also {
+                require(it == "true" || it == "false")
+            })
+            resValue("bool", "plus_test_nachweis", providers.gradleProperty("dpPlusTest").orElse("false").get().also {
+                require(it == "true" || it == "false")
+            })
+            resValue("string", "plus_google_client", konfiguration("dpPlusGoogleClientId"))
+            resValue("string", "plus_integrity_project", konfiguration("dpPlusIntegrityProject"))
+            resValue("string", "plus_pruef_url", konfiguration("dpPlusVerifyUrl"))
+            resValue("string", "plus_pruef_schluessel", konfiguration("dpPlusPublicKey"))
+        }
+        debug {
+            versionNameSuffix = "-test"
+            resValue("string", "dp_app_label", "DokumentenPilot Test")
+            resValue("bool", "dp_testanzeigen", "false")
+            resValue("bool", "plus_test_nachweis", "false")
+            resValue("string", "plus_google_client", "")
+            resValue("string", "plus_integrity_project", "")
+            resValue("string", "plus_pruef_url", "")
+            resValue("string", "plus_pruef_schluessel", "")
+        }
+    }
+
+    sourceSets {
+        getByName("debug").java.srcDir("src/standard/java")
+        getByName("release").java.srcDir("src/standard/java")
+    }
+
+    if (providers.gradleProperty("dpDemo").orNull == "true") {
+        buildTypes.create("demo") {
+            initWith(buildTypes.getByName("debug"))
+            applicationIdSuffix = ".demo"
+            versionNameSuffix = "-test-demo"
+            resValue("string", "dp_app_label", "DokumentenPilot Demo")
+        }
     }
 
     buildFeatures {
@@ -39,6 +84,13 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("com.android.billingclient:billing:8.3.0")
+    releaseImplementation("androidx.credentials:credentials:1.5.0")
+    releaseImplementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    releaseImplementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    releaseImplementation("com.google.android.play:integrity:1.4.0")
+    releaseImplementation("com.google.android.gms:play-services-ads:24.7.0")
+    releaseImplementation("com.google.android.ump:user-messaging-platform:3.2.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.compose.material3:material3:1.3.1")
@@ -48,6 +100,14 @@ dependencies {
 
     // Texterkennung für gescannte Dokumente
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    constraints {
+        for (artifact in listOf("bcprov-jdk15to18", "bcpkix-jdk15to18", "bcutil-jdk15to18")) {
+            implementation("org.bouncycastle:$artifact:1.87") {
+                because("Keep the PDFBox Android cryptographic dependencies on a patched, consistent release")
+            }
+        }
+    }
     // Lokale zusätzliche OCR; Sprachmodelle und Integration folgen separat.
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
 
@@ -63,12 +123,16 @@ val ocrModelleBereitstellen = tasks.register("ocrModelleBereitstellen") {
         "ara.traineddata" to (1432056 to "c8d129c67821c1592cac46836686b057ecc203dc"),
         "rus.traineddata" to (3861738 to "b146cb2263acbc6383f8e92ea0ce759537687bb8"),
         "ukr.traineddata" to (3825102 to "d02cf90b2911a3da66dac6ae380bcefb18dd7663"),
+        "deu.traineddata" to (1525436 to "97ed7b2b60f2771c07040660ef0f6daf596dc7bf"),
+        "eng.traineddata" to (4113088 to "bbef4675053b5b468cdb477053e28b1c698ba08e"),
         "LICENSE" to (11358 to "d645695673349e3947e8e5ae42332d0ac3164cd7")
     )
     val sha256Soll = mapOf(
         "ara.traineddata" to "e3206d3dc87fd50c24a0fb9f01838615911d25168f4e64415244b67d2bb3e729",
         "rus.traineddata" to "e16e5e036cce1d9ec2b00063cf8b54472625b9e14d893a169e2b0dedeb4df225",
         "ukr.traineddata" to "d59e53e2bded32f4445f124b4b00240fcac7e8044c003ab822ccb94f0b3db59b",
+        "deu.traineddata" to "19d219bbb6672c869d20a9636c6816a81eb9a71796cb93ebe0cb1530e2cdb22d",
+        "eng.traineddata" to "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2",
         "LICENSE" to "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
     )
     inputs.property("sha256", sha256Soll.toString())
@@ -99,3 +163,6 @@ val ocrModelleBereitstellen = tasks.register("ocrModelleBereitstellen") {
 }
 android.sourceSets.getByName("main").assets.srcDir(ocrModelle)
 tasks.named("preBuild").configure { dependsOn(ocrModelleBereitstellen) }
+
+// The offline marketing demo may only be distributed as an explicitly named APK.
+tasks.matching { it.name == "bundleDemo" }.configureEach { enabled = false }

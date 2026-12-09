@@ -1,0 +1,16 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="ocr_partial">Texterkennung unvollständig</string>
+    <string name="ocr_status_disabled">Texterkennung deaktiviert</string>
+    <string name="document_actions_for">Aktionen für %1$s</string>
+    <string name="document_shared_indicator">♧ Geteilt</string>
+    <string name="document_shared_with">Geteilt mit</string>
+    <string name="document_share_family">Mit Familie freigeben</string>
+    <string name="document_delete_title">Dokument löschen?</string>
+    <string name="document_delete_confirm">Möchtest du dieses Dokument wirklich löschen?</string>
+    <string name="document_category_none">Ohne Kategorie</string>
+    <string name="document_delete_locations">Zuordnungen dieses Dokuments:\n%1$s</string>
+    <string name="document_delete_everywhere">Dokument vollständig löschen</string>
+    <string name="document_remove_category_only">Nur aus der Kategorie entfernen</string>
+    <string name="document_remove_folder_only">Nur aus dieser Mappe entfernen</string>
+    <string name="folder_delete_keep_documents">Deine Originaldokumente bleiben im Archiv erhalten.</string>
+</resources>

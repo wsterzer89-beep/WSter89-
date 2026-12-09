@@ -1,0 +1,25 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="assistant_question">Suchanfrage wird analysiert …</string>
+    <string name="assistant_scan">Dokumente werden durchsucht …</string>
+    <string name="assistant_rank">Relevante Dokumente werden ermittelt …</string>
+    <string name="assistant_assemble">Ergebnisse werden zusammengestellt …</string>
+    <string name="assistant_search_done">Suche abgeschlossen.</string>
+    <string name="assistant_request">Anfrage wird analysiert …</string>
+    <string name="assistant_required">Benötigte Unterlagen werden ermittelt …</string>
+    <string name="assistant_existing">Vorhandene Dokumente werden geprüft …</string>
+    <string name="assistant_assign">Passende Dokumente werden zugeordnet …</string>
+    <string name="assistant_list">Unterlagenliste wird erstellt …</string>
+    <string name="assistant_analysis_done">Analyse abgeschlossen.</string>
+    <string name="assistant_documents_checked">%1$d von %2$d Dokumenten geprüft</string>
+    <string name="assistant_provisional">Erste mögliche Treffer\n%1$s</string>
+    <string name="assistant_incomplete_index">Für %1$d Dokument(e) liegt kein erkannter Text vor. Verfügbare Titel und Texte wurden berücksichtigt. Die Ergebnisse können unvollständig sein.</string>
+    <string name="assistant_no_verified_hit">Bislang keine passenden Nachweise ermittelt. Mit weiteren erkannten Texten können Treffer hinzukommen.</string>
+    <string name="assistant_unverified">Noch nicht nachgewiesen</string>
+    <string name="assistant_index_now">Fehlende Texte erfassen</string>
+    <string name="assistant_stop_work">Verarbeitung abbrechen</string>
+    <string name="assistant_cancelled">Verarbeitung abgebrochen.</string>
+    <string name="assistant_retry">Erneut versuchen</string>
+    <string name="assistant_work_failed">Die Verarbeitung konnte nicht abgeschlossen werden. Du kannst es erneut versuchen.</string>
+    <string name="assistant_open_results">Ergebnisse ansehen</string>
+    <string name="assistant_family_search">Assistent fragen</string>
+</resources>

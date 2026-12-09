@@ -1,0 +1,15 @@
+<resources>
+    <string name="duplicate_exact_title">Belge zaten var</string>
+    <string name="duplicate_exact_message">Bu belge arşivinizde zaten var. Yine de kaydetmek istiyor musunuz?</string>
+    <string name="duplicate_name_title">Aynı başlıklı belge var</string>
+    <string name="duplicate_name_message">Arşivinizde bu başlıkta bir belge var. Dosya içerikleri farklı. Yeni belgeyi kaydetmek istiyor musunuz?</string>
+    <string name="duplicate_possible_title">Olası kopya</string>
+    <string name="duplicate_possible_message">Metin mevcut bir belgeye benziyor. Yeni belgeyi kaydetmek istiyor musunuz?</string>
+    <string name="duplicate_category">Kategori: %1$s</string>
+    <string name="duplicate_folders">Klasörler: %1$s</string>
+    <string name="duplicate_open">Mevcut belgeyi aç</string>
+    <string name="duplicate_previous">Önceki sayfa</string>
+    <string name="duplicate_next">Sonraki sayfa</string>
+    <string name="duplicate_yes">Evet</string>
+    <string name="duplicate_no">Hayır</string>
+</resources>

@@ -1,0 +1,16 @@
+<resources>
+  <string name="import_add">Додати документ</string>
+  <string name="import_scan">Сканувати документ</string>
+  <string name="import_scan_description">Оцифруйте сторінки у PDF</string>
+  <string name="import_file">Імпортувати файл</string>
+  <string name="import_file_description">Виберіть PDF і зображення</string>
+  <string name="import_photo">Зробити фото</string>
+  <string name="import_photo_description">Сфотографуйте документ</string>
+  <string name="import_gallery">Вибрати з галереї</string>
+  <string name="import_gallery_description">Виберіть одне або кілька зображень</string>
+  <string name="import_working">Триває імпорт…</string>
+  <string name="import_notes">Нотатки (необов’язково)</string>
+  <string name="import_from_archive">Наявний документ з архіву</string>
+  <string name="request_source_archive">Документи з архіву</string>
+  <string name="request_source_scan">Сканувати файл</string>
+</resources>

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="archive_document_count">
+        <item quantity="one">%1$d документ</item>
+        <item quantity="few">%1$d документа</item>
+        <item quantity="many">%1$d документов</item>
+        <item quantity="other">%1$d документа</item>
+    </plurals>
+    <string name="folder_documents_added">Добавлено: %1$s</string>
+    <string name="family_share_document">Поделиться с семьёй</string>
+    <string name="family_shared_with">Кому открыт доступ</string>
+    <string name="backup_restore_title">Резервное копирование и восстановление</string>
+    <string name="backup_restore_archive">Восстановить архив</string>
+    <string name="backup_key_copied">Ключ скопирован.</string>
+    <string name="backup_create">Создать резервную копию</string>
+    <string name="backup_manage_key">Управление ключом восстановления</string>
+    <string name="backup_recovery_key">Ключ восстановления</string>
+    <string name="backup_copy_key">Копировать ключ</string>
+    <string name="backup_saved_separately">Сохранён отдельно</string>
+    <string name="backup_automatic">Автоматическое резервное копирование</string>
+    <string name="backup_off">Выкл.</string>
+    <string name="backup_daily">Ежедневно</string>
+    <string name="backup_weekly">Еженедельно</string>
+    <string name="backup_monthly">Ежемесячно</string>
+    <string name="backup_wifi_only">Только по Wi-Fi</string>
+    <string name="backup_charging_only">Только при зарядке</string>
+    <string name="backup_check_file">Проверить резервную копию</string>
+    <string name="backup_use_saved_key">Использовать сохранённый ключ</string>
+    <string name="backup_confirm_restore">Подтвердить восстановление</string>
+    <string name="backup_add_to_archive">Дополнить архив</string>
+    <string name="backup_writing">Запись и проверка резервной копии</string>
+    <string name="backup_written">Резервная копия записана и проверена.</string>
+    <string name="backup_checking">Проверка копии и документов архива</string>
+    <string name="backup_restoring">Восстановление архива</string>
+    <string name="backup_canceled">Резервное копирование отменено.</string>
+    <string name="backup_finished">Операция резервного копирования завершена.</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="document_category_none">بلا فئة</string>
+    <string name="document_delete_locations">هذا المستند مرتبط بـ:\n%1$s</string>
+    <string name="document_delete_everywhere">حذف المستند بالكامل</string>
+    <string name="document_remove_category_only">إزالة من الفئة فقط</string>
+    <string name="document_remove_folder_only">إزالة من هذا المجلد فقط</string>
+    <string name="folder_delete_keep_documents">تبقى المستندات الأصلية في الأرشيف.</string>
+</resources>

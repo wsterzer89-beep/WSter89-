@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="folder_only_document">Guardar solo en la carpeta</string>
+    <string name="folder_only_requires_folder">Elige la carpeta de este documento.</string>
+    <string name="folder_delete_count">Eliminados definitivamente: %1$d\nConservados en el archivo: %2$d\nSe conservan los documentos con otros vínculos o con una entrada propia en el archivo.</string>
+    <string name="folder_delete_irreversible">La eliminación definitiva de documentos es irreversible.</string>
+    <string name="folder_delete_show_documents">Mostrar documentos afectados</string>
+    <string name="folder_delete_confirm">¿Eliminar por completo la carpeta «%1$s»?</string>
+    <string name="folder_delete_action">Eliminar carpeta</string>
+</resources>

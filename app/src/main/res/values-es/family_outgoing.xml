@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="family_outgoing">Compartidos por mí</string>
+    <string name="family_outgoing_description">Gestionar permisos y excepciones privadas</string>
+    <string name="family_rule_count">Reglas y permisos (%1$d)</string>
+    <string name="family_access_count">Documentos accesibles (%1$d)</string>
+    <string name="family_background_line">Acceso en segundo plano · %1$s</string>
+    <string name="family_right_view">Ver</string>
+    <string name="family_right_edit">Editar</string>
+    <string name="family_right_copy">Copiar a mi archivo</string>
+    <string name="family_right_send">Enviar</string>
+    <string name="family_right_search">Buscar</string>
+    <string name="family_right_assistant">Asistente</string>
+    <string name="family_right_export">Exportar</string>
+    <string name="family_right_delete">Solicitar eliminación</string>
+    <string name="family_right_submit">Enviar PDF</string>
+    <string name="family_future_documents">Incluir documentos futuros</string>
+    <string name="family_allowed">Permitido</string>
+    <string name="family_not_allowed">No permitido</string>
+    <string name="family_access_grouping">Agrupar documentos</string>
+    <string name="family_by_categories">Por categoría</string>
+    <string name="family_by_folders">Por carpeta</string>
+    <string name="family_all_documents">Todos los documentos</string>
+    <string name="family_access_search">Buscar documentos accesibles</string>
+    <string name="family_add_share">Añadir o ampliar acceso</string>
+    <string name="family_edit_rule">Editar regla de acceso</string>
+    <string name="family_revoke_rule">Revocar regla de acceso</string>
+    <string name="family_without_folder">Sin carpeta</string>
+    <string name="family_no_results">No hay documentos coincidentes</string>
+    <string name="family_effective_rights">Permisos efectivos</string>
+    <string name="family_private_count">Excepciones privadas (%1$d)</string>
+    <string name="family_manage_private">Gestionar excepciones privadas</string>
+</resources>

@@ -1,0 +1,16 @@
+<resources>
+  <string name="import_add">Ajouter un document</string>
+  <string name="import_scan">Numériser un document</string>
+  <string name="import_scan_description">Numérisez des pages dans un PDF</string>
+  <string name="import_file">Importer un fichier</string>
+  <string name="import_file_description">Sélectionnez des PDF et des images</string>
+  <string name="import_photo">Prendre une photo</string>
+  <string name="import_photo_description">Photographiez un document</string>
+  <string name="import_gallery">Choisir dans la galerie</string>
+  <string name="import_gallery_description">Sélectionnez une ou plusieurs images</string>
+  <string name="import_working">Import en cours…</string>
+  <string name="import_notes">Notes (facultatives)</string>
+  <string name="import_from_archive">Document existant des archives</string>
+  <string name="request_source_archive">Documents des archives</string>
+  <string name="request_source_scan">Numériser un fichier</string>
+</resources>

@@ -1,0 +1,20 @@
+<resources>
+    <string name="ocr_background_allow">Allow text recognition outside the app</string>
+    <string name="ocr_background_start">Allow processing</string>
+    <string name="ocr_background_stop">Cancel background text recognition</string>
+    <string name="ocr_background_running">DokumentenPilot – Recognizing text</string>
+    <string name="ocr_background_waiting">DokumentenPilot – Text recognition waiting</string>
+    <string name="ocr_background_paused">DokumentenPilot – Text recognition paused</string>
+    <string name="ocr_background_done">DokumentenPilot – Text recognition complete</string>
+    <string name="ocr_background_expired">DokumentenPilot – OCR authorization ended</string>
+    <string name="ocr_background_pending">Pending documents: %1$d</string>
+    <string name="ocr_background_result">%1$d processed · %2$d failed</string>
+    <string name="ocr_background_30">30 minutes</string>
+    <string name="ocr_background_60">1 hour</string>
+    <string name="ocr_background_all">Until all authorized documents are processed</string>
+    <string name="ocr_background_charge_only">Only while charging</string>
+    <string name="ocr_background_confirm">Allow text recognition for %1$d currently pending documents. Duration: %2$s. The app still locks when you leave it. Newly added documents require separate authorization.</string>
+    <string name="ocr_background_start_failed">Background text recognition could not start. Check notification settings and try again.</string>
+    <string name="ocr_background_need_notification">Background text recognition requires visible notifications.</string>
+    <string name="ocr_background_no_jobs">Choose one or more documents that need text recognition first.</string>
+</resources>

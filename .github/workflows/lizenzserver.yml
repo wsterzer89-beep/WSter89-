@@ -1,0 +1,42 @@
+name: Lizenzserver Container
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/familien-geraetetest]
+    paths: ['tools/plus-verifier/**', '.github/workflows/lizenzserver.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Abhängigkeiten installieren und prüfen
+        run: |
+          python -m pip install -r tools/plus-verifier/requirements.txt pip-audit
+          python -m pip check
+          pip-audit --strict -r tools/plus-verifier/requirements.txt --no-deps --disable-pip
+      - name: Synthetische Lizenztests
+        run: python -m unittest discover -s tools/plus-verifier -v
+      - name: Container bauen und über HTTP testen
+        run: |
+          docker build --platform linux/amd64 -t dokumentenpilot-lizenzserver:ci tools/plus-verifier
+          bash tools/plus-verifier/smoke-container.sh dokumentenpilot-lizenzserver:ci
+      - name: Container auf bekannte Schwachstellen prüfen
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: dokumentenpilot-lizenzserver:ci
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+      - name: Geprüftes Image als lokales Docker-Archiv exportieren
+        run: docker save dokumentenpilot-lizenzserver:ci | gzip -n > dokumentenpilot-lizenzserver.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dokumentenpilot-lizenzserver-image
+          path: dokumentenpilot-lizenzserver.tar.gz
