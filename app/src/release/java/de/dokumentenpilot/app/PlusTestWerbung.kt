@@ -29,6 +29,7 @@ internal class PlusTestWerbung(private val activity: Activity) {
     private var fehlgeschlagen = false
     private var gescrollt = false
     private var scroll = WeakReference<ScrollView>(null)
+    private var gemeinsamerScroll = WeakReference<ScrollView>(null)
 
     fun datenschutzVerfuegbar(): Boolean = activity.resources.getBoolean(R.bool.dp_testanzeigen) &&
         UserMessagingPlatform.getConsentInformation(activity).privacyOptionsRequirementStatus ==
@@ -60,21 +61,24 @@ internal class PlusTestWerbung(private val activity: Activity) {
         if (!frei) entfernen() else pruefen()
     }
 
-    fun aufStartseite(layout: ViewGroup, scroll: ScrollView) {
+    fun aufStartseite(layout: ViewGroup, scroll: ScrollView, gemeinsam: ScrollView?) {
         if (!activity.resources.getBoolean(R.bool.dp_testanzeigen)) return
         if (startseite.get() === layout) return
         entfernen()
         startseite = WeakReference(layout)
         this.scroll = WeakReference(scroll)
+        gemeinsamerScroll = WeakReference(gemeinsam)
         fehlgeschlagen = false
         gescrollt = false
-        scroll.setOnTouchListener { _, event ->
-            if (event.actionMasked == MotionEvent.ACTION_MOVE) gescrollt = true
-            false
-        }
         platzAktualisieren()
-        scroll.setOnScrollChangeListener { _, _, _, _, _ ->
-            if (startseite.get() === layout) pruefen()
+        listOfNotNull(scroll, gemeinsam).forEach { bereich ->
+            bereich.setOnTouchListener { _, event ->
+                if (event.actionMasked == MotionEvent.ACTION_MOVE) gescrollt = true
+                false
+            }
+            bereich.setOnScrollChangeListener { _, _, _, _, _ ->
+                if (startseite.get() === layout) pruefen()
+            }
         }
         layout.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(view: View) { pruefen() }
@@ -98,7 +102,8 @@ internal class PlusTestWerbung(private val activity: Activity) {
 
     private fun platzSichtbar(): Boolean {
         val platz = startseite.get() ?: return false
-        return gescrollt && (scroll.get()?.scrollY ?: 0) > 0 && platz.width > 0 && platz.getGlobalVisibleRect(Rect())
+        return gescrollt && ((scroll.get()?.scrollY ?: 0) > 0 || (gemeinsamerScroll.get()?.scrollY ?: 0) > 0) &&
+            platz.width > 0 && platz.getGlobalVisibleRect(Rect())
     }
 
     private fun pruefen() {

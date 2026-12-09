@@ -1,0 +1,75 @@
+"""Checks the Play home layout with only the isolated demo's synthetic archive."""
+from pathlib import Path
+import re
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+PACKAGE = "de.dokumentenpilot.app.demo"
+COMPONENT = f"{PACKAGE}/de.dokumentenpilot.app.MainActivity"
+
+
+def adb(*args):
+    return subprocess.check_output(["adb", *args], text=True)
+
+
+def ansicht():
+    adb("shell", "uiautomator", "dump", "/sdcard/dp-startseite.xml")
+    return list(ET.fromstring(adb("exec-out", "cat", "/sdcard/dp-startseite.xml")).iter("node"))
+
+
+def position(knoten, attribut, wert):
+    element = next((node for node in knoten if node.get(attribut) == wert), None)
+    if element is None:
+        return None
+    return tuple(map(int, re.findall(r"\d+", element.get("bounds"))))
+
+
+def vorschau(sprache, breite, hoehe, schrift):
+    adb("shell", "wm", "size", f"{breite}x{hoehe}")
+    adb("shell", "wm", "density", "320")
+    adb("shell", "settings", "put", "system", "font_scale", schrift)
+    adb("shell", "cmd", "locale", "set-app-locales", PACKAGE, "--user", "0", "--locales", sprache)
+    adb("shell", "am", "start", "-W", "-n", COMPONENT)
+    verzeichnis = "values" if sprache == "de" else f"values-{sprache}"
+    texte = ET.parse(Path("app/src/main/res") / verzeichnis / "family_plus.xml")
+    vorteile = texte.find("./string[@name='plus_home_benefits']").text
+    for _ in range(10):
+        adb("shell", "am", "start", "-W", "-n", COMPONENT, "--es", "demo_screen", "plus-start")
+        knoten = ansicht()
+        if position(knoten, "text", vorteile) and position(knoten, "text", "☰"):
+            return knoten
+        time.sleep(1)
+    raise AssertionError(f"Vorschau nicht erreichbar: {sprache}")
+
+
+def wischen(von, bis):
+    adb("shell", "input", "swipe", "360", str(von), "360", str(bis), "450")
+
+
+for sprache in ("de", "en", "ar", "es", "fr", "pl", "ru", "tr", "uk"):
+    vorher = vorschau(sprache, 720, 1600, "1.0")
+    verzeichnis = "values" if sprache == "de" else f"values-{sprache}"
+    texte = ET.parse(Path("app/src/main/res") / verzeichnis / "strings.xml")
+    titel = texte.find("./string[@name='home_categories']").text
+    assert position(vorher, "text", titel), sprache
+    wischen(1390, 980)
+    nachher = ansicht()
+    for attribut, wert in (("text", "☰"), ("class", "android.widget.EditText")):
+        ort = position(vorher, attribut, wert)
+        assert ort and position(nachher, attribut, wert) == ort, (sprache, wert)
+    assert position(nachher, "text", titel) != position(vorher, "text", titel), sprache
+    print(f"{sprache}: Kopfposition konstant, Kategorien scrollen", flush=True)
+
+vorher = vorschau("de", 720, 940, "1.5")
+wischen(765, 310)
+nachher = ansicht()
+assert position(nachher, "text", "☰") != position(vorher, "text", "☰")
+for _ in range(8):
+    wischen(765, 310)
+nachher = ansicht()
+assert position(nachher, "text", "＋ Neue Kategorie") or any(
+    "neue kategorie" in node.get("text", "").casefold() for node in nachher
+)
+assert any("assistenten" in node.get("text", "").casefold() for node in nachher)
+print("Kompaktes Display und 150 % Schrift: gemeinsames Scrollen bis Neue Kategorie und Assistenten erreichbar")

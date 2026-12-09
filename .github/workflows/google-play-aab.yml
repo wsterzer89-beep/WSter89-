@@ -88,3 +88,36 @@ jobs:
             app/build/reports/tests/testDebugUnitTest/
             app/build/reports/lint-results-release.html
           if-no-files-found: ignore
+
+  startseiten-test:
+    if: github.ref == 'refs/heads/feature/play-store-release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Synthetische Demo für den Layouttest bauen
+        run: |
+          test -d "$ANDROID_HOME/platforms/android-36" || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36'
+          gradle :app:assembleDemo -PdpDemo=true --no-daemon
+      - name: KVM für den Emulator freigeben
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            adb install app/build/outputs/apk/demo/app-demo.apk
+            python3 tools/demo/play-startseite-pruefen.py

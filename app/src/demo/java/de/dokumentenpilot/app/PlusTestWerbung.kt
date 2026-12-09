@@ -12,5 +12,5 @@ internal class PlusTestWerbung(activity: Activity) {
 
     fun imVordergrund(@Suppress("UNUSED_PARAMETER") aktiv: Boolean) = Unit
     fun freigeben(frei: Boolean) = Unit
-    fun aufStartseite(layout: ViewGroup, scroll: ScrollView) = Unit
+    fun aufStartseite(layout: ViewGroup, scroll: ScrollView, gemeinsam: ScrollView?) = Unit
 }

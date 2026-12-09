@@ -5014,7 +5014,12 @@ class MainActivity : Activity() {
         startseiteAktiv = true
 
         val layout = grundLayout()
-        if (DemoProfil.aktiv) layout.addView(TextView(this).apply {
+        val playStartseite = packageName == "de.dokumentenpilot.app.play"
+        val festerBereich = playStartseite || DemoProfil.aktiv && plusVorschau
+        val kopf = if (festerBereich) {
+            LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        } else layout
+        if (DemoProfil.aktiv) kopf.addView(TextView(this).apply {
             text = "DEMO · SYNTHETISCHES ARCHIV"
             setTextColor(sekundaerTextfarbe)
             setPadding(0, 0, 0, dp(4))
@@ -5045,13 +5050,13 @@ class MainActivity : Activity() {
             setOnClickListener { funktionsMenueAnzeigen() }
         })
 
-        layout.addView(kopfzeile)
+        kopf.addView(kopfzeile)
         startseitenArbeitsanzeige = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             isIndeterminate = true
             contentDescription = getString(R.string.ui_text_032)
             visibility = View.GONE
         }
-        layout.addView(startseitenArbeitsanzeige, LinearLayout.LayoutParams(-1, dp(8)))
+        kopf.addView(startseitenArbeitsanzeige, LinearLayout.LayoutParams(-1, dp(8)))
         startseitenArbeitsstatusAktualisieren()
 
         val scroll = ScrollView(this).apply {
@@ -5063,8 +5068,7 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, dp(35))
         }
 
-        val playStartseite = packageName == "de.dokumentenpilot.app.play"
-        val bedienung = if (playStartseite || DemoProfil.aktiv) inhalt else layout
+        val bedienung = if (festerBereich || !DemoProfil.aktiv) kopf else inhalt
 
         bedienung.addView(
             TextView(this).apply {
@@ -5121,9 +5125,9 @@ class MainActivity : Activity() {
         bedienung.addView(dunkelblauerButton(getString(R.string.home_folders)) { mappenStarten() })
 
         val anzeigenplatz = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        if (playStartseite) inhalt.addView(anzeigenplatz)
+        if (playStartseite) kopf.addView(anzeigenplatz)
 
-        bedienung.addView(
+        (if (festerBereich) inhalt else bedienung).addView(
             TextView(this).apply {
                 text = getString(R.string.home_categories)
                 textSize = 21f
@@ -5253,8 +5257,9 @@ class MainActivity : Activity() {
         inhalt.addView(dunkelblauerButton(getString(R.string.home_new_category)) { neueKategorieDialog() })
         scroll.addView(inhalt)
 
+        val gemeinsamerScroll = if (festerBereich) PlayStartseitenScroll(this, kopf, scroll, dp(144)) else null
         layout.addView(
-            scroll,
+            gemeinsamerScroll ?: scroll,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 0,
@@ -5273,7 +5278,7 @@ class MainActivity : Activity() {
                     .setNegativeButton(R.string.home_cancel, null).sitzungDialogAnzeigen()
             })
         })
-        if (playStartseite) plusWerbung.aufStartseite(anzeigenplatz, scroll)
+        if (playStartseite) plusWerbung.aufStartseite(anzeigenplatz, scroll, gemeinsamerScroll)
         setContentView(layout)
     }
 

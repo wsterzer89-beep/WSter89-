@@ -82,8 +82,8 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("release")) { release ->
         release.outputs.forEach {
-            it.versionName.set("1.26.24")
-            it.versionCode.set(58)
+            it.versionName.set("1.26.25")
+            it.versionCode.set(59)
         }
     }
 }
