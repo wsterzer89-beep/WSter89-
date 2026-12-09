@@ -32,4 +32,13 @@
     <string name="backup_restore_incomplete">Die Sicherungsdatei ist unvollständig. Das Archiv wurde nicht ergänzt.</string>
     <string name="backup_restore_no_space">Der freie Speicher reicht für die Wiederherstellung nicht aus.</string>
     <string name="backup_restore_canceled">Wiederherstellung abgebrochen. Das Archiv bleibt erhalten.</string>
+    <string name="family_no_snapshot">Kein gültiger synchronisierter Freigabebestand</string>
+    <string name="family_last_snapshot">Letzter bekannter Bestand · %1$s %2$s</string>
+    <string name="family_document_offline">Dieses Dokument kann geöffnet werden, sobald das Familiengerät wieder erreichbar ist.</string>
+    <string name="family_connection_unchecked">Verbindung noch nicht geprüft</string>
+    <string name="family_serving_archive">Archiv wird im WLAN bereitgestellt …</string>
+    <string name="family_archive_available">Gekoppelte Geräte · Archiv im WLAN verfügbar</string>
+    <string name="family_archive_unavailable">Archiv im WLAN nicht verfügbar · unter Sicherheit erneut starten</string>
+    <string name="backup_key_instructions">Bewahre den Schlüssel getrennt vom Handy auf. Du benötigst die Sicherungsdatei und diesen Schlüssel. Ohne Schlüssel ist keine Entschlüsselung möglich. DokumentenPilot kann einen verlorenen Schlüssel nicht zurücksetzen. Das Google-Konto allein reicht nicht aus.</string>
+    <string name="backup_restore_key_required">Gib den Schlüssel dieser Sicherung ein oder verwende den gespeicherten Schlüssel.</string>
 </resources>

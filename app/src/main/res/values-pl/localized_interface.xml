@@ -32,4 +32,13 @@
     <string name="backup_restore_incomplete">Plik kopii jest niekompletny. Nic nie dodano do archiwum.</string>
     <string name="backup_restore_no_space">Za mało wolnego miejsca, aby przywrócić kopię.</string>
     <string name="backup_restore_canceled">Anulowano przywracanie. Archiwum pozostaje bez zmian.</string>
+    <string name="family_no_snapshot">Brak prawidłowej zsynchronizowanej listy</string>
+    <string name="family_last_snapshot">Ostatnia zsynchronizowana lista · %1$s %2$s</string>
+    <string name="family_document_offline">Dokument będzie można otworzyć, gdy urządzenie rodzinne znów będzie dostępne.</string>
+    <string name="family_connection_unchecked">Połączenie jeszcze niesprawdzone</string>
+    <string name="family_serving_archive">Udostępnianie archiwum przez Wi-Fi…</string>
+    <string name="family_archive_available">Sparowane urządzenia · Archiwum dostępne przez Wi-Fi</string>
+    <string name="family_archive_unavailable">Archiwum niedostępne przez Wi-Fi · uruchom ponownie w ustawieniach bezpieczeństwa</string>
+    <string name="backup_key_instructions">Przechowuj klucz oddzielnie od telefonu. Do odszyfrowania potrzebujesz pliku kopii i klucza. DokumentenPilot nie może zresetować utraconego klucza. Samo konto Google nie wystarczy.</string>
+    <string name="backup_restore_key_required">Wpisz klucz tej kopii lub użyj zapisanego klucza.</string>
 </resources>

@@ -79,3 +79,32 @@ assert position(nachher, "text", "＋ Neue Kategorie") or any(
 )
 assert any("assistenten" in node.get("text", "").casefold() for node in nachher)
 print("Kompaktes Display und 150 % Schrift: gemeinsames Scrollen bis Neue Kategorie und Assistenten erreichbar")
+
+
+def lokalisierte_ansicht(ziel, tasten):
+    for _ in range(8):
+        adb("shell", "am", "start", "-W", "-n", COMPONENT, "--es", "demo_screen", ziel)
+        knoten = ansicht()
+        sichtbar = [node.get("text", "").casefold() for node in knoten]
+        if all(any(text.casefold() in wert for wert in sichtbar) for text in tasten):
+            return
+        time.sleep(1)
+    raise AssertionError((ziel, tasten, sichtbar))
+
+
+for sprache in ("en", "ar", "de", "es", "fr", "pl", "ru", "tr", "uk"):
+    adb("shell", "wm", "size", "1080x1920")
+    adb("shell", "settings", "put", "system", "font_scale", "1.0")
+    adb("shell", "cmd", "locale", "set-app-locales", PACKAGE, "--user", "0", "--locales", sprache)
+    verzeichnis = "values" if sprache == "de" else f"values-{sprache}"
+    texte = ET.parse(Path("app/src/main/res") / verzeichnis / "localized_interface.xml")
+
+    def uebersetzung(name):
+        return texte.find(f"./string[@name='{name}']").text
+
+    lokalisierte_ansicht("familie", [uebersetzung(name) for name in (
+        "family_home", "family_my_archive", "family_incoming", "family_members", "family_add_member",
+    )])
+    lokalisierte_ansicht("eingang", [uebersetzung("family_incoming"), uebersetzung("family_open_archive")])
+    lokalisierte_ansicht("archiv", [uebersetzung("archive_recognize_pdf_text")])
+    print(f"{sprache}: Familienübersicht, empfangene Freigaben und PDF-OCR geprüft", flush=True)

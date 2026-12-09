@@ -2249,7 +2249,7 @@ class MainActivity : Activity() {
         addView(Button(this@MainActivity).apply {
             text = "‹"
             textSize = 26f
-            contentDescription = "Zurück"
+            contentDescription = getString(R.string.settings_back)
             minimumWidth = dp(48)
             minimumHeight = dp(48)
             setOnClickListener { zurueck() }
@@ -2282,7 +2282,7 @@ class MainActivity : Activity() {
         layout.addView(laufend, LinearLayout.LayoutParams(-1, dp(4)))
         layout.addView(ScrollView(this).apply { addView(inhalt) })
         val namen = familienNamen()
-        if (namen.isEmpty()) status.text = "Noch kein Familiengerät gekoppelt."
+        if (namen.isEmpty()) status.text = getString(R.string.family_no_paired_device)
         val bestand = FamilienSynchronbestand(this)
         val zeilen = linkedMapOf<String, TextView>()
         val verbindungsstatus = linkedMapOf<String, TextView>()
@@ -2301,14 +2301,14 @@ class MainActivity : Activity() {
                     val zeile = zeilen.getValue(peer)
                     ablaufAuftraege.remove(peer)?.let(zeile::removeCallbacks)
                     if (rest <= 0L) {
-                        zeile.text = "Kein gültiger synchronisierter Freigabebestand"
+                        zeile.text = getString(R.string.family_no_snapshot)
                         return@runOnUiThread
                     }
                     val datum = android.text.format.DateFormat.getMediumDateFormat(this).format(java.util.Date(stand!!.zeit))
                     val uhr = android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(stand.zeit))
                     val kategorien = FamilienArchivNavigation.gruppieren(stand.dokumente, mappen = false).size
                     val mappen = FamilienArchivNavigation.gruppieren(stand.dokumente, mappen = true).size
-                    val zusammenfassung = "Letzter bekannter Bestand · $datum $uhr"
+                    val zusammenfassung = getString(R.string.family_last_snapshot, datum, uhr)
                     val anzahl = stand.dokumente.size
                     val dokumentenzahl = resources.getQuantityString(R.plurals.archive_document_count, anzahl, anzahl)
                     zeile.text = "$zusammenfassung\n" + getString(R.string.family_catalog_counts, dokumentenzahl, kategorien, mappen)
@@ -2323,7 +2323,7 @@ class MainActivity : Activity() {
                         }.toTypedArray()
                         val dialog = AlertDialog.Builder(this).setTitle(zusammenfassung)
                             .setItems(titel) { _, _ ->
-                                meldung("Dieses Dokument kann geöffnet werden, sobald das Familiengerät wieder erreichbar ist.")
+                                meldung(getString(R.string.family_document_offline))
                             }.setNeutralButton(getString(R.string.family_open_archive)) { _, _ ->
                                 archivOeffnen(peer)
                             }.setNegativeButton(android.R.string.cancel, null).familienSicherAnzeigen()
@@ -2371,7 +2371,7 @@ class MainActivity : Activity() {
             karte.addView(titelText(name))
             val verbindung = TextView(this).apply {
                 setTextColor(sekundaerTextfarbe)
-                text = if (DemoProfil.aktiv) "Simulierter Freigabebestand" else "Verbindung noch nicht geprüft"
+                text = if (DemoProfil.aktiv) "Simulierter Freigabebestand" else getString(R.string.family_connection_unchecked)
             }
             verbindungsstatus[peer] = verbindung
             karte.addView(verbindung)
@@ -2628,7 +2628,7 @@ class MainActivity : Activity() {
         }
         val pilot = FamilienTestPilot(this)
         familienEmpfang = pilot
-        status.text = "Archiv wird im WLAN bereitgestellt …"
+        status.text = getString(R.string.family_serving_archive)
         Thread {
             val cm = getSystemService(android.net.ConnectivityManager::class.java)
             val netz = runCatching { FamilienTestWlan.erfassen(cm) }.getOrNull()
@@ -2636,7 +2636,7 @@ class MainActivity : Activity() {
                 pilot.wlanUeberwachen(cm)
                 val archiv = familienArchivAustausch(pilot) {}
                 runOnUiThread {
-                    if (familienEmpfang === pilot) status.text = "Gekoppelte Geräte · Archiv im WLAN verfügbar"
+                    if (familienEmpfang === pilot) status.text = getString(R.string.family_archive_available)
                 }
                 pilot.archivBereitstellen(getSystemService(android.net.nsd.NsdManager::class.java), archiv) { peer ->
                     if (familienEmpfang === pilot) familienEmpfangPeer = peer
@@ -2651,7 +2651,7 @@ class MainActivity : Activity() {
                     if (bereit && netz?.gueltig() == true && entsperrt && familienSeite && appImVordergrund) {
                         familienEmpfangStarten(status)
                     } else {
-                        status.text = "Archiv im WLAN nicht verfügbar · unter Sicherheit erneut starten"
+                        status.text = getString(R.string.family_archive_unavailable)
                     }
                 }
             }

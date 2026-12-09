@@ -32,4 +32,13 @@
     <string name="backup_restore_incomplete">Файл копії неповний. До архіву нічого не додано.</string>
     <string name="backup_restore_no_space">Недостатньо вільного місця для відновлення копії.</string>
     <string name="backup_restore_canceled">Відновлення скасовано. Архів не змінено.</string>
+    <string name="family_no_snapshot">Немає дійсного синхронізованого списку</string>
+    <string name="family_last_snapshot">Останній синхронізований список · %1$s %2$s</string>
+    <string name="family_document_offline">Документ можна відкрити, коли сімейний пристрій знову стане доступним.</string>
+    <string name="family_connection_unchecked">З’єднання ще не перевірено</string>
+    <string name="family_serving_archive">Надання доступу до архіву через Wi-Fi…</string>
+    <string name="family_archive_available">З’єднані пристрої · Архів доступний через Wi-Fi</string>
+    <string name="family_archive_unavailable">Архів недоступний через Wi-Fi · перезапустіть у налаштуваннях безпеки</string>
+    <string name="backup_key_instructions">Зберігайте ключ окремо від телефона. Для розшифрування потрібні файл копії та цей ключ. DokumentenPilot не може скинути втрачений ключ. Самого облікового запису Google недостатньо.</string>
+    <string name="backup_restore_key_required">Введіть ключ цієї копії або скористайтеся збереженим ключем.</string>
 </resources>

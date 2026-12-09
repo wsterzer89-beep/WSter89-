@@ -32,4 +32,13 @@
     <string name="backup_restore_incomplete">ملف النسخة الاحتياطية غير مكتمل. لم تتم إضافة شيء إلى الأرشيف.</string>
     <string name="backup_restore_no_space">لا توجد مساحة تخزين كافية لاستعادة النسخة الاحتياطية.</string>
     <string name="backup_restore_canceled">أُلغيت الاستعادة. لم يتغيّر الأرشيف.</string>
+    <string name="family_no_snapshot">لا تتوفر قائمة متزامنة صالحة</string>
+    <string name="family_last_snapshot">آخر قائمة متزامنة · %1$s %2$s</string>
+    <string name="family_document_offline">يمكنك فتح هذا المستند عندما يصبح جهاز العائلة متاحًا مجددًا.</string>
+    <string name="family_connection_unchecked">لم يتم التحقق من الاتصال بعد</string>
+    <string name="family_serving_archive">جارٍ إتاحة الأرشيف عبر Wi-Fi…</string>
+    <string name="family_archive_available">الأجهزة المقترنة · الأرشيف متاح عبر Wi-Fi</string>
+    <string name="family_archive_unavailable">الأرشيف غير متاح عبر Wi-Fi · أعد التشغيل من الإعدادات والأمان</string>
+    <string name="backup_key_instructions">احتفظ بالمفتاح بعيدًا عن الهاتف. تحتاج إلى ملف النسخة وهذا المفتاح لفك التشفير. لا يمكن لـ DokumentenPilot إعادة تعيين مفتاح مفقود. حساب Google وحده لا يكفي.</string>
+    <string name="backup_restore_key_required">أدخل مفتاح هذه النسخة أو استخدم المفتاح المحفوظ.</string>
 </resources>
