@@ -52,4 +52,15 @@
     <string name="family_background_inactive">Фоновий доступ неактивний</string>
     <string name="family_background_starting">Запуск фонової служби</string>
     <string name="family_background_enabled_count">Увімкнено для %1$d з %2$d членів сім’ї</string>
+    <string name="family_access_duration">Тривалість доступу · %1$s</string>
+    <string name="family_access_duration_for">Тривалість доступу для %1$s</string>
+    <string name="family_background_for">Фоновий доступ для %1$s</string>
+    <string name="family_duration_off">Вимкнено</string>
+    <string name="family_duration_hour">60 хвилин (1 година)</string>
+    <string name="family_duration_four">4 години</string>
+    <string name="family_duration_twelve">12 годин</string>
+    <string name="family_duration_unlimited">До вимкнення вручну</string>
+    <string name="family_access_inactive">Неактивний</string>
+    <string name="family_access_active">Активний</string>
+    <string name="family_access_service_unavailable">Служба Wi-Fi зараз недоступна</string>
 </resources>

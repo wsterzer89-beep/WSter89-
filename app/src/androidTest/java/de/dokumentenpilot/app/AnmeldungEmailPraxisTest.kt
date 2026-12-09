@@ -152,7 +152,11 @@ class AnmeldungEmailPraxisTest {
             assertTrue(vertrauen.geraeteNameSpeichern(peer, "Synthetisches Familienmitglied ${i + 1}"))
             assertTrue(rechte.speichern(peer, dauer[i]))
         }
+        val localeManager = if (android.os.Build.VERSION.SDK_INT >= 33)
+            context.getSystemService(android.app.LocaleManager::class.java) else null
+        val previousLocales = localeManager?.applicationLocales
         try {
+            localeManager?.applicationLocales = android.os.LocaleList.forLanguageTags("en")
             val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             try {
@@ -165,6 +169,10 @@ class AnmeldungEmailPraxisTest {
                 warte("open family menu") { sichtbareAnsicht {
                     it is android.widget.Button && activity.getString(R.string.family_sharing_title) in it.text && it.performClick()
                 } }
+                if (localeManager != null) {
+                    assertEquals("Settings and security", activity.getString(R.string.family_security))
+                    warte("English family title on screen") { hatText(activity, R.string.family_home, false) }
+                }
                 fun oeffnen() {
                     warte("family security settings") { sichtbareAnsicht {
                         it is android.widget.TextView && it.text.toString().endsWith(activity.getString(R.string.family_security)) &&
@@ -184,12 +192,15 @@ class AnmeldungEmailPraxisTest {
                             ansicht.isEnabled) false else {
                             val inhalt = fensterInhalte().toList()
                             val schalter = inhalt.filterIsInstance<android.widget.Switch>().filter {
-                                it.contentDescription?.startsWith("Hintergrundzugriff für Synthetisches Familienmitglied") == true
+                                (1..3).any { member ->
+                                    it.contentDescription == activity.getString(R.string.family_background_for,
+                                        "Synthetisches Familienmitglied $member")
+                                }
                             }
                             schalter.size == 3 && schalter.none { it.isChecked } &&
                                 inhalt.filterIsInstance<android.widget.Button>().map { it.text.toString() }
-                                    .containsAll(listOf("Zugriffsdauer · 60 Minuten (1 Stunde)", "Zugriffsdauer · 4 Stunden",
-                                        "Zugriffsdauer · 30 Minuten")) &&
+                                    .containsAll(listOf(R.string.family_duration_hour, R.string.family_duration_four, R.string.ocr_background_30)
+                                        .map { activity.getString(R.string.family_access_duration, activity.getString(it)) }) &&
                                 inhalt.filterIsInstance<android.widget.TextView>().none { text ->
                                     peers.any { it in text.text }
                                 }
@@ -203,6 +214,7 @@ class AnmeldungEmailPraxisTest {
                 pruefen()
             } finally { instrumentation.runOnMainSync { activity.finish() } }
         } finally {
+            if (previousLocales != null) localeManager?.applicationLocales = previousLocales
             for (peer in peers) {
                 context.getSharedPreferences("familien_hintergrund_v1", 0).edit().remove(peer).commit()
                 vertrauen.geraeteNameSpeichern(peer, "")

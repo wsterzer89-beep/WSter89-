@@ -52,4 +52,15 @@
     <string name="family_background_inactive">Background access inactive</string>
     <string name="family_background_starting">Starting background service</string>
     <string name="family_background_enabled_count">Enabled for %1$d of %2$d family members</string>
+    <string name="family_access_duration">Access duration · %1$s</string>
+    <string name="family_access_duration_for">Access duration for %1$s</string>
+    <string name="family_background_for">Background access for %1$s</string>
+    <string name="family_duration_off">Disabled</string>
+    <string name="family_duration_hour">60 minutes (1 hour)</string>
+    <string name="family_duration_four">4 hours</string>
+    <string name="family_duration_twelve">12 hours</string>
+    <string name="family_duration_unlimited">Until manually disabled</string>
+    <string name="family_access_inactive">Inactive</string>
+    <string name="family_access_active">Active</string>
+    <string name="family_access_service_unavailable">Wi-Fi service currently unavailable</string>
 </resources>

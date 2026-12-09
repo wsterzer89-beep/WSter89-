@@ -52,4 +52,15 @@
     <string name="family_background_inactive">Фоновый доступ неактивен</string>
     <string name="family_background_starting">Запуск фоновой службы</string>
     <string name="family_background_enabled_count">Включено для %1$d из %2$d членов семьи</string>
+    <string name="family_access_duration">Длительность доступа · %1$s</string>
+    <string name="family_access_duration_for">Длительность доступа для %1$s</string>
+    <string name="family_background_for">Фоновый доступ для %1$s</string>
+    <string name="family_duration_off">Отключено</string>
+    <string name="family_duration_hour">60 минут (1 час)</string>
+    <string name="family_duration_four">4 часа</string>
+    <string name="family_duration_twelve">12 часов</string>
+    <string name="family_duration_unlimited">До отключения вручную</string>
+    <string name="family_access_inactive">Неактивно</string>
+    <string name="family_access_active">Активно</string>
+    <string name="family_access_service_unavailable">Служба Wi-Fi сейчас недоступна</string>
 </resources>

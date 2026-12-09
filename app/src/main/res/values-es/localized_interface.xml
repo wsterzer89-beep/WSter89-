@@ -52,4 +52,15 @@
     <string name="family_background_inactive">Acceso en segundo plano inactivo</string>
     <string name="family_background_starting">Iniciando el servicio en segundo plano</string>
     <string name="family_background_enabled_count">Activado para %1$d de %2$d familiares</string>
+    <string name="family_access_duration">Duración del acceso · %1$s</string>
+    <string name="family_access_duration_for">Duración del acceso para %1$s</string>
+    <string name="family_background_for">Acceso en segundo plano para %1$s</string>
+    <string name="family_duration_off">Desactivado</string>
+    <string name="family_duration_hour">60 minutos (1 hora)</string>
+    <string name="family_duration_four">4 horas</string>
+    <string name="family_duration_twelve">12 horas</string>
+    <string name="family_duration_unlimited">Hasta desactivarlo manualmente</string>
+    <string name="family_access_inactive">Inactivo</string>
+    <string name="family_access_active">Activo</string>
+    <string name="family_access_service_unavailable">Servicio Wi-Fi no disponible por ahora</string>
 </resources>

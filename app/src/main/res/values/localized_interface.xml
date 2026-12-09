@@ -52,4 +52,15 @@
     <string name="family_background_inactive">Hintergrundzugriff inaktiv</string>
     <string name="family_background_starting">Hintergrunddienst wird gestartet</string>
     <string name="family_background_enabled_count">%1$d von %2$d Familienmitgliedern aktiviert</string>
+    <string name="family_access_duration">Zugriffsdauer · %1$s</string>
+    <string name="family_access_duration_for">Zugriffsdauer für %1$s</string>
+    <string name="family_background_for">Hintergrundzugriff für %1$s</string>
+    <string name="family_duration_off">Deaktiviert</string>
+    <string name="family_duration_hour">60 Minuten (1 Stunde)</string>
+    <string name="family_duration_four">4 Stunden</string>
+    <string name="family_duration_twelve">12 Stunden</string>
+    <string name="family_duration_unlimited">Bis zur manuellen Deaktivierung</string>
+    <string name="family_access_inactive">Inaktiv</string>
+    <string name="family_access_active">Aktiv</string>
+    <string name="family_access_service_unavailable">WLAN-Dienst derzeit nicht erreichbar</string>
 </resources>

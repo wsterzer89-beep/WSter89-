@@ -52,4 +52,15 @@
     <string name="family_background_inactive">Arka planda erişim etkin değil</string>
     <string name="family_background_starting">Arka plan hizmeti başlatılıyor</string>
     <string name="family_background_enabled_count">%2$d aile üyesinden %1$d tanesi için etkin</string>
+    <string name="family_access_duration">Erişim süresi · %1$s</string>
+    <string name="family_access_duration_for">%1$s için erişim süresi</string>
+    <string name="family_background_for">%1$s için arka planda erişim</string>
+    <string name="family_duration_off">Devre dışı</string>
+    <string name="family_duration_hour">60 dakika (1 saat)</string>
+    <string name="family_duration_four">4 saat</string>
+    <string name="family_duration_twelve">12 saat</string>
+    <string name="family_duration_unlimited">Elle devre dışı bırakılana kadar</string>
+    <string name="family_access_inactive">Etkin değil</string>
+    <string name="family_access_active">Etkin</string>
+    <string name="family_access_service_unavailable">Wi-Fi hizmetine şu anda erişilemiyor</string>
 </resources>

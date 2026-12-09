@@ -2391,16 +2391,25 @@ class MainActivity : Activity() {
         }, 120_000L)
     }
 
+    private fun familienDauerTitel(dauer: FamilienFreigabedauer): String = getString(when (dauer) {
+        FamilienFreigabedauer.AUS -> R.string.family_duration_off
+        FamilienFreigabedauer.MINUTEN_30 -> R.string.ocr_background_30
+        FamilienFreigabedauer.STUNDE -> R.string.family_duration_hour
+        FamilienFreigabedauer.STUNDEN_4 -> R.string.family_duration_four
+        FamilienFreigabedauer.STUNDEN_12 -> R.string.family_duration_twelve
+        FamilienFreigabedauer.UNBEGRENZT -> R.string.family_duration_unlimited
+    })
+
     private fun familienHintergrundStatus(peer: String, rechte: FamilienHintergrundRechte): String {
         val dauer = rechte.dauer(peer)
-        if (DemoProfil.aktiv) return "Demo · ${dauer.titel}"
+        if (DemoProfil.aktiv) return "Demo · ${familienDauerTitel(dauer)}"
         val rest = FamilienHintergrundDienst.rest(peer)
         return when {
-            rest == 0L -> "Inaktiv · ${dauer.titel}"
+            rest == 0L -> getString(R.string.family_access_inactive) + " · " + familienDauerTitel(dauer)
             else -> {
-                val status = if (FamilienHintergrundDienst.erreichbar()) "Aktiv" else "WLAN-Dienst nicht verfügbar"
-                if (rest == null) "$status · ${dauer.titel}"
-                else "$status · ${dauer.titel} · noch ${(rest + 59_999) / 60_000} Min."
+                val status = if (FamilienHintergrundDienst.erreichbar()) getString(R.string.family_access_active) else "WLAN-Dienst nicht verfügbar"
+                if (rest == null) "$status · ${familienDauerTitel(dauer)}"
+                else "$status · ${familienDauerTitel(dauer)} · noch ${(rest + 59_999) / 60_000} Min."
             }
         }
     }
@@ -2462,13 +2471,13 @@ class MainActivity : Activity() {
                 karte.status.setTextColor(if (an && erreichbar) aktivFarbe else sekundaerTextfarbe)
                 val status = when {
                     wartet -> "Wird gestartet"
-                    !an -> "Inaktiv"
-                    erreichbar -> "Aktiv"
-                    else -> "WLAN-Dienst derzeit nicht erreichbar"
+                    !an -> getString(R.string.family_access_inactive)
+                    erreichbar -> getString(R.string.family_access_active)
+                    else -> getString(R.string.family_access_service_unavailable)
                 }
                 val restText = when {
                     !an -> ""
-                    uebrig == null -> " · Bis zur manuellen Deaktivierung"
+                    uebrig == null -> " · " + getString(R.string.family_duration_unlimited)
                     else -> {
                         val sekunden = (uebrig + 999) / 1000
                         " · Noch " + if (sekunden < 60) "$sekunden Sek." else "${sekunden / 60} Min. ${sekunden % 60} Sek."
@@ -2477,7 +2486,7 @@ class MainActivity : Activity() {
                 karte.status.text = status + restText
                 val dauer = rechte.dauer(peer).takeUnless { it == FamilienFreigabedauer.AUS }
                     ?: FamilienFreigabedauer.MINUTEN_30
-                karte.dauer.text = "Zugriffsdauer · ${dauer.titel}"
+                karte.dauer.text = getString(R.string.family_access_duration, familienDauerTitel(dauer))
             }
         }
 
@@ -2491,7 +2500,7 @@ class MainActivity : Activity() {
                 text = getString(R.string.family_background_access)
                 setTextColor(dunkelblau)
                 minimumHeight = dp(48)
-                contentDescription = "Hintergrundzugriff für $name"
+                contentDescription = getString(R.string.family_background_for, name)
             }
             val initialen = name.split(Regex("""\s+""")).mapNotNull { wort -> wort.firstOrNull { it.isLetter() } }
                 .take(2).joinToString("").uppercase(Locale.getDefault())
@@ -2530,8 +2539,8 @@ class MainActivity : Activity() {
                 val auswahl = FamilienFreigabedauer.entries.filter { it != FamilienFreigabedauer.AUS }
                 val bisher = rechte.dauer(peer).takeUnless { it == FamilienFreigabedauer.AUS }
                     ?: FamilienFreigabedauer.MINUTEN_30
-                AlertDialog.Builder(this).setTitle("Zugriffsdauer für $name")
-                    .setSingleChoiceItems(auswahl.map { it.titel }.toTypedArray(), auswahl.indexOf(bisher)) { fenster, i ->
+                AlertDialog.Builder(this).setTitle(getString(R.string.family_access_duration_for, name))
+                    .setSingleChoiceItems(auswahl.map(::familienDauerTitel).toTypedArray(), auswahl.indexOf(bisher)) { fenster, i ->
                         if (!entsperrt || !appImVordergrund) return@setSingleChoiceItems
                         val neu = auswahl[i]
                         if (rechte.speichern(peer, neu)) FamilienHintergrundDienst.dauerAendern(peer, neu)

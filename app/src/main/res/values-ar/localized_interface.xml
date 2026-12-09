@@ -52,4 +52,15 @@
     <string name="family_background_inactive">الوصول في الخلفية غير نشط</string>
     <string name="family_background_starting">جارٍ تشغيل الخدمة في الخلفية</string>
     <string name="family_background_enabled_count">مفعّل لدى %1$d من أصل %2$d من أفراد العائلة</string>
+    <string name="family_access_duration">مدة الوصول · %1$s</string>
+    <string name="family_access_duration_for">مدة الوصول لـ %1$s</string>
+    <string name="family_background_for">الوصول في الخلفية لـ %1$s</string>
+    <string name="family_duration_off">معطّل</string>
+    <string name="family_duration_hour">٦٠ دقيقة (ساعة واحدة)</string>
+    <string name="family_duration_four">٤ ساعات</string>
+    <string name="family_duration_twelve">١٢ ساعة</string>
+    <string name="family_duration_unlimited">حتى إيقافه يدويًا</string>
+    <string name="family_access_inactive">غير نشط</string>
+    <string name="family_access_active">نشط</string>
+    <string name="family_access_service_unavailable">خدمة Wi-Fi غير متاحة حاليًا</string>
 </resources>
