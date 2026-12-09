@@ -2174,7 +2174,7 @@ class MainActivity : Activity() {
         val layout = grundLayout()
         val inhalt = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         layout.addView(ScrollView(this).apply { addView(inhalt) })
-        inhalt.addView(familienKopf("Meine Familie") { onBackPressed() })
+        inhalt.addView(familienKopf(getString(R.string.family_home)) { onBackPressed() })
         val status = TextView(this).apply {
             setTextColor(sekundaerTextfarbe)
             setPadding(dp(4), dp(4), dp(4), dp(14))
@@ -2207,37 +2207,37 @@ class MainActivity : Activity() {
             })
             inhalt.addView(karte, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }
-        karte("▤", "Mein Archiv", "Dokumente ansehen, scannen und importieren") {
+        karte("▤", getString(R.string.family_my_archive), getString(R.string.family_my_archive_info)) {
             familienAbbrechen()
             familienSeite = false
             dokumentenAnsichtAnzeigen("Alle Kategorien")
         }
-        karte("⇩", "Mit mir geteilt", "Archiv eines Familienmitglieds öffnen") {
+        karte("⇩", getString(R.string.family_incoming), getString(R.string.family_incoming_info)) {
             familienGeteiltAnzeigen()
         }
         karte("⇧", getString(R.string.family_outgoing), getString(R.string.family_outgoing_description)) {
             familienFreigabenZentral()
         }
-        karte("♧", "Meine Familienmitglieder", "Gerätenamen und Kopplungen verwalten") {
+        karte("♧", getString(R.string.family_members), getString(R.string.family_members_info)) {
             familienMehrgeraeteAnzeigen()
         }
-        karte("+", "Familienmitglied hinzufügen", "Einladung erstellen oder annehmen") {
+        karte("+", getString(R.string.family_add_member), getString(R.string.family_add_member_info)) {
             val weitere = FamilienGeraeteVertrauen(this).bestaetigtePeers().isNotEmpty()
-            AlertDialog.Builder(this).setTitle("Familienmitglied hinzufügen")
-                .setItems(arrayOf("Einladung erstellen", "Einladungslink einfügen")) { _, i ->
+            AlertDialog.Builder(this).setTitle(getString(R.string.family_add_member))
+                .setItems(arrayOf(getString(R.string.family_create_invite), getString(R.string.family_paste_invite))) { _, i ->
                     if (i == 0) familienEinladen(weitereAufnahme = weitere, mitArchiv = true)
                     else familienLinkEingeben()
                 }.setNegativeButton(android.R.string.cancel, null).sitzungDialogAnzeigen()
         }
-        karte("⚙", "Einstellungen und Sicherheit", "WLAN-Verfügbarkeit und Gerätesperre") {
-            AlertDialog.Builder(this).setTitle("Einstellungen und Sicherheit")
-                .setItems(arrayOf("Archiv im WLAN erneut bereitstellen", "Hintergrundzugriff", "Alle Familiengeräte sperren")) { _, i ->
+        karte("⚙", getString(R.string.family_security), getString(R.string.family_security_info)) {
+            AlertDialog.Builder(this).setTitle(getString(R.string.family_security))
+                .setItems(arrayOf(getString(R.string.family_serve_archive_again), getString(R.string.family_background_access), getString(R.string.family_lock_all_devices))) { _, i ->
                     when (i) {
                         0 -> familienEmpfangStarten(status)
                         1 -> familienHintergrundAnzeigen()
                         2 -> familienGeraetWiderrufen()
                     }
-                }.setNegativeButton("‹ Zurück", null).familienSicherAnzeigen()
+                }.setNegativeButton("‹ " + getString(R.string.settings_back), null).familienSicherAnzeigen()
         }
         setContentView(layout)
         familienEmpfangStarten(status)
@@ -2270,10 +2270,10 @@ class MainActivity : Activity() {
         val layout = grundLayout()
         val inhalt = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val status = TextView(this).apply {
-            text = "Wähle ein gekoppeltes Familiengerät."
+            text = getString(R.string.family_pick_paired_device)
             setTextColor(sekundaerTextfarbe)
         }
-        layout.addView(familienKopf("Mit mir geteilt") { onBackPressed() })
+        layout.addView(familienKopf(getString(R.string.family_incoming)) { onBackPressed() })
         layout.addView(status)
         val laufend = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             isIndeterminate = true
@@ -2324,7 +2324,7 @@ class MainActivity : Activity() {
                         val dialog = AlertDialog.Builder(this).setTitle(zusammenfassung)
                             .setItems(titel) { _, _ ->
                                 meldung("Dieses Dokument kann geöffnet werden, sobald das Familiengerät wieder erreichbar ist.")
-                            }.setNeutralButton("Archiv öffnen") { _, _ ->
+                            }.setNeutralButton(getString(R.string.family_open_archive)) { _, _ ->
                                 archivOeffnen(peer)
                             }.setNegativeButton(android.R.string.cancel, null).familienSicherAnzeigen()
                         zeile.postDelayed({ dialog.dismiss() }, rest)
@@ -2378,11 +2378,11 @@ class MainActivity : Activity() {
             val zeile = TextView(this).apply { setTextColor(sekundaerTextfarbe) }
             zeilen[peer] = zeile
             karte.addView(zeile)
-            karte.addView(dunkelblauerButton("Archiv öffnen") { if (DemoProfil.aktiv) anzeigen(peer, oeffnen = true) else archivOeffnen(peer) })
-            karte.addView(dunkelblauerButton("Letzten Bestand ansehen") { anzeigen(peer, oeffnen = true) })
+            karte.addView(dunkelblauerButton(getString(R.string.family_open_archive)) { if (DemoProfil.aktiv) anzeigen(peer, oeffnen = true) else archivOeffnen(peer) })
+            karte.addView(dunkelblauerButton(getString(R.string.family_view_last_snapshot)) { anzeigen(peer, oeffnen = true) })
             inhalt.addView(karte, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         }
-        if (namen.isNotEmpty()) inhalt.addView(dunkelblauerButton("Freigaben aktualisieren") { einplanen(namen.keys) })
+        if (namen.isNotEmpty()) inhalt.addView(dunkelblauerButton(getString(R.string.family_refresh_shares)) { einplanen(namen.keys) })
         if (namen.isNotEmpty()) {
             val cm = getSystemService(android.net.ConnectivityManager::class.java)
             val netzUpdate = Runnable { if (sichtbar()) einplanen(namen.keys) }
@@ -2451,8 +2451,8 @@ class MainActivity : Activity() {
         if (namen.isEmpty()) inhalt.addView(zeile("Noch kein Familienmitglied gekoppelt."))
 
         val scroll = ScrollView(this).apply { addView(inhalt) }
-        val dialog = AlertDialog.Builder(this).setTitle("Hintergrundzugriff")
-            .setView(scroll).setNegativeButton("‹ Zurück", null)
+        val dialog = AlertDialog.Builder(this).setTitle(getString(R.string.family_background_access))
+            .setView(scroll).setNegativeButton("‹ " + getString(R.string.settings_back), null)
             .setPositiveButton("Alle Hintergrundzugriffe beenden", null).familienSicherAnzeigen()
         val beenden = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
         val dunkel = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
@@ -2512,7 +2512,7 @@ class MainActivity : Activity() {
                 setPadding(dp(12), dp(8), dp(12), dp(8))
             }
             val schalter = android.widget.Switch(this).apply {
-                text = "Hintergrundzugriff"
+                text = getString(R.string.family_background_access)
                 setTextColor(dunkelblau)
                 minimumHeight = dp(48)
                 contentDescription = "Hintergrundzugriff für $name"
@@ -2623,7 +2623,7 @@ class MainActivity : Activity() {
         if (!familienArchivTestVerfuegbar || !entsperrt || !appImVordergrund || !familienSeite) return
         familienEmpfangBeenden()
         if (FamilienGeraeteVertrauen(this).bestaetigtePeers().isEmpty()) {
-            status.text = "Noch kein Gerät gekoppelt"
+            status.text = getString(R.string.family_no_paired_device)
             return
         }
         val pilot = FamilienTestPilot(this)
@@ -3626,7 +3626,7 @@ class MainActivity : Activity() {
                 }
             }
 
-            val bereiche = listOf("Mit mir geteilt", "Mein Archiv", "Alle berechtigten Dokumente")
+            val bereiche = listOf(getString(R.string.family_incoming), getString(R.string.family_my_archive), "Alle berechtigten Dokumente")
             val gruppierteMappen = FamilienArchivNavigation.gruppieren(eintraege, mappen = true)
             val gruppierteKategorien = FamilienArchivNavigation.gruppieren(eintraege, mappen = false)
             val archiv = FamilienArchivNavigation.Bereich.ARCHIV
@@ -4010,7 +4010,7 @@ class MainActivity : Activity() {
         fun wiederOeffnen() = familienGeteiltMit(bereich, id, nurPeer, zurueck)
         val dialog = AlertDialog.Builder(this).setTitle(R.string.family_shared_with)
             .setView(ScrollView(this).apply { addView(inhalt) })
-            .setNegativeButton("‹ Zurück") { _, _ -> zurueck?.invoke() }
+            .setNegativeButton("‹ " + getString(R.string.settings_back)) { _, _ -> zurueck?.invoke() }
         if (bereich == FamilienBerechtigungen.Bereich.GESAMTES_ARCHIV || bereich == FamilienBerechtigungen.Bereich.KATEGORIE) {
             dialog.setPositiveButton("Weitere Freigabe") { _, _ ->
                 familienArchivFreigabeStarten(if (bereich == FamilienBerechtigungen.Bereich.GESAMTES_ARCHIV) "Alle Kategorien" else id)
@@ -4079,7 +4079,7 @@ class MainActivity : Activity() {
                                 familienDialog?.dismiss()
                                 AlertDialog.Builder(this@MainActivity).setTitle(zugriff.eintrag.titel)
                                     .setMessage(familienRechteText(zugriff.rechte))
-                                    .setPositiveButton("‹ Zurück") { _, _ -> wiederOeffnen() }.familienSicherAnzeigen()
+                                    .setPositiveButton("‹ " + getString(R.string.settings_back)) { _, _ -> wiederOeffnen() }.familienSicherAnzeigen()
                             }
                         }
                         details.addView(knopf)
@@ -4138,7 +4138,7 @@ class MainActivity : Activity() {
                     if (!startseiteAktiv) listeAktualisieren()
                     danach()
                 } else meldung("Freigabe konnte nicht geändert werden.")
-            }.setNegativeButton("‹ Zurück") { _, _ -> danach() }.familienSicherAnzeigen()
+            }.setNegativeButton("‹ " + getString(R.string.settings_back)) { _, _ -> danach() }.familienSicherAnzeigen()
     }
 
     private fun familienArchivRegelnAnzeigen(
@@ -4462,8 +4462,8 @@ class MainActivity : Activity() {
                             1 -> familienHintergrundAnzeigen(peer)
                             2 -> familienGeraetSicherheit(peer, name, datum, gesendet)
                         }
-                    }.setNegativeButton("‹ Zurück") { _, _ -> familienMehrgeraeteAnzeigen() }.familienSicherAnzeigen()
-            }.setNegativeButton("‹ Zurück", null).familienSicherAnzeigen()
+                    }.setNegativeButton("‹ " + getString(R.string.settings_back)) { _, _ -> familienMehrgeraeteAnzeigen() }.familienSicherAnzeigen()
+            }.setNegativeButton("‹ " + getString(R.string.settings_back), null).familienSicherAnzeigen()
     }
 
     private fun familienGeraetSicherheit(peer: String, name: String, datum: String, gesendet: Int) {
@@ -4488,7 +4488,7 @@ class MainActivity : Activity() {
                                     meldung(if (ok) "Gerät gesperrt." else "Sperrung fehlgeschlagen.")
                                 }
                             }.setNegativeButton(android.R.string.cancel, null).familienSicherAnzeigen()
-            }.setNegativeButton("‹ Zurück") { _, _ -> familienMehrgeraeteAnzeigen() }.familienSicherAnzeigen()
+            }.setNegativeButton("‹ " + getString(R.string.settings_back)) { _, _ -> familienMehrgeraeteAnzeigen() }.familienSicherAnzeigen()
     }
 
     private fun familienWirksameFreigabenAnzeigen(ausgewaehlt: String? = null) {
@@ -4693,7 +4693,7 @@ class MainActivity : Activity() {
             importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
         }
         AlertDialog.Builder(this)
-            .setTitle("Einladungslink einfügen")
+            .setTitle(getString(R.string.family_paste_invite))
             .setView(eingabe)
             .setPositiveButton("Prüfen") { _, _ ->
                 if (entsperrt && appImVordergrund) {
@@ -5572,7 +5572,7 @@ class MainActivity : Activity() {
         // NEU: OCR starten
 
         ocrButton = dunkelblauerButton(
-            "🔍 PDF-TEXTE ERKENNEN"
+            getString(R.string.archive_recognize_pdf_text)
         ) {
             ocrFuerAlleStarten(kategorie)
         }

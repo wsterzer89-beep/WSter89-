@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="family_home">Моя семья</string>
+    <string name="family_my_archive">Мой архив</string>
+    <string name="family_my_archive_info">Просмотр, сканирование и импорт документов</string>
+    <string name="family_incoming">Доступно мне</string>
+    <string name="family_incoming_info">Открыть архив члена семьи</string>
+    <string name="family_members">Члены моей семьи</string>
+    <string name="family_members_info">Управлять именами и сопряжением устройств</string>
+    <string name="family_add_member">Добавить члена семьи</string>
+    <string name="family_add_member_info">Создать или принять приглашение</string>
+    <string name="family_create_invite">Создать приглашение</string>
+    <string name="family_paste_invite">Вставить ссылку-приглашение</string>
+    <string name="family_security">Настройки и безопасность</string>
+    <string name="family_security_info">Доступность Wi-Fi и блокировка устройств</string>
+    <string name="family_serve_archive_again">Снова открыть доступ к архиву по Wi-Fi</string>
+    <string name="family_background_access">Фоновый доступ</string>
+    <string name="family_lock_all_devices">Заблокировать все устройства семьи</string>
+    <string name="family_no_paired_device">Пока нет сопряжённых устройств</string>
+    <string name="family_pick_paired_device">Выберите сопряжённое устройство семьи.</string>
+    <string name="archive_recognize_pdf_text">🔍 РАСПОЗНАТЬ ТЕКСТ PDF</string>
+    <string name="family_refresh_shares">Обновить общий доступ</string>
+    <string name="family_open_archive">Открыть архив</string>
+    <string name="family_view_last_snapshot">Просмотреть последний список</string>
+    <string name="backup_status">Последняя успешная копия: %1$s\nРазмер: %2$s\nАвтоматическое копирование: %3$s</string>
+    <string name="backup_last_failed">Последняя попытка не удалась.</string>
+    <string name="backup_key_save_failed">Не удалось сохранить ключ.</string>
+    <string name="backup_restore_invalid_key">Неверный формат ключа восстановления.</string>
+    <string name="backup_restore_invalid_file">Этот файл не является поддерживаемой копией DokumentenPilot.</string>
+    <string name="backup_restore_bad_proof">Ключ не подходит к копии или начало файла повреждено.</string>
+    <string name="backup_restore_corrupt">Файл копии повреждён. В архив ничего не добавлено.</string>
+    <string name="backup_restore_incomplete">Файл копии неполный. В архив ничего не добавлено.</string>
+    <string name="backup_restore_no_space">Недостаточно места для восстановления копии.</string>
+    <string name="backup_restore_canceled">Восстановление отменено. Архив не изменён.</string>
+</resources>

@@ -63,7 +63,7 @@ internal class SicherungOberflaeche(
     fun menue() {
         if (!entsperrt() || lauf != null) return
         val status = prefs.lesen("erfolg")?.split('|')
-        val datum = status?.getOrNull(0)?.toLongOrNull()?.let { DateFormat.getDateTimeInstance().format(Date(it)) } ?: "–"
+        val datum = status?.getOrNull(0)?.toLongOrNull()?.let { DateFormat.getDateTimeInstance(DateFormat.DEFAULT, DateFormat.DEFAULT, app.resources.configuration.locales[0]).format(Date(it)) } ?: "–"
         val bytes = status?.getOrNull(1)?.toLongOrNull()?.let { android.text.format.Formatter.formatFileSize(app, it) } ?: "–"
         val auto = when (prefs.lesen("intervall")) {
             "1" -> app.getString(R.string.backup_daily)
@@ -71,8 +71,8 @@ internal class SicherungOberflaeche(
             "30" -> app.getString(R.string.backup_monthly)
             else -> app.getString(R.string.backup_off)
         }
-        val text = "Letzte erfolgreiche Sicherung: $datum\nGröße: $bytes\nAutomatische Datensicherung: $auto" +
-            if (prefs.lesen("fehler") == "1") "\nDer letzte Versuch ist fehlgeschlagen." else ""
+        val text = app.getString(R.string.backup_status, datum, bytes, auto) +
+            if (prefs.lesen("fehler") == "1") "\n" + app.getString(R.string.backup_last_failed) else ""
         val layout = LinearLayout(app).apply {
             orientation = LinearLayout.VERTICAL
             val rand = (20 * resources.displayMetrics.density).toInt()
@@ -117,7 +117,7 @@ internal class SicherungOberflaeche(
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(if (vorhanden == null) app.getString(R.string.backup_saved_separately) else app.getString(R.string.home_next)) { _, _ ->
                 if (!entsperrt()) return@setPositiveButton
-                if (vorhanden == null && !prefs.speichern("schluessel", code)) meldung("Schlüssel konnte nicht gespeichert werden.")
+                if (vorhanden == null && !prefs.speichern("schluessel", code)) meldung(app.getString(R.string.backup_key_save_failed))
                 else danach()
             }.create()
         fenster.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -380,22 +380,22 @@ internal class SicherungOberflaeche(
     }
 
     private fun wiederherstellungsfehler(fehler: Throwable): String = when (fehler) {
-        is InterruptedIOException -> "Wiederherstellung abgebrochen. Das Archiv bleibt erhalten."
+        is InterruptedIOException -> app.getString(R.string.backup_restore_canceled)
         is SicherungQuelle.ZugriffFehler ->
             "Die Sicherungsdatei konnte nicht gelesen werden. Wähle die Datei erneut und prüfe den Speicheranbieter."
         is ArchivSicherung.ZielSchluesselFehler ->
             "Der lokale Archivschlüssel konnte nicht geöffnet oder eingerichtet werden. Entsperre die App erneut."
         is SicherungFormat.Fehler -> when (fehler.problem) {
-            SicherungFormat.Problem.SCHLUESSELFORMAT -> "Der Wiederherstellungsschlüssel hat ein ungültiges Format."
-            SicherungFormat.Problem.DATEIFORMAT -> "Die Datei ist keine unterstützte DokumentenPilot-Sicherung."
+            SicherungFormat.Problem.SCHLUESSELFORMAT -> app.getString(R.string.backup_restore_invalid_key)
+            SicherungFormat.Problem.DATEIFORMAT -> app.getString(R.string.backup_restore_invalid_file)
             SicherungFormat.Problem.ERSTER_NACHWEIS ->
-                "Der Wiederherstellungsschlüssel passt nicht zur Sicherung oder der Dateianfang ist beschädigt."
-            SicherungFormat.Problem.INTEGRITAET -> "Die Sicherungsdatei ist beschädigt. Das Archiv wurde nicht ergänzt."
+                app.getString(R.string.backup_restore_bad_proof)
+            SicherungFormat.Problem.INTEGRITAET -> app.getString(R.string.backup_restore_corrupt)
         }
-        is java.io.EOFException -> "Die Sicherungsdatei ist unvollständig. Das Archiv wurde nicht ergänzt."
+        is java.io.EOFException -> app.getString(R.string.backup_restore_incomplete)
         else -> if (generateSequence(fehler) { it.cause }.any {
                 it is android.system.ErrnoException && it.errno == android.system.OsConstants.ENOSPC
-            }) "Der freie Speicher reicht für die Wiederherstellung nicht aus."
+            }) app.getString(R.string.backup_restore_no_space)
             else "Wiederherstellung fehlgeschlagen. Prüfe die Sicherungsdatei und den freien Gerätespeicher."
     }
 
