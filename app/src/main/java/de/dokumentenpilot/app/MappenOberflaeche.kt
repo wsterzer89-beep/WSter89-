@@ -705,7 +705,7 @@ internal class MappenOberflaeche(
             AlertDialog.Builder(activity)
                 .setTitle(activity.getString(R.string.ui_text_025))
                 .setItems(
-                    (listOf("📄 Alle Dokumente") + ordner.map { "📁 $it" }).toTypedArray()
+                    (listOf("📄 " + activity.getString(R.string.family_all_documents)) + ordner.map { "📁 $it" }).toTypedArray()
                 ) { _, position ->
                     if (position == 0) {
                         alleDokumenteHinzufuegen(mappe)

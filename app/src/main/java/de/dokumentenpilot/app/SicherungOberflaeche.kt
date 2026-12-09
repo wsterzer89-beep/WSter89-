@@ -63,36 +63,36 @@ internal class SicherungOberflaeche(
     fun menue() {
         if (!entsperrt() || lauf != null) return
         val status = prefs.lesen("erfolg")?.split('|')
-        val datum = status?.getOrNull(0)?.toLongOrNull()?.let { DateFormat.getDateTimeInstance().format(Date(it)) } ?: "–"
+        val datum = status?.getOrNull(0)?.toLongOrNull()?.let { DateFormat.getDateTimeInstance(DateFormat.DEFAULT, DateFormat.DEFAULT, app.resources.configuration.locales[0]).format(Date(it)) } ?: "–"
         val bytes = status?.getOrNull(1)?.toLongOrNull()?.let { android.text.format.Formatter.formatFileSize(app, it) } ?: "–"
         val auto = when (prefs.lesen("intervall")) {
-            "1" -> "Täglich"
-            "7" -> "Wöchentlich"
-            "30" -> "Monatlich"
-            else -> "Aus"
+            "1" -> app.getString(R.string.backup_daily)
+            "7" -> app.getString(R.string.backup_weekly)
+            "30" -> app.getString(R.string.backup_monthly)
+            else -> app.getString(R.string.backup_off)
         }
-        val text = "Letzte erfolgreiche Sicherung: $datum\nGröße: $bytes\nAutomatische Datensicherung: $auto" +
-            if (prefs.lesen("fehler") == "1") "\nDer letzte Versuch ist fehlgeschlagen." else ""
+        val text = app.getString(R.string.backup_status, datum, bytes, auto) +
+            if (prefs.lesen("fehler") == "1") "\n" + app.getString(R.string.backup_last_failed) else ""
         val layout = LinearLayout(app).apply {
             orientation = LinearLayout.VERTICAL
             val rand = (20 * resources.displayMetrics.density).toInt()
             setPadding(rand, rand / 2, rand, rand / 2)
             addView(TextView(app).apply { this.text = text })
         }
-        val fenster = AlertDialog.Builder(app).setTitle("Datensicherung & Wiederherstellung").setView(layout)
+        val fenster = AlertDialog.Builder(app).setTitle(app.getString(R.string.backup_restore_title)).setView(layout)
             .setNegativeButton(android.R.string.cancel, null).create()
         fun aktion(text: String, block: () -> Unit) {
             layout.addView(button(text) { fenster.dismiss(); block() })
         }
-        aktion("Datensicherung erstellen") { mitSchluessel {
+        aktion(app.getString(R.string.backup_create)) { mitSchluessel {
             app.startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "application/octet-stream"
                 putExtra(Intent.EXTRA_TITLE, dateiname())
             }, MANUELL)
         } }
-        aktion("Automatische Datensicherung") { automatischeEinstellungen() }
-        aktion("Archiv wiederherstellen") {
+        aktion(app.getString(R.string.backup_automatic)) { automatischeEinstellungen() }
+        aktion(app.getString(R.string.backup_restore_archive)) {
             if (FamilienGeraeteVertrauen(app).bestaetigtePeers().isNotEmpty()) {
                 meldung("Wiederherstellung ist nur ohne gekoppelte Familiengeräte möglich. Dadurch erhalten vorhandene Freigaben keinen Zugriff auf importierte Unterlagen.")
             } else {
@@ -103,7 +103,7 @@ internal class SicherungOberflaeche(
                 }, WIEDERHERSTELLEN)
             }
         }
-        aktion("Wiederherstellungsschlüssel verwalten") { mitSchluessel {} }
+        aktion(app.getString(R.string.backup_manage_key)) { mitSchluessel {} }
         fenster.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         anzeigen(fenster)
     }
@@ -111,13 +111,13 @@ internal class SicherungOberflaeche(
     private fun mitSchluessel(danach: () -> Unit) {
         val vorhanden = prefs.lesen("schluessel")
         val code = vorhanden ?: SicherungFormat.neuerSchluessel()
-        val fenster = AlertDialog.Builder(app).setTitle("Wiederherstellungsschlüssel")
+        val fenster = AlertDialog.Builder(app).setTitle(app.getString(R.string.backup_recovery_key))
             .setMessage("$code\n\nBewahre den Schlüssel getrennt vom Handy auf. Du benötigst die Sicherungsdatei und diesen Schlüssel. Ohne Schlüssel ist keine Entschlüsselung möglich. DokumentenPilot kann einen verlorenen Schlüssel nicht zurücksetzen. Das Google-Konto allein reicht nicht aus.")
-            .setNeutralButton("Schlüssel kopieren", null)
+            .setNeutralButton(app.getString(R.string.backup_copy_key), null)
             .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(if (vorhanden == null) "Getrennt aufbewahrt" else "Weiter") { _, _ ->
+            .setPositiveButton(if (vorhanden == null) app.getString(R.string.backup_saved_separately) else app.getString(R.string.home_next)) { _, _ ->
                 if (!entsperrt()) return@setPositiveButton
-                if (vorhanden == null && !prefs.speichern("schluessel", code)) meldung("Schlüssel konnte nicht gespeichert werden.")
+                if (vorhanden == null && !prefs.speichern("schluessel", code)) meldung(app.getString(R.string.backup_key_save_failed))
                 else danach()
             }.create()
         fenster.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -125,21 +125,21 @@ internal class SicherungOberflaeche(
         fenster.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
             if (!entsperrt()) return@setOnClickListener
             val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)
-            val clip = android.content.ClipData.newPlainText("Wiederherstellungsschlüssel", code)
+            val clip = android.content.ClipData.newPlainText(app.getString(R.string.backup_recovery_key), code)
             clip.description.extras = android.os.PersistableBundle().apply {
                 putBoolean("android.content.extra.IS_SENSITIVE", true)
             }
             clipboard.setPrimaryClip(clip)
-            if (android.os.Build.VERSION.SDK_INT < 33) meldung("Schlüssel kopiert.")
+            if (android.os.Build.VERSION.SDK_INT < 33) meldung(app.getString(R.string.backup_key_copied))
         }
     }
 
     private fun automatischeEinstellungen() {
         mitSchluessel {
             val layout = LinearLayout(app).apply { orientation = LinearLayout.VERTICAL }
-            val wlan = CheckBox(app).apply { text = "Nur über WLAN"; isChecked = prefs.lesen("wlan") == "1" }
-            val laden = CheckBox(app).apply { text = "Nur während des Ladens"; isChecked = prefs.lesen("laden") == "1" }
-            val intervalle = listOf("Aus", "Täglich", "Wöchentlich", "Monatlich")
+            val wlan = CheckBox(app).apply { text = app.getString(R.string.backup_wifi_only); isChecked = prefs.lesen("wlan") == "1" }
+            val laden = CheckBox(app).apply { text = app.getString(R.string.backup_charging_only); isChecked = prefs.lesen("laden") == "1" }
+            val intervalle = listOf(app.getString(R.string.backup_off), app.getString(R.string.backup_daily), app.getString(R.string.backup_weekly), app.getString(R.string.backup_monthly))
             val tage = listOf("0", "1", "7", "30")
             val wahl = android.widget.Spinner(app).apply {
                 adapter = android.widget.ArrayAdapter(app, android.R.layout.simple_spinner_dropdown_item, intervalle)
@@ -151,9 +151,9 @@ internal class SicherungOberflaeche(
             layout.addView(wahl)
             layout.addView(wlan)
             layout.addView(laden)
-            dialog(AlertDialog.Builder(app).setTitle("Automatische Datensicherung").setView(layout)
+            dialog(AlertDialog.Builder(app).setTitle(app.getString(R.string.backup_automatic)).setView(layout)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton("Speichern") { _, _ ->
+                .setPositiveButton(R.string.ui_text_004) { _, _ ->
                     val tageWahl = tage[wahl.selectedItemPosition]
                     if (tageWahl == "0") {
                         val alt = prefs.lesen("ordner")?.let(Uri::parse)
@@ -278,7 +278,7 @@ internal class SicherungOberflaeche(
 
     private fun exportieren(basis: Uri, automatisch: Boolean) {
         val code = prefs.lesen("schluessel") ?: return
-        arbeiten("Datensicherung wird geschrieben und geprüft", { pruefen ->
+        arbeiten(app.getString(R.string.backup_writing), { pruefen ->
             var neu: Uri? = null
             try {
                 val statusPruefen: (Int, Int) -> Unit = { erledigt, gesamt ->
@@ -316,12 +316,12 @@ internal class SicherungOberflaeche(
                 if (e !is InterruptedIOException) runCatching { prefs.speichern("fehler", "1") }
                 throw e
             }
-        }) { meldung("Datensicherung geschrieben und geprüft.") }
+        }) { meldung(app.getString(R.string.backup_written)) }
     }
 
     private fun schluesselEingeben(uri: Uri) {
         val feld = EditText(app).apply {
-            hint = "Wiederherstellungsschlüssel"
+            hint = app.getString(R.string.backup_recovery_key)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setSingleLine()
             importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
@@ -330,7 +330,7 @@ internal class SicherungOberflaeche(
             if (!entsperrt()) return
             feld.text.clear()
             wiederherstellungsUri = null
-            arbeiten("Sicherung und aktuelle Archivdokumente werden geprüft", { pruefen ->
+            arbeiten(app.getString(R.string.backup_checking), { pruefen ->
                 SicherungQuelle.lesen(resolver, uri) { ein, laenge ->
                     var letzterStand = -1
                     val fortschritt = SicherungQuelle.Fortschritt(ein) { bytes ->
@@ -348,11 +348,11 @@ internal class SicherungOberflaeche(
                 }
             }, ::wiederherstellungsfehler, ::vorschau)
         }
-        val builder = AlertDialog.Builder(app).setTitle("Archiv wiederherstellen").setView(feld)
+        val builder = AlertDialog.Builder(app).setTitle(app.getString(R.string.backup_restore_archive)).setView(feld)
             .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton("Sicherungsdatei prüfen", null)
+            .setPositiveButton(app.getString(R.string.backup_check_file), null)
         if (prefs.vorhanden("schluessel")) {
-            builder.setNeutralButton("Gespeicherten Schlüssel verwenden") { _, _ ->
+            builder.setNeutralButton(app.getString(R.string.backup_use_saved_key)) { _, _ ->
                 if (!entsperrt()) return@setNeutralButton
                 val code = runCatching { prefs.lesen("schluessel") }.getOrNull()
                 if (code.isNullOrBlank()) meldung("Der gespeicherte Schlüssel ist nicht verfügbar. Gib den Schlüssel dieser Sicherung ein.")
@@ -380,35 +380,35 @@ internal class SicherungOberflaeche(
     }
 
     private fun wiederherstellungsfehler(fehler: Throwable): String = when (fehler) {
-        is InterruptedIOException -> "Wiederherstellung abgebrochen. Das Archiv bleibt erhalten."
+        is InterruptedIOException -> app.getString(R.string.backup_restore_canceled)
         is SicherungQuelle.ZugriffFehler ->
             "Die Sicherungsdatei konnte nicht gelesen werden. Wähle die Datei erneut und prüfe den Speicheranbieter."
         is ArchivSicherung.ZielSchluesselFehler ->
             "Der lokale Archivschlüssel konnte nicht geöffnet oder eingerichtet werden. Entsperre die App erneut."
         is SicherungFormat.Fehler -> when (fehler.problem) {
-            SicherungFormat.Problem.SCHLUESSELFORMAT -> "Der Wiederherstellungsschlüssel hat ein ungültiges Format."
-            SicherungFormat.Problem.DATEIFORMAT -> "Die Datei ist keine unterstützte DokumentenPilot-Sicherung."
+            SicherungFormat.Problem.SCHLUESSELFORMAT -> app.getString(R.string.backup_restore_invalid_key)
+            SicherungFormat.Problem.DATEIFORMAT -> app.getString(R.string.backup_restore_invalid_file)
             SicherungFormat.Problem.ERSTER_NACHWEIS ->
-                "Der Wiederherstellungsschlüssel passt nicht zur Sicherung oder der Dateianfang ist beschädigt."
-            SicherungFormat.Problem.INTEGRITAET -> "Die Sicherungsdatei ist beschädigt. Das Archiv wurde nicht ergänzt."
+                app.getString(R.string.backup_restore_bad_proof)
+            SicherungFormat.Problem.INTEGRITAET -> app.getString(R.string.backup_restore_corrupt)
         }
-        is java.io.EOFException -> "Die Sicherungsdatei ist unvollständig. Das Archiv wurde nicht ergänzt."
+        is java.io.EOFException -> app.getString(R.string.backup_restore_incomplete)
         else -> if (generateSequence(fehler) { it.cause }.any {
                 it is android.system.ErrnoException && it.errno == android.system.OsConstants.ENOSPC
-            }) "Der freie Speicher reicht für die Wiederherstellung nicht aus."
+            }) app.getString(R.string.backup_restore_no_space)
             else "Wiederherstellung fehlgeschlagen. Prüfe die Sicherungsdatei und den freien Gerätespeicher."
     }
 
     private fun vorschau(neu: ArchivSicherung.Plan) {
         plan = neu
-        val fenster = AlertDialog.Builder(app).setTitle("Wiederherstellung bestätigen")
+        val fenster = AlertDialog.Builder(app).setTitle(app.getString(R.string.backup_confirm_restore))
             .setMessage("${neu.neu.size} neue Dokumente und ${neu.neueMappen.size} Mappen werden hinzugefügt. " +
                 "${neu.duplikate} Dokumente sind bereits vorhanden. Bestehende Dokumente behalten Titel, Notizen und Kategorien.")
             .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton("Archiv ergänzen") { _, _ ->
+            .setPositiveButton(app.getString(R.string.backup_add_to_archive)) { _, _ ->
                 plan = null
                 if (!entsperrt()) { neu.close(); return@setPositiveButton }
-                arbeiten("Archiv wird wiederhergestellt", { pruefen ->
+                arbeiten(app.getString(R.string.backup_restoring), { pruefen ->
                     neu.use { daten.uebernehmen(it, pruefen) { pruefen(0, 0) } }
                 }, ::wiederherstellungsfehler) {
                     aktualisieren()
@@ -436,7 +436,7 @@ internal class SicherungOberflaeche(
         lauf = abbruch
         val balken = ProgressBar(app, null, android.R.attr.progressBarStyleHorizontal).apply { isIndeterminate = true }
         val fenster = AlertDialog.Builder(app).setTitle(titel).setView(balken).setCancelable(false)
-            .setNegativeButton("Abbrechen", null).create()
+            .setNegativeButton(R.string.settings_cancel, null).create()
         fenster.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         anzeigen(fenster)
         fenster.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
@@ -460,9 +460,9 @@ internal class SicherungOberflaeche(
                 val vorbereitet = result.getOrNull() as? ArchivSicherung.Plan
                 if (!entsperrt() || abbruch.get() && vorbereitet != null) {
                     vorbereitet?.let { worker.execute { it.close() } }
-                    if (entsperrt()) meldung("Sicherungsvorgang beendet.")
+                    if (entsperrt()) meldung(app.getString(R.string.backup_finished))
                 } else result.fold(fertig) {
-                    meldung(fehlertext?.invoke(it) ?: if (it is InterruptedIOException) "Sicherungsvorgang abgebrochen."
+                    meldung(fehlertext?.invoke(it) ?: if (it is InterruptedIOException) app.getString(R.string.backup_canceled)
                     else "Datensicherung fehlgeschlagen. Prüfe den Speicherzugriff und den freien Speicherplatz.")
                 }
             }

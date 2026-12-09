@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="family_home">Ailem</string>
+    <string name="family_my_archive">Arşivim</string>
+    <string name="family_my_archive_info">Belgeleri görüntüleyin, tarayın ve içe aktarın</string>
+    <string name="family_incoming">Benimle paylaşılanlar</string>
+    <string name="family_incoming_info">Bir aile üyesinin arşivini açın</string>
+    <string name="family_members">Aile üyelerim</string>
+    <string name="family_members_info">Cihaz adlarını ve eşleştirmeleri yönetin</string>
+    <string name="family_add_member">Aile üyesi ekle</string>
+    <string name="family_add_member_info">Davet oluşturun veya kabul edin</string>
+    <string name="family_create_invite">Davet oluştur</string>
+    <string name="family_paste_invite">Davet bağlantısını yapıştır</string>
+    <string name="family_security">Ayarlar ve güvenlik</string>
+    <string name="family_security_info">Wi-Fi kullanılabilirliği ve cihaz kilidi</string>
+    <string name="family_serve_archive_again">Arşivi Wi-Fi üzerinden yeniden erişime aç</string>
+    <string name="family_background_access">Arka planda erişim</string>
+    <string name="family_lock_all_devices">Tüm aile cihazlarını kilitle</string>
+    <string name="family_no_paired_device">Henüz eşleştirilmiş cihaz yok</string>
+    <string name="family_pick_paired_device">Eşleştirilmiş bir aile cihazı seçin.</string>
+    <string name="archive_recognize_pdf_text">🔍 PDF METNİNİ TANI</string>
+    <string name="family_refresh_shares">Paylaşımları yenile</string>
+    <string name="family_open_archive">Arşivi aç</string>
+    <string name="family_view_last_snapshot">Переглянути останній синхронізований список</string>
+    <string name="backup_status">Son başarılı yedekleme: %1$s\nBoyut: %2$s\nOtomatik yedekleme: %3$s</string>
+    <string name="backup_last_failed">Son deneme başarısız oldu.</string>
+    <string name="backup_key_save_failed">Anahtar kaydedilemedi.</string>
+    <string name="backup_restore_invalid_key">Kurtarma anahtarının biçimi geçersiz.</string>
+    <string name="backup_restore_invalid_file">Bu dosya desteklenen bir DokumentenPilot yedeği değil.</string>
+    <string name="backup_restore_bad_proof">Kurtarma anahtarı yedekle eşleşmiyor veya dosyanın başlangıcı bozuk.</string>
+    <string name="backup_restore_corrupt">Yedek dosyası bozuk. Arşive hiçbir şey eklenmedi.</string>
+    <string name="backup_restore_incomplete">Yedek dosyası eksik. Arşive hiçbir şey eklenmedi.</string>
+    <string name="backup_restore_no_space">Yedeği geri yüklemek için yeterli boş alan yok.</string>
+    <string name="backup_restore_canceled">Geri yükleme iptal edildi. Arşiv değişmedi.</string>
+</resources>

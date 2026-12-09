@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="family_home">My family</string>
+    <string name="family_my_archive">My archive</string>
+    <string name="family_my_archive_info">View, scan and import documents</string>
+    <string name="family_incoming">Shared with me</string>
+    <string name="family_incoming_info">Open a family member’s archive</string>
+    <string name="family_members">My family members</string>
+    <string name="family_members_info">Manage device names and pairings</string>
+    <string name="family_add_member">Add a family member</string>
+    <string name="family_add_member_info">Create or accept an invitation</string>
+    <string name="family_create_invite">Create invitation</string>
+    <string name="family_paste_invite">Paste invitation link</string>
+    <string name="family_security">Settings and security</string>
+    <string name="family_security_info">Wi-Fi availability and device lock</string>
+    <string name="family_serve_archive_again">Make archive available on Wi-Fi again</string>
+    <string name="family_background_access">Background access</string>
+    <string name="family_lock_all_devices">Lock all family devices</string>
+    <string name="family_no_paired_device">No devices paired yet</string>
+    <string name="family_pick_paired_device">Choose a paired family device.</string>
+    <string name="archive_recognize_pdf_text">🔍 RECOGNIZE PDF TEXT</string>
+    <string name="family_refresh_shares">Refresh shares</string>
+    <string name="family_open_archive">Open archive</string>
+    <string name="family_view_last_snapshot">View last synced list</string>
+    <string name="backup_status">Last successful backup: %1$s\nSize: %2$s\nAutomatic backup: %3$s</string>
+    <string name="backup_last_failed">The last attempt failed.</string>
+    <string name="backup_key_save_failed">Could not save the key.</string>
+    <string name="backup_restore_invalid_key">The recovery key has an invalid format.</string>
+    <string name="backup_restore_invalid_file">This file is not a supported DokumentenPilot backup.</string>
+    <string name="backup_restore_bad_proof">The recovery key does not match this backup, or the start of the file is damaged.</string>
+    <string name="backup_restore_corrupt">The backup file is damaged. Nothing was added to the archive.</string>
+    <string name="backup_restore_incomplete">The backup file is incomplete. Nothing was added to the archive.</string>
+    <string name="backup_restore_no_space">There is not enough free storage to restore the backup.</string>
+    <string name="backup_restore_canceled">Restore canceled. The archive is unchanged.</string>
+</resources>

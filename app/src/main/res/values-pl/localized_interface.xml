@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="family_home">Moja rodzina</string>
+    <string name="family_my_archive">Moje archiwum</string>
+    <string name="family_my_archive_info">Przeglądaj, skanuj i importuj dokumenty</string>
+    <string name="family_incoming">Udostępnione mi</string>
+    <string name="family_incoming_info">Otwórz archiwum członka rodziny</string>
+    <string name="family_members">Członkowie mojej rodziny</string>
+    <string name="family_members_info">Zarządzaj nazwami i parowaniem urządzeń</string>
+    <string name="family_add_member">Dodaj członka rodziny</string>
+    <string name="family_add_member_info">Utwórz lub zaakceptuj zaproszenie</string>
+    <string name="family_create_invite">Utwórz zaproszenie</string>
+    <string name="family_paste_invite">Wklej link z zaproszeniem</string>
+    <string name="family_security">Ustawienia i bezpieczeństwo</string>
+    <string name="family_security_info">Dostępność Wi-Fi i blokada urządzeń</string>
+    <string name="family_serve_archive_again">Ponownie udostępnij archiwum przez Wi-Fi</string>
+    <string name="family_background_access">Dostęp w tle</string>
+    <string name="family_lock_all_devices">Zablokuj wszystkie urządzenia rodzinne</string>
+    <string name="family_no_paired_device">Nie sparowano jeszcze żadnego urządzenia</string>
+    <string name="family_pick_paired_device">Wybierz sparowane urządzenie rodzinne.</string>
+    <string name="archive_recognize_pdf_text">🔍 ROZPOZNAJ TEKST W PDF</string>
+    <string name="family_refresh_shares">Odśwież udostępnienia</string>
+    <string name="family_open_archive">Otwórz archiwum</string>
+    <string name="family_view_last_snapshot">Pokaż ostatnią zsynchronizowaną listę</string>
+    <string name="backup_status">Ostatnia udana kopia: %1$s\nRozmiar: %2$s\nAutomatyczna kopia: %3$s</string>
+    <string name="backup_last_failed">Ostatnia próba nie powiodła się.</string>
+    <string name="backup_key_save_failed">Nie można zapisać klucza.</string>
+    <string name="backup_restore_invalid_key">Format klucza odzyskiwania jest nieprawidłowy.</string>
+    <string name="backup_restore_invalid_file">Ten plik nie jest obsługiwaną kopią DokumentenPilot.</string>
+    <string name="backup_restore_bad_proof">Klucz nie pasuje do kopii lub początek pliku jest uszkodzony.</string>
+    <string name="backup_restore_corrupt">Plik kopii jest uszkodzony. Nic nie dodano do archiwum.</string>
+    <string name="backup_restore_incomplete">Plik kopii jest niekompletny. Nic nie dodano do archiwum.</string>
+    <string name="backup_restore_no_space">Za mało wolnego miejsca, aby przywrócić kopię.</string>
+    <string name="backup_restore_canceled">Anulowano przywracanie. Archiwum pozostaje bez zmian.</string>
+</resources>

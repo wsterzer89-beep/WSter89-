@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="family_home">Meine Familie</string>
+    <string name="family_my_archive">Mein Archiv</string>
+    <string name="family_my_archive_info">Dokumente ansehen, scannen und importieren</string>
+    <string name="family_incoming">Mit mir geteilt</string>
+    <string name="family_incoming_info">Archiv eines Familienmitglieds öffnen</string>
+    <string name="family_members">Meine Familienmitglieder</string>
+    <string name="family_members_info">Gerätenamen und Kopplungen verwalten</string>
+    <string name="family_add_member">Familienmitglied hinzufügen</string>
+    <string name="family_add_member_info">Einladung erstellen oder annehmen</string>
+    <string name="family_create_invite">Einladung erstellen</string>
+    <string name="family_paste_invite">Einladungslink einfügen</string>
+    <string name="family_security">Einstellungen und Sicherheit</string>
+    <string name="family_security_info">WLAN-Verfügbarkeit und Gerätesperre</string>
+    <string name="family_serve_archive_again">Archiv im WLAN erneut bereitstellen</string>
+    <string name="family_background_access">Hintergrundzugriff</string>
+    <string name="family_lock_all_devices">Alle Familiengeräte sperren</string>
+    <string name="family_no_paired_device">Noch kein Gerät gekoppelt</string>
+    <string name="family_pick_paired_device">Wähle ein gekoppeltes Familiengerät.</string>
+    <string name="archive_recognize_pdf_text">🔍 PDF-TEXTE ERKENNEN</string>
+    <string name="family_refresh_shares">Freigaben aktualisieren</string>
+    <string name="family_open_archive">Archiv öffnen</string>
+    <string name="family_view_last_snapshot">Letzten Bestand ansehen</string>
+    <string name="backup_status">Letzte erfolgreiche Sicherung: %1$s\nGröße: %2$s\nAutomatische Datensicherung: %3$s</string>
+    <string name="backup_last_failed">Der letzte Versuch ist fehlgeschlagen.</string>
+    <string name="backup_key_save_failed">Schlüssel konnte nicht gespeichert werden.</string>
+    <string name="backup_restore_invalid_key">Der Wiederherstellungsschlüssel hat ein ungültiges Format.</string>
+    <string name="backup_restore_invalid_file">Die Datei ist keine unterstützte DokumentenPilot-Sicherung.</string>
+    <string name="backup_restore_bad_proof">Der Wiederherstellungsschlüssel passt nicht zur Sicherung oder der Dateianfang ist beschädigt.</string>
+    <string name="backup_restore_corrupt">Die Sicherungsdatei ist beschädigt. Das Archiv wurde nicht ergänzt.</string>
+    <string name="backup_restore_incomplete">Die Sicherungsdatei ist unvollständig. Das Archiv wurde nicht ergänzt.</string>
+    <string name="backup_restore_no_space">Der freie Speicher reicht für die Wiederherstellung nicht aus.</string>
+    <string name="backup_restore_canceled">Wiederherstellung abgebrochen. Das Archiv bleibt erhalten.</string>
+</resources>

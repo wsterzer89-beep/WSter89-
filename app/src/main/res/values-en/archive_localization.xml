@@ -5,4 +5,31 @@
         <item quantity="other">%1$d documents</item>
     </plurals>
     <string name="folder_documents_added">Added: %1$s</string>
+    <string name="family_share_document">Share with family</string>
+    <string name="family_shared_with">Shared with</string>
+    <string name="backup_restore_title">Backup &amp; restore</string>
+    <string name="backup_restore_archive">Restore archive</string>
+    <string name="backup_key_copied">Key copied.</string>
+    <string name="backup_create">Create backup</string>
+    <string name="backup_manage_key">Manage recovery key</string>
+    <string name="backup_recovery_key">Recovery key</string>
+    <string name="backup_copy_key">Copy key</string>
+    <string name="backup_saved_separately">Stored separately</string>
+    <string name="backup_automatic">Automatic backup</string>
+    <string name="backup_off">Off</string>
+    <string name="backup_daily">Daily</string>
+    <string name="backup_weekly">Weekly</string>
+    <string name="backup_monthly">Monthly</string>
+    <string name="backup_wifi_only">Wi-Fi only</string>
+    <string name="backup_charging_only">Only while charging</string>
+    <string name="backup_check_file">Verify backup file</string>
+    <string name="backup_use_saved_key">Use saved key</string>
+    <string name="backup_confirm_restore">Confirm restore</string>
+    <string name="backup_add_to_archive">Add to archive</string>
+    <string name="backup_writing">Writing and verifying backup</string>
+    <string name="backup_written">Backup written and verified.</string>
+    <string name="backup_checking">Checking backup and existing archive documents</string>
+    <string name="backup_restoring">Restoring archive</string>
+    <string name="backup_canceled">Backup canceled.</string>
+    <string name="backup_finished">Backup operation ended.</string>
 </resources>

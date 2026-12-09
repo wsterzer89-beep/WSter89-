@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="family_home">Моя сім’я</string>
+    <string name="family_my_archive">Мій архів</string>
+    <string name="family_my_archive_info">Переглядайте, скануйте й імпортуйте документи</string>
+    <string name="family_incoming">Надано мені доступ</string>
+    <string name="family_incoming_info">Відкрити архів члена сім’ї</string>
+    <string name="family_members">Члени моєї сім’ї</string>
+    <string name="family_members_info">Керуйте назвами й з’єднаннями пристроїв</string>
+    <string name="family_add_member">Додати члена сім’ї</string>
+    <string name="family_add_member_info">Створити або прийняти запрошення</string>
+    <string name="family_create_invite">Створити запрошення</string>
+    <string name="family_paste_invite">Вставити посилання-запрошення</string>
+    <string name="family_security">Налаштування й безпека</string>
+    <string name="family_security_info">Доступність Wi-Fi й блокування пристроїв</string>
+    <string name="family_serve_archive_again">Знову надати доступ до архіву через Wi-Fi</string>
+    <string name="family_background_access">Фоновий доступ</string>
+    <string name="family_lock_all_devices">Заблокувати всі сімейні пристрої</string>
+    <string name="family_no_paired_device">Ще немає з’єднаних пристроїв</string>
+    <string name="family_pick_paired_device">Виберіть з’єднаний сімейний пристрій.</string>
+    <string name="archive_recognize_pdf_text">🔍 РОЗПІЗНАТИ ТЕКСТ PDF</string>
+    <string name="family_refresh_shares">Оновити спільний доступ</string>
+    <string name="family_open_archive">Відкрити архів</string>
+    <string name="family_view_last_snapshot">Son eşitlenen listeyi görüntüle</string>
+    <string name="backup_status">Остання успішна копія: %1$s\nРозмір: %2$s\nАвтоматичне копіювання: %3$s</string>
+    <string name="backup_last_failed">Остання спроба не вдалася.</string>
+    <string name="backup_key_save_failed">Не вдалося зберегти ключ.</string>
+    <string name="backup_restore_invalid_key">Неправильний формат ключа відновлення.</string>
+    <string name="backup_restore_invalid_file">Цей файл не є підтримуваною копією DokumentenPilot.</string>
+    <string name="backup_restore_bad_proof">Ключ не відповідає копії або початок файлу пошкоджений.</string>
+    <string name="backup_restore_corrupt">Файл копії пошкоджений. До архіву нічого не додано.</string>
+    <string name="backup_restore_incomplete">Файл копії неповний. До архіву нічого не додано.</string>
+    <string name="backup_restore_no_space">Недостатньо вільного місця для відновлення копії.</string>
+    <string name="backup_restore_canceled">Відновлення скасовано. Архів не змінено.</string>
+</resources>

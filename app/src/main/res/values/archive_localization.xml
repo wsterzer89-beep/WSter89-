@@ -5,4 +5,31 @@
         <item quantity="other">%1$d Dokumente</item>
     </plurals>
     <string name="folder_documents_added">Hinzugefügt: %1$s</string>
+    <string name="family_share_document">Mit Familie freigeben</string>
+    <string name="family_shared_with">Geteilt mit</string>
+    <string name="backup_restore_title">Datensicherung &amp; Wiederherstellung</string>
+    <string name="backup_restore_archive">Archiv wiederherstellen</string>
+    <string name="backup_key_copied">Schlüssel kopiert.</string>
+    <string name="backup_create">Datensicherung erstellen</string>
+    <string name="backup_manage_key">Wiederherstellungsschlüssel verwalten</string>
+    <string name="backup_recovery_key">Wiederherstellungsschlüssel</string>
+    <string name="backup_copy_key">Schlüssel kopieren</string>
+    <string name="backup_saved_separately">Getrennt aufbewahrt</string>
+    <string name="backup_automatic">Automatische Datensicherung</string>
+    <string name="backup_off">Aus</string>
+    <string name="backup_daily">Täglich</string>
+    <string name="backup_weekly">Wöchentlich</string>
+    <string name="backup_monthly">Monatlich</string>
+    <string name="backup_wifi_only">Nur über WLAN</string>
+    <string name="backup_charging_only">Nur während des Ladens</string>
+    <string name="backup_check_file">Sicherungsdatei prüfen</string>
+    <string name="backup_use_saved_key">Gespeicherten Schlüssel verwenden</string>
+    <string name="backup_confirm_restore">Wiederherstellung bestätigen</string>
+    <string name="backup_add_to_archive">Archiv ergänzen</string>
+    <string name="backup_writing">Datensicherung wird geschrieben und geprüft</string>
+    <string name="backup_written">Datensicherung geschrieben und geprüft.</string>
+    <string name="backup_checking">Sicherung und aktuelle Archivdokumente werden geprüft</string>
+    <string name="backup_restoring">Archiv wird wiederhergestellt</string>
+    <string name="backup_canceled">Sicherungsvorgang abgebrochen.</string>
+    <string name="backup_finished">Sicherungsvorgang beendet.</string>
 </resources>

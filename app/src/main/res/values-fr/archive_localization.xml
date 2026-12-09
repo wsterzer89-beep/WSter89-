@@ -5,4 +5,31 @@
         <item quantity="other">%1$d documents</item>
     </plurals>
     <string name="folder_documents_added">Ajout : %1$s</string>
+    <string name="family_share_document">Partager avec la famille</string>
+    <string name="family_shared_with">Partagé avec</string>
+    <string name="backup_restore_title">Sauvegarde et restauration</string>
+    <string name="backup_restore_archive">Restaurer les archives</string>
+    <string name="backup_key_copied">Clé copiée.</string>
+    <string name="backup_create">Créer une sauvegarde</string>
+    <string name="backup_manage_key">Gérer la clé de récupération</string>
+    <string name="backup_recovery_key">Clé de récupération</string>
+    <string name="backup_copy_key">Copier la clé</string>
+    <string name="backup_saved_separately">Conservée séparément</string>
+    <string name="backup_automatic">Sauvegarde automatique</string>
+    <string name="backup_off">Désactivée</string>
+    <string name="backup_daily">Quotidienne</string>
+    <string name="backup_weekly">Hebdomadaire</string>
+    <string name="backup_monthly">Mensuelle</string>
+    <string name="backup_wifi_only">Wi-Fi uniquement</string>
+    <string name="backup_charging_only">Uniquement en charge</string>
+    <string name="backup_check_file">Vérifier le fichier de sauvegarde</string>
+    <string name="backup_use_saved_key">Utiliser la clé enregistrée</string>
+    <string name="backup_confirm_restore">Confirmer la restauration</string>
+    <string name="backup_add_to_archive">Ajouter aux archives</string>
+    <string name="backup_writing">Écriture et vérification de la sauvegarde</string>
+    <string name="backup_written">Sauvegarde écrite et vérifiée.</string>
+    <string name="backup_checking">Vérification de la sauvegarde et des documents actuels</string>
+    <string name="backup_restoring">Restauration des archives</string>
+    <string name="backup_canceled">Sauvegarde annulée.</string>
+    <string name="backup_finished">Opération de sauvegarde terminée.</string>
 </resources>

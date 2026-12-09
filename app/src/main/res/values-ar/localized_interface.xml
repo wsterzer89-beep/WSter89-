@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="family_home">عائلتي</string>
+    <string name="family_my_archive">أرشيفي</string>
+    <string name="family_my_archive_info">عرض المستندات ومسحها ضوئيًا واستيرادها</string>
+    <string name="family_incoming">تمت مشاركته معي</string>
+    <string name="family_incoming_info">فتح أرشيف أحد أفراد العائلة</string>
+    <string name="family_members">أفراد عائلتي</string>
+    <string name="family_members_info">إدارة أسماء الأجهزة وعمليات الاقتران</string>
+    <string name="family_add_member">إضافة فرد من العائلة</string>
+    <string name="family_add_member_info">إنشاء دعوة أو قبولها</string>
+    <string name="family_create_invite">إنشاء دعوة</string>
+    <string name="family_paste_invite">لصق رابط الدعوة</string>
+    <string name="family_security">الإعدادات والأمان</string>
+    <string name="family_security_info">توفر شبكة Wi-Fi وقفل الأجهزة</string>
+    <string name="family_serve_archive_again">إتاحة الأرشيف مجددًا عبر Wi-Fi</string>
+    <string name="family_background_access">الوصول في الخلفية</string>
+    <string name="family_lock_all_devices">قفل جميع أجهزة العائلة</string>
+    <string name="family_no_paired_device">لم يتم اقتران أي جهاز بعد</string>
+    <string name="family_pick_paired_device">اختر جهازًا مقترنًا من أجهزة العائلة.</string>
+    <string name="archive_recognize_pdf_text">🔍 التعرّف على نص ملفات PDF</string>
+    <string name="family_refresh_shares">تحديث المشاركات</string>
+    <string name="family_open_archive">فتح الأرشيف</string>
+    <string name="family_view_last_snapshot">عرض آخر قائمة تمت مزامنتها</string>
+    <string name="backup_status">آخر نسخة احتياطية ناجحة: %1$s\nالحجم: %2$s\nالنسخ الاحتياطي التلقائي: %3$s</string>
+    <string name="backup_last_failed">فشلت المحاولة الأخيرة.</string>
+    <string name="backup_key_save_failed">تعذّر حفظ المفتاح.</string>
+    <string name="backup_restore_invalid_key">تنسيق مفتاح الاسترداد غير صالح.</string>
+    <string name="backup_restore_invalid_file">هذا الملف ليس نسخة احتياطية مدعومة من DokumentenPilot.</string>
+    <string name="backup_restore_bad_proof">مفتاح الاسترداد لا يطابق النسخة أو أن بداية الملف تالفة.</string>
+    <string name="backup_restore_corrupt">ملف النسخة الاحتياطية تالف. لم تتم إضافة شيء إلى الأرشيف.</string>
+    <string name="backup_restore_incomplete">ملف النسخة الاحتياطية غير مكتمل. لم تتم إضافة شيء إلى الأرشيف.</string>
+    <string name="backup_restore_no_space">لا توجد مساحة تخزين كافية لاستعادة النسخة الاحتياطية.</string>
+    <string name="backup_restore_canceled">أُلغيت الاستعادة. لم يتغيّر الأرشيف.</string>
+</resources>
