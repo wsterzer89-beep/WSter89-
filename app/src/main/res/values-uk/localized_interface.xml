@@ -21,7 +21,7 @@
     <string name="archive_recognize_pdf_text">🔍 РОЗПІЗНАТИ ТЕКСТ PDF</string>
     <string name="family_refresh_shares">Оновити спільний доступ</string>
     <string name="family_open_archive">Відкрити архів</string>
-    <string name="family_view_last_snapshot">Son eşitlenen listeyi görüntüle</string>
+    <string name="family_view_last_snapshot">Переглянути останній синхронізований список</string>
     <string name="backup_status">Остання успішна копія: %1$s\nРозмір: %2$s\nАвтоматичне копіювання: %3$s</string>
     <string name="backup_last_failed">Остання спроба не вдалася.</string>
     <string name="backup_key_save_failed">Не вдалося зберегти ключ.</string>

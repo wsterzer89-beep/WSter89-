@@ -43,6 +43,18 @@ class OberflaechenSpracheTest {
     }
 
     @Test
+    fun neueOberflaechentexteVerwendenDasErwarteteSchriftsystem() {
+        for (language in listOf("ar", "ru", "tr", "uk")) {
+            for ((key, text) in translations("values-$language", "localized_interface.xml")) {
+                val hasCyrillic = text.any { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.CYRILLIC }
+                val hasArabic = text.any { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.ARABIC }
+                assertEquals("$language: $key", language in listOf("ru", "uk"), hasCyrillic)
+                assertEquals("$language: $key", language == "ar", hasArabic)
+            }
+        }
+    }
+
+    @Test
     fun gemeldeteAnsichtenVerwendenLokalisierteTexte() {
         val kotlin = source.resolve("java/de/dokumentenpilot/app")
         val activity = kotlin.resolve("MainActivity.kt").readText()

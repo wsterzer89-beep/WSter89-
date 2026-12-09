@@ -21,7 +21,7 @@
     <string name="archive_recognize_pdf_text">🔍 PDF METNİNİ TANI</string>
     <string name="family_refresh_shares">Paylaşımları yenile</string>
     <string name="family_open_archive">Arşivi aç</string>
-    <string name="family_view_last_snapshot">Переглянути останній синхронізований список</string>
+    <string name="family_view_last_snapshot">Son eşitlenen listeyi görüntüle</string>
     <string name="backup_status">Son başarılı yedekleme: %1$s\nBoyut: %2$s\nOtomatik yedekleme: %3$s</string>
     <string name="backup_last_failed">Son deneme başarısız oldu.</string>
     <string name="backup_key_save_failed">Anahtar kaydedilemedi.</string>
