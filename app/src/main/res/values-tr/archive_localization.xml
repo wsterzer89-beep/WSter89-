@@ -20,4 +20,26 @@
     <string name="folder_documents_added">Eklenen: %1$s</string>
     <string name="family_catalog_counts">%1$s · Kategoriler %2$d · Klasörler %3$d</string>
     <string name="family_reconnecting_member">%1$s · Yeniden bağlanılıyor…</string>
+    <string name="backup_create">Yedek oluştur</string>
+    <string name="backup_manage_key">Kurtarma anahtarını yönet</string>
+    <string name="backup_recovery_key">Kurtarma anahtarı</string>
+    <string name="backup_copy_key">Anahtarı kopyala</string>
+    <string name="backup_saved_separately">Ayrı yerde saklandı</string>
+    <string name="backup_automatic">Otomatik yedekleme</string>
+    <string name="backup_off">Kapalı</string>
+    <string name="backup_daily">Günlük</string>
+    <string name="backup_weekly">Haftalık</string>
+    <string name="backup_monthly">Aylık</string>
+    <string name="backup_wifi_only">Yalnızca Wi-Fi</string>
+    <string name="backup_charging_only">Yalnızca şarj sırasında</string>
+    <string name="backup_check_file">Yedek dosyasını doğrula</string>
+    <string name="backup_use_saved_key">Kayıtlı anahtarı kullan</string>
+    <string name="backup_confirm_restore">Geri yüklemeyi onayla</string>
+    <string name="backup_add_to_archive">Arşive ekle</string>
+    <string name="backup_writing">Yedek yazılıyor ve doğrulanıyor</string>
+    <string name="backup_written">Yedek yazıldı ve doğrulandı.</string>
+    <string name="backup_checking">Yedek ve mevcut arşiv belgeleri denetleniyor</string>
+    <string name="backup_restoring">Arşiv geri yükleniyor</string>
+    <string name="backup_canceled">Yedekleme iptal edildi.</string>
+    <string name="backup_finished">Yedekleme işlemi sona erdi.</string>
 </resources>

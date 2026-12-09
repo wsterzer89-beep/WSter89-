@@ -357,7 +357,7 @@ class MainActivity : Activity() {
                         val vorschauDialog = AlertDialog.Builder(this)
                             .setTitle("Empfangene Test-PDFs")
                             .setView(android.widget.ScrollView(this).apply { addView(inhalt) })
-                            .setPositiveButton("Schließen", null)
+                            .setPositiveButton(R.string.ui_text_001, null)
                             .setOnDismissListener { inhalt.removeAllViews(); vorschauen.forEach { it.recycle() }; vorschauen.clear() }
                             .create()
                         if (!DemoProfil.aktiv) vorschauDialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -3542,7 +3542,7 @@ class MainActivity : Activity() {
                             filters = arrayOf(android.text.InputFilter.LengthFilter(200))
                         }
                         val eingabe = editor(AlertDialog.Builder(this).setTitle(R.string.ui_text_034)
-                            .setView(titel).setPositiveButton("Speichern", null))
+                            .setView(titel).setPositiveButton(R.string.ui_text_004, null))
                         eingabe.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                             val neu = titel.text.toString().trim()
                             if (!FamilienArchivAustausch.gueltigerTitel(neu)) titel.error = "Bitte gültigen Namen eingeben"
@@ -3839,7 +3839,7 @@ class MainActivity : Activity() {
         var bitmap: android.graphics.Bitmap? = null
         var index = 0
         val dialog = AlertDialog.Builder(this).setView(layout)
-            .setPositiveButton("Schließen", null).setOnDismissListener {
+            .setPositiveButton(R.string.ui_text_001, null).setOnDismissListener {
                 bild.setImageDrawable(null)
                 bitmap?.recycle()
                 pdf.renderer.close()
@@ -4292,7 +4292,7 @@ class MainActivity : Activity() {
                     BooleanArray(katalog.size) { katalog[it].dokument.id in privat }) { _, i, gewaehlt ->
                     val id = katalog[i].dokument.id
                     if (gewaehlt) privat.add(id) else privat.remove(id)
-                }.setPositiveButton("Speichern") { _, _ -> speichern { _, alt -> alt.copy(privat = privat) } }
+                }.setPositiveButton(R.string.ui_text_004) { _, _ -> speichern { _, alt -> alt.copy(privat = privat) } }
                 .setNegativeButton(android.R.string.cancel) { _, _ -> detailsNeu() }.familienSicherAnzeigen()
         }
         fun widerrufen(regel: FamilienBerechtigungen.Freigabe) {
@@ -4398,7 +4398,7 @@ class MainActivity : Activity() {
                         val gewaehlt = BooleanArray(dokumente.size)
                         AlertDialog.Builder(this).setTitle(R.string.ui_text_055)
                             .setMultiChoiceItems(dokumente.map { it.second }.toTypedArray(), gewaehlt) { _, i, checked -> gewaehlt[i] = checked }
-                            .setPositiveButton("Weiter") { _, _ ->
+                            .setPositiveButton(R.string.home_next) { _, _ ->
                                 val ids = dokumente.filterIndexed { i, _ -> gewaehlt[i] }.map { it.first }
                                 if (ids.isEmpty()) meldung("Wähle mindestens ein Dokument.")
                                 else familienDirektFreigeben(FamilienBerechtigungen.Bereich.DOKUMENT, ids)
@@ -4434,7 +4434,7 @@ class MainActivity : Activity() {
             setText(store.geraeteName(peer).orEmpty())
         }
         AlertDialog.Builder(this).setTitle("Familiengerät benennen").setView(eingabe)
-            .setPositiveButton("Speichern") { _, _ ->
+            .setPositiveButton(R.string.ui_text_004) { _, _ ->
                 if (entsperrt && appImVordergrund) meldung(if (store.geraeteNameSpeichern(peer, eingabe.text.toString())) "Name gespeichert." else "Name konnte nicht gespeichert werden.")
             }.setNegativeButton(android.R.string.cancel, null).sitzungDialogAnzeigen()
     }
@@ -4509,7 +4509,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Wirksame Testfreigaben: ${sichtbar.size} von 2")
             .setMessage(zeilen.joinToString("\n\n") + "\n\nLokale Vorschau. Keine Übertragung privater Dokumente.")
-            .setPositiveButton("Schließen", null).sitzungDialogAnzeigen()
+            .setPositiveButton(R.string.ui_text_001, null).sitzungDialogAnzeigen()
     }
 
     private fun familienAusnahmenAnzeigen(ausgewaehlt: String? = null) {
@@ -4524,12 +4524,12 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Private Ausnahmen – markierte Testdokumente bleiben gesperrt")
             .setMultiChoiceItems(arrayOf("Beispieldokument 1", "Beispieldokument 2"), auswahl) { _, i, checked -> auswahl[i] = checked }
-            .setPositiveButton("Speichern") { _, _ ->
+            .setPositiveButton(R.string.ui_text_004) { _, _ ->
                 if (entsperrt && appImVordergrund) {
                     val ok = store.ausnahmenSpeichern(peer, ids.filterIndexed { i, _ -> auswahl[i] }.toSet())
                     meldung(if (ok) "Private Testausnahmen gespeichert." else "Ausnahmen konnten nicht gespeichert werden.")
                 }
-            }.setNegativeButton("Abbrechen", null).sitzungDialogAnzeigen()
+            }.setNegativeButton(R.string.settings_cancel, null).sitzungDialogAnzeigen()
     }
 
     private fun familienUmfangAnzeigen(ausgewaehlt: String? = null) {
@@ -4566,8 +4566,8 @@ class MainActivity : Activity() {
                             meldung(if (ok) "Lokale Testfreigabe aktualisiert. Andere Freigaben bleiben bestehen." else "Freigabe konnte nicht gespeichert werden.")
                         }
                     }
-                    .setNegativeButton("Abbrechen", null).sitzungDialogAnzeigen()
-            }.setNegativeButton("Schließen", null).sitzungDialogAnzeigen()
+                    .setNegativeButton(R.string.settings_cancel, null).sitzungDialogAnzeigen()
+            }.setNegativeButton(R.string.ui_text_001, null).sitzungDialogAnzeigen()
     }
 
     private fun familienGeraeteFreigabenAnzeigen(ausgewaehlt: String? = null) {
@@ -4587,7 +4587,7 @@ class MainActivity : Activity() {
             .setMultiChoiceItems(arrayOf("Beispieldokument 1", "Beispieldokument 2"), auswahl) { _, i, checked ->
                 auswahl[i] = checked
             }
-            .setPositiveButton("Speichern") { _, _ ->
+            .setPositiveButton(R.string.ui_text_004) { _, _ ->
                 if (entsperrt && appImVordergrund) {
                     val ok = ids.indices.map { store.speichern(peer, ids[it], auswahl[it]) }.all { it }
                     meldung(if (ok) "Lokale Testfreigaben gespeichert. Noch keine Dokumentenübertragung." else "Nicht alle Freigaben konnten gespeichert werden. Bitte erneut prüfen.")
@@ -4751,7 +4751,7 @@ class MainActivity : Activity() {
                         AlertDialog.Builder(this)
                             .setTitle("Testrechte: ${dokument.kategorie}")
                             .setMultiChoiceItems(namen, gewaehlt) { _, index, aktiv -> gewaehlt[index] = aktiv }
-                            .setPositiveButton("Speichern") { _, _ ->
+                            .setPositiveButton(R.string.ui_text_004) { _, _ ->
                                 if (entsperrt && appImVordergrund && einladung?.status == FamilienEinladung.Status.ANGENOMMEN) {
                                     val rechte = aktionen.filterIndexed { index, _ -> gewaehlt[index] }.toSet()
                                     if (!profile.rechteSpeichern(dokument.id, rechte))

@@ -22,4 +22,26 @@
     <string name="folder_documents_added">Dodano: %1$s</string>
     <string name="family_catalog_counts">%1$s · Kategorie %2$d · Foldery %3$d</string>
     <string name="family_reconnecting_member">%1$s · Ponowne łączenie…</string>
+    <string name="backup_create">Utwórz kopię zapasową</string>
+    <string name="backup_manage_key">Zarządzaj kluczem odzyskiwania</string>
+    <string name="backup_recovery_key">Klucz odzyskiwania</string>
+    <string name="backup_copy_key">Kopiuj klucz</string>
+    <string name="backup_saved_separately">Zapisany osobno</string>
+    <string name="backup_automatic">Automatyczna kopia zapasowa</string>
+    <string name="backup_off">Wyłączona</string>
+    <string name="backup_daily">Codziennie</string>
+    <string name="backup_weekly">Co tydzień</string>
+    <string name="backup_monthly">Co miesiąc</string>
+    <string name="backup_wifi_only">Tylko przez Wi-Fi</string>
+    <string name="backup_charging_only">Tylko podczas ładowania</string>
+    <string name="backup_check_file">Sprawdź plik kopii zapasowej</string>
+    <string name="backup_use_saved_key">Użyj zapisanego klucza</string>
+    <string name="backup_confirm_restore">Potwierdź przywracanie</string>
+    <string name="backup_add_to_archive">Dodaj do archiwum</string>
+    <string name="backup_writing">Zapisywanie i sprawdzanie kopii zapasowej</string>
+    <string name="backup_written">Kopia zapisana i sprawdzona.</string>
+    <string name="backup_checking">Sprawdzanie kopii oraz dokumentów w archiwum</string>
+    <string name="backup_restoring">Przywracanie archiwum</string>
+    <string name="backup_canceled">Anulowano tworzenie kopii.</string>
+    <string name="backup_finished">Zakończono operację kopii zapasowej.</string>
 </resources>

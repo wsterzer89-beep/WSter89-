@@ -22,4 +22,26 @@
     <string name="folder_documents_added">Додано: %1$s</string>
     <string name="family_catalog_counts">%1$s · Категорії %2$d · Папки %3$d</string>
     <string name="family_reconnecting_member">%1$s · Повторне підключення…</string>
+    <string name="backup_create">Створити резервну копію</string>
+    <string name="backup_manage_key">Керувати ключем відновлення</string>
+    <string name="backup_recovery_key">Ключ відновлення</string>
+    <string name="backup_copy_key">Копіювати ключ</string>
+    <string name="backup_saved_separately">Збережено окремо</string>
+    <string name="backup_automatic">Автоматичне резервне копіювання</string>
+    <string name="backup_off">Вимкнено</string>
+    <string name="backup_daily">Щодня</string>
+    <string name="backup_weekly">Щотижня</string>
+    <string name="backup_monthly">Щомісяця</string>
+    <string name="backup_wifi_only">Лише через Wi-Fi</string>
+    <string name="backup_charging_only">Лише під час заряджання</string>
+    <string name="backup_check_file">Перевірити файл резервної копії</string>
+    <string name="backup_use_saved_key">Використати збережений ключ</string>
+    <string name="backup_confirm_restore">Підтвердити відновлення</string>
+    <string name="backup_add_to_archive">Доповнити архів</string>
+    <string name="backup_writing">Запис і перевірка резервної копії</string>
+    <string name="backup_written">Резервну копію записано й перевірено.</string>
+    <string name="backup_checking">Перевірка копії та документів архіву</string>
+    <string name="backup_restoring">Відновлення архіву</string>
+    <string name="backup_canceled">Резервне копіювання скасовано.</string>
+    <string name="backup_finished">Операцію резервного копіювання завершено.</string>
 </resources>

@@ -24,4 +24,26 @@
     <string name="folder_documents_added">تمت إضافة: %1$s</string>
     <string name="family_catalog_counts">%1$s · الفئات %2$d · المجلدات %3$d</string>
     <string name="family_reconnecting_member">%1$s · جارٍ إعادة الاتصال…</string>
+    <string name="backup_create">إنشاء نسخة احتياطية</string>
+    <string name="backup_manage_key">إدارة مفتاح الاستعادة</string>
+    <string name="backup_recovery_key">مفتاح الاستعادة</string>
+    <string name="backup_copy_key">نسخ المفتاح</string>
+    <string name="backup_saved_separately">محفوظ بشكل منفصل</string>
+    <string name="backup_automatic">النسخ الاحتياطي التلقائي</string>
+    <string name="backup_off">إيقاف</string>
+    <string name="backup_daily">يوميًا</string>
+    <string name="backup_weekly">أسبوعيًا</string>
+    <string name="backup_monthly">شهريًا</string>
+    <string name="backup_wifi_only">عبر Wi-Fi فقط</string>
+    <string name="backup_charging_only">أثناء الشحن فقط</string>
+    <string name="backup_check_file">التحقق من ملف النسخة الاحتياطية</string>
+    <string name="backup_use_saved_key">استخدام المفتاح المحفوظ</string>
+    <string name="backup_confirm_restore">تأكيد الاستعادة</string>
+    <string name="backup_add_to_archive">إضافة إلى الأرشيف</string>
+    <string name="backup_writing">جارٍ كتابة النسخة الاحتياطية والتحقق منها</string>
+    <string name="backup_written">تمت كتابة النسخة الاحتياطية والتحقق منها.</string>
+    <string name="backup_checking">جارٍ التحقق من النسخة ومستندات الأرشيف الحالية</string>
+    <string name="backup_restoring">جارٍ استعادة الأرشيف</string>
+    <string name="backup_canceled">تم إلغاء النسخ الاحتياطي.</string>
+    <string name="backup_finished">انتهت عملية النسخ الاحتياطي.</string>
 </resources>
