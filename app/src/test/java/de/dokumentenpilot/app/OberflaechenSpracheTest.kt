@@ -53,7 +53,8 @@ class OberflaechenSpracheTest {
             assertTrue(key, activity.contains("getString(R.string.$key)"))
         }
         for (key in listOf("backup_restore_title", "backup_status", "backup_restore_archive", "backup_restore_invalid_key")) {
-            assertTrue(key, backup.contains("getString(R.string.$key"))
+            assertTrue(key, backup.contains("getString(R.string.$key") ||
+                backup.contains("setTitle(R.string.$key)"))
         }
     }
 }
