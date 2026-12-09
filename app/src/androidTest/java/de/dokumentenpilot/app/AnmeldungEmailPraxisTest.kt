@@ -457,6 +457,30 @@ class AnmeldungEmailPraxisTest {
     @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
     @Test fun zentralesImportmenueZeigtNurVierDokumentquellen() {
         pruefgeraet()
+        val mengen = listOf(0, 1, 2, 5)
+        val erwartungen = mapOf(
+            "de" to listOf("Dokumente", "Dokument", "Dokumente", "Dokumente"),
+            "en" to listOf("documents", "document", "documents", "documents"),
+            "es" to listOf("documentos", "documento", "documentos", "documentos"),
+            "fr" to listOf("document", "document", "documents", "documents"),
+            "tr" to listOf("belge", "belge", "belge", "belge"),
+            "pl" to listOf("dokumentów", "dokument", "dokumenty", "dokumentów"),
+            "ru" to listOf("документов", "документ", "документа", "документов"),
+            "uk" to listOf("документів", "документ", "документи", "документів"),
+            "ar" to listOf("مستند", "مستند", "مستندان", "مستندات")
+        )
+        for ((sprache, woerter) in erwartungen) {
+            val konfiguration = android.content.res.Configuration(context.resources.configuration).apply {
+                setLocale(java.util.Locale.forLanguageTag(sprache))
+            }
+            val ressourcen = context.createConfigurationContext(konfiguration).resources
+            for ((anzahl, wort) in mengen.zip(woerter)) {
+                val angezeigt = ressourcen.getQuantityString(R.plurals.archive_document_count, anzahl, anzahl)
+                    .map { zeichen -> zeichen.digitToIntOrNull()?.digitToChar() ?: zeichen }
+                    .joinToString("")
+                org.junit.Assert.assertEquals(sprache, "$anzahl $wort", angezeigt)
+            }
+        }
         val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         try {
@@ -483,6 +507,8 @@ class AnmeldungEmailPraxisTest {
                     org.junit.Assert.assertSame(startseitenLayout, text.parent)
                 }
                 assertFalse(texte.any { it.text.toString() == activity.getString(R.string.family_plus_title) })
+                val nullDokumente = activity.resources.getQuantityString(R.plurals.archive_document_count, 0, 0)
+                assertTrue("Kategoriekacheln zeigen den lokalisierten Zähler", texte.any { it.text == nullDokumente })
             }
             warte("central import button") { dialogKnopf(activity, R.string.import_add) }
             warte("four import sources") {

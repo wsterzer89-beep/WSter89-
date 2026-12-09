@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="archive_document_count">
+        <item quantity="zero">%1$d مستند</item>
+        <item quantity="one">%1$d مستند</item>
+        <item quantity="two">%1$d مستندان</item>
+        <item quantity="few">%1$d مستندات</item>
+        <item quantity="many">%1$d مستندًا</item>
+        <item quantity="other">%1$d مستند</item>
+    </plurals>
+    <string name="folder_documents_added">تمت إضافة: %1$s</string>
+    <string name="family_catalog_counts">%1$s · الفئات %2$d · المجلدات %3$d</string>
+</resources>

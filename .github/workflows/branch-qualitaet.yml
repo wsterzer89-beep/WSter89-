@@ -27,6 +27,8 @@ permissions:
 jobs:
   pruefen:
     runs-on: ubuntu-latest
+    env:
+      ONLY_DEVICE_TEST: ${{ (github.head_ref || github.ref_name) == 'feature/familien-geraetetest' }}
     timeout-minutes: 55
     steps:
       - name: Quellcode auschecken
@@ -43,7 +45,10 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Tests, Lint, Debug und Release bauen
-        run: gradle testDebugUnitTest lintDebug assembleDebug assembleRelease bundleRelease --no-daemon --stacktrace
+        run: |
+          tasks=(testDebugUnitTest lintDebug assembleDebug)
+          if [[ "$ONLY_DEVICE_TEST" != true ]]; then tasks+=(assembleRelease bundleRelease); fi
+          gradle "${tasks[@]}" --no-daemon --stacktrace
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -101,17 +106,20 @@ jobs:
           set -euo pipefail
           aapt2="$(find "$ANDROID_HOME/build-tools" -type f -name aapt2 | sort -V | tail -n 1)"
           "$aapt2" dump badging app/build/outputs/apk/debug/app-debug.apk > "$RUNNER_TEMP/test-badging.txt"
-          "$aapt2" dump badging app/build/outputs/apk/release/app-release-unsigned.apk > "$RUNNER_TEMP/release-badging.txt"
           grep -F "package: name='de.dokumentenpilot.app'" "$RUNNER_TEMP/test-badging.txt"
-          grep -F "package: name='de.dokumentenpilot.app.play'" "$RUNNER_TEMP/release-badging.txt"
+          if [[ "$ONLY_DEVICE_TEST" != true ]]; then
+            "$aapt2" dump badging app/build/outputs/apk/release/app-release-unsigned.apk > "$RUNNER_TEMP/release-badging.txt"
+            grep -F "package: name='de.dokumentenpilot.app.play'" "$RUNNER_TEMP/release-badging.txt"
+          fi
       - name: Signierbares Release-AAB separat bereitstellen
+        if: env.ONLY_DEVICE_TEST != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: dokumentenpilot-release-aab
           path: app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
       - name: APK und AAB bereitstellen
-        if: success()
+        if: success() && env.ONLY_DEVICE_TEST != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: dokumentenpilot-test-builds

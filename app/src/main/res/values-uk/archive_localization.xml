@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="archive_document_count">
+        <item quantity="one">%1$d документ</item>
+        <item quantity="few">%1$d документи</item>
+        <item quantity="many">%1$d документів</item>
+        <item quantity="other">%1$d документа</item>
+    </plurals>
+    <string name="folder_documents_added">Додано: %1$s</string>
+    <string name="family_catalog_counts">%1$s · Категорії %2$d · Папки %3$d</string>
+</resources>

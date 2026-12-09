@@ -2287,7 +2287,9 @@ class MainActivity : Activity() {
                     val kategorien = FamilienArchivNavigation.gruppieren(stand.dokumente, mappen = false).size
                     val mappen = FamilienArchivNavigation.gruppieren(stand.dokumente, mappen = true).size
                     val zusammenfassung = "Letzter bekannter Bestand · $datum $uhr"
-                    zeile.text = "$zusammenfassung\nDokumente ${stand.dokumente.size} · Kategorien $kategorien · Mappen $mappen"
+                    val anzahl = stand.dokumente.size
+                    val dokumentenzahl = resources.getQuantityString(R.plurals.archive_document_count, anzahl, anzahl)
+                    zeile.text = "$zusammenfassung\n" + getString(R.string.family_catalog_counts, dokumentenzahl, kategorien, mappen)
                     val ablauf = Runnable { if (sichtbar()) anzeigen(peer) }
                     ablaufAuftraege[peer] = ablauf
                     zeile.postDelayed(ablauf, rest)
@@ -4066,7 +4068,7 @@ class MainActivity : Activity() {
                         val anzahl = zugriffe.count { ursprung in it.urspruenge }
                         val quelle = if (ursprung.bereich == FamilienBerechtigungen.Bereich.DOKUMENT) "Direkt"
                             else "Geerbt über " + familienFreigabeName(ursprung.bereich, ursprung.bereichId, stand.katalog, mappen)
-                        details.addView(zeile("$quelle · $anzahl Dokumente\n${familienRechteText(ursprung.erlaubteAktionen)}"))
+                        details.addView(zeile("$quelle · ${resources.getQuantityString(R.plurals.archive_document_count, anzahl, anzahl)}\n${familienRechteText(ursprung.erlaubteAktionen)}"))
                     }
                 }
             }
@@ -5108,6 +5110,8 @@ class MainActivity : Activity() {
                 val kategorie = eintrag.second
                 val geteilt = (FamilienBerechtigungen.Bereich.KATEGORIE to kategorie) in geteilteKategorien
 
+                val anzahl = anzahlFuer(kategorie)
+                val dokumentenzahl = resources.getQuantityString(R.plurals.archive_document_count, anzahl, anzahl)
                 val karte = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
@@ -5129,7 +5133,7 @@ class MainActivity : Activity() {
                             kachelfarben.size], 18f
                     )
                     minimumHeight = dp(100)
-                    contentDescription = "${kategorieAnzeigename(kategorie)}, ${anzahlFuer(kategorie)}"
+                    contentDescription = "${kategorieAnzeigename(kategorie)}, $dokumentenzahl"
                     elevation = dp(3).toFloat()
                     isClickable = true
                     isFocusable = true
@@ -5170,12 +5174,7 @@ class MainActivity : Activity() {
 
                 karte.addView(
                     TextView(this).apply {
-                        val anzahl = anzahlFuer(kategorie)
-                        text = if (anzahl == 1) {
-                            "1 Dokument"
-                        } else {
-                            "$anzahl Dokumente"
-                        }
+                        text = dokumentenzahl
                         textSize = 12f
                         setTextColor(sekundaerTextfarbe)
                         gravity = Gravity.CENTER

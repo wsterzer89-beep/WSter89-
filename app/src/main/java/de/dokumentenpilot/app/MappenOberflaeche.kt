@@ -842,7 +842,10 @@ internal class MappenOberflaeche(
 
                 Toast.makeText(
                     activity,
-                    "$anzahl Dokumente hinzugefügt",
+                    activity.getString(
+                        R.string.folder_documents_added,
+                        activity.resources.getQuantityString(R.plurals.archive_document_count, anzahl, anzahl)
+                    ),
                     Toast.LENGTH_SHORT
                 ).sicherZeigen()
 
