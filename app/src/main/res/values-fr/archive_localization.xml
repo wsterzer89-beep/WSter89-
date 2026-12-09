@@ -5,5 +5,4 @@
         <item quantity="other">%1$d documents</item>
     </plurals>
     <string name="folder_documents_added">Ajout : %1$s</string>
-    <string name="family_catalog_counts">%1$s · Catégories %2$d · Dossiers %3$d</string>
 </resources>

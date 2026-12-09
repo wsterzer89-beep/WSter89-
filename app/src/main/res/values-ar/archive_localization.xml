@@ -9,5 +9,4 @@
         <item quantity="other">%1$d مستند</item>
     </plurals>
     <string name="folder_documents_added">تمت إضافة: %1$s</string>
-    <string name="family_catalog_counts">%1$s · الفئات %2$d · المجلدات %3$d</string>
 </resources>

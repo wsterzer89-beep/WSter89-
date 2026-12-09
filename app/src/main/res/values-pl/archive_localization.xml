@@ -7,5 +7,4 @@
         <item quantity="other">%1$d dokumentu</item>
     </plurals>
     <string name="folder_documents_added">Dodano: %1$s</string>
-    <string name="family_catalog_counts">%1$s · Kategorie %2$d · Foldery %3$d</string>
 </resources>

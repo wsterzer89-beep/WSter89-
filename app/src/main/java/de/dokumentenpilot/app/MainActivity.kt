@@ -2287,9 +2287,7 @@ class MainActivity : Activity() {
                     val kategorien = FamilienArchivNavigation.gruppieren(stand.dokumente, mappen = false).size
                     val mappen = FamilienArchivNavigation.gruppieren(stand.dokumente, mappen = true).size
                     val zusammenfassung = "Letzter bekannter Bestand · $datum $uhr"
-                    val anzahl = stand.dokumente.size
-                    val dokumentenzahl = resources.getQuantityString(R.plurals.archive_document_count, anzahl, anzahl)
-                    zeile.text = "$zusammenfassung\n" + getString(R.string.family_catalog_counts, dokumentenzahl, kategorien, mappen)
+                    zeile.text = "$zusammenfassung\nDokumente ${stand.dokumente.size} · Kategorien $kategorien · Mappen $mappen"
                     val ablauf = Runnable { if (sichtbar()) anzeigen(peer) }
                     ablaufAuftraege[peer] = ablauf
                     zeile.postDelayed(ablauf, rest)
@@ -4068,7 +4066,7 @@ class MainActivity : Activity() {
                         val anzahl = zugriffe.count { ursprung in it.urspruenge }
                         val quelle = if (ursprung.bereich == FamilienBerechtigungen.Bereich.DOKUMENT) "Direkt"
                             else "Geerbt über " + familienFreigabeName(ursprung.bereich, ursprung.bereichId, stand.katalog, mappen)
-                        details.addView(zeile("$quelle · ${resources.getQuantityString(R.plurals.archive_document_count, anzahl, anzahl)}\n${familienRechteText(ursprung.erlaubteAktionen)}"))
+                        details.addView(zeile("$quelle · $anzahl Dokumente\n${familienRechteText(ursprung.erlaubteAktionen)}"))
                     }
                 }
             }

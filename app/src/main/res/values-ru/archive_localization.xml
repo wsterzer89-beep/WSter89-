@@ -7,5 +7,4 @@
         <item quantity="other">%1$d документа</item>
     </plurals>
     <string name="folder_documents_added">Добавлено: %1$s</string>
-    <string name="family_catalog_counts">%1$s · Категории %2$d · Папки %3$d</string>
 </resources>
