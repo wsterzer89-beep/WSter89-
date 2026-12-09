@@ -2423,13 +2423,13 @@ class MainActivity : Activity() {
         val anzahl = zeile()
         inhalt.addView(gesamt)
         inhalt.addView(anzahl)
-        inhalt.addView(zeile("Nur im gemeinsamen WLAN"))
+        inhalt.addView(zeile(getString(R.string.family_same_wifi)))
         if (namen.isEmpty()) inhalt.addView(zeile("Noch kein Familienmitglied gekoppelt."))
 
         val scroll = ScrollView(this).apply { addView(inhalt) }
         val dialog = AlertDialog.Builder(this).setTitle(getString(R.string.family_background_access))
             .setView(scroll).setNegativeButton("‹ " + getString(R.string.settings_back), null)
-            .setPositiveButton("Alle Hintergrundzugriffe beenden", null).familienSicherAnzeigen()
+            .setPositiveButton(getString(R.string.family_stop_background), null).familienSicherAnzeigen()
         val beenden = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
         val dunkel = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         val aktivFarbe = if (dunkel) 0xFF81C784.toInt() else 0xFF216637.toInt()
@@ -2447,12 +2447,12 @@ class MainActivity : Activity() {
             val startet = namen.keys.any(FamilienHintergrundDienst::startAusstehend)
             gesamt.text = when {
                 DemoProfil.aktiv -> "Demo · Simulierte Zugriffe"
-                aktive > 0 && erreichbar -> "Hintergrundzugriff aktiv"
+                aktive > 0 && erreichbar -> getString(R.string.family_background_active)
                 aktive > 0 -> "Autorisierung aktiv · WLAN-Dienst nicht erreichbar"
-                startet -> "Hintergrunddienst wird gestartet"
-                else -> FamilienHintergrundDienst.letzteMeldung ?: "Hintergrundzugriff inaktiv"
+                startet -> getString(R.string.family_background_starting)
+                else -> FamilienHintergrundDienst.letzteMeldung ?: getString(R.string.family_background_inactive)
             }
-            anzahl.text = "$aktive von ${namen.size} Familienmitgliedern aktiviert"
+            anzahl.text = getString(R.string.family_background_enabled_count, aktive, namen.size)
             beenden.isEnabled = aktive > 0 || startet
             for ((peer, karte) in karten) {
                 val uebrig = rest[peer]
@@ -4419,20 +4419,20 @@ class MainActivity : Activity() {
         if (!entsperrt || !appImVordergrund) return
         val store = FamilienGeraeteVertrauen(this)
         val peers = store.bestaetigtePeers().sorted()
-        if (peers.isEmpty()) { meldung("Keine bestätigten Familiengeräte."); return }
-        AlertDialog.Builder(this).setTitle("Bestätigte Familiengeräte")
+        if (peers.isEmpty()) { meldung(getString(R.string.family_no_confirmed_devices)); return }
+        AlertDialog.Builder(this).setTitle(getString(R.string.family_confirmed_devices))
             .setItems(peers.map(::familienName).toTypedArray()) { _, index ->
                 if (!entsperrt || !appImVordergrund) return@setItems
                 val peer = peers[index]
                 val name = familienName(peer)
                 val zuletzt = familienLetzteVerbindung.getLong(peer, 0L)
-                val datum = if (zuletzt == 0L) "Noch keine Archivverbindung"
+                val datum = if (zuletzt == 0L) getString(R.string.family_no_archive_connection)
                     else java.text.DateFormat.getDateTimeInstance().format(java.util.Date(zuletzt))
                 val owner = runCatching { FamilienGeraeteIdentitaet.laden().fingerprint }.getOrNull()
                 val gesendet = owner?.let { FamilienArchivFreigaben(this).lesen(it, peer)?.freigaben?.size } ?: 0
                 AlertDialog.Builder(this).setTitle(name)
-                    .setItems(arrayOf("Name ändern", "Hintergrundzugriff · " + familienHintergrundStatus(peer, FamilienHintergrundRechte(this)),
-                        "Geräteinformationen und Sicherheit")) { _, i ->
+                    .setItems(arrayOf(getString(R.string.family_rename_device), getString(R.string.family_background_line, familienHintergrundStatus(peer, FamilienHintergrundRechte(this))),
+                        getString(R.string.family_device_security))) { _, i ->
                         when (i) {
                             0 -> familienGeraetBenennen(peer)
                             1 -> familienHintergrundAnzeigen(peer)
@@ -4444,7 +4444,7 @@ class MainActivity : Activity() {
 
     private fun familienGeraetSicherheit(peer: String, name: String, datum: String, gesendet: Int) {
         val store = FamilienGeraeteVertrauen(this)
-        AlertDialog.Builder(this).setTitle("Geräteinformationen und Sicherheit")
+        AlertDialog.Builder(this).setTitle(getString(R.string.family_device_security))
             .setMessage("$name\nGerät gekoppelt\nLetzte Archivverbindung: $datum\nErteilte Freigaben: $gesendet\n\nFingerabdruck\n" +
                 peer.chunked(8).joinToString(" "))
             .setNeutralButton("Gerät sperren") { _, _ ->

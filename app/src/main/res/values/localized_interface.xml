@@ -41,4 +41,15 @@
     <string name="family_archive_unavailable">Archiv im WLAN nicht verfügbar · unter Sicherheit erneut starten</string>
     <string name="backup_key_instructions">Bewahre den Schlüssel getrennt vom Handy auf. Du benötigst die Sicherungsdatei und diesen Schlüssel. Ohne Schlüssel ist keine Entschlüsselung möglich. DokumentenPilot kann einen verlorenen Schlüssel nicht zurücksetzen. Das Google-Konto allein reicht nicht aus.</string>
     <string name="backup_restore_key_required">Gib den Schlüssel dieser Sicherung ein oder verwende den gespeicherten Schlüssel.</string>
+    <string name="family_confirmed_devices">Bestätigte Familiengeräte</string>
+    <string name="family_no_confirmed_devices">Keine bestätigten Familiengeräte.</string>
+    <string name="family_no_archive_connection">Noch keine Archivverbindung</string>
+    <string name="family_rename_device">Name ändern</string>
+    <string name="family_device_security">Geräteinformationen und Sicherheit</string>
+    <string name="family_same_wifi">Nur im gemeinsamen WLAN</string>
+    <string name="family_stop_background">Alle Hintergrundzugriffe beenden</string>
+    <string name="family_background_active">Hintergrundzugriff aktiv</string>
+    <string name="family_background_inactive">Hintergrundzugriff inaktiv</string>
+    <string name="family_background_starting">Hintergrunddienst wird gestartet</string>
+    <string name="family_background_enabled_count">%1$d von %2$d Familienmitgliedern aktiviert</string>
 </resources>

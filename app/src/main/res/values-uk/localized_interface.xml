@@ -41,4 +41,15 @@
     <string name="family_archive_unavailable">Архів недоступний через Wi-Fi · перезапустіть у налаштуваннях безпеки</string>
     <string name="backup_key_instructions">Зберігайте ключ окремо від телефона. Для розшифрування потрібні файл копії та цей ключ. DokumentenPilot не може скинути втрачений ключ. Самого облікового запису Google недостатньо.</string>
     <string name="backup_restore_key_required">Введіть ключ цієї копії або скористайтеся збереженим ключем.</string>
+    <string name="family_confirmed_devices">Підтверджені сімейні пристрої</string>
+    <string name="family_no_confirmed_devices">Немає підтверджених сімейних пристроїв.</string>
+    <string name="family_no_archive_connection">Підключень до архіву ще не було</string>
+    <string name="family_rename_device">Змінити назву</string>
+    <string name="family_device_security">Відомості про пристрій і безпека</string>
+    <string name="family_same_wifi">Лише в спільній мережі Wi-Fi</string>
+    <string name="family_stop_background">Завершити весь фоновий доступ</string>
+    <string name="family_background_active">Фоновий доступ активний</string>
+    <string name="family_background_inactive">Фоновий доступ неактивний</string>
+    <string name="family_background_starting">Запуск фонової служби</string>
+    <string name="family_background_enabled_count">Увімкнено для %1$d з %2$d членів сім’ї</string>
 </resources>

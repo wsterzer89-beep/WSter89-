@@ -41,4 +41,15 @@
     <string name="family_archive_unavailable">الأرشيف غير متاح عبر Wi-Fi · أعد التشغيل من الإعدادات والأمان</string>
     <string name="backup_key_instructions">احتفظ بالمفتاح بعيدًا عن الهاتف. تحتاج إلى ملف النسخة وهذا المفتاح لفك التشفير. لا يمكن لـ DokumentenPilot إعادة تعيين مفتاح مفقود. حساب Google وحده لا يكفي.</string>
     <string name="backup_restore_key_required">أدخل مفتاح هذه النسخة أو استخدم المفتاح المحفوظ.</string>
+    <string name="family_confirmed_devices">أجهزة العائلة المؤكدة</string>
+    <string name="family_no_confirmed_devices">لا توجد أجهزة عائلة مؤكدة.</string>
+    <string name="family_no_archive_connection">لم يتم الاتصال بالأرشيف بعد</string>
+    <string name="family_rename_device">تغيير الاسم</string>
+    <string name="family_device_security">معلومات الجهاز والأمان</string>
+    <string name="family_same_wifi">على شبكة Wi-Fi نفسها فقط</string>
+    <string name="family_stop_background">إيقاف كل الوصول في الخلفية</string>
+    <string name="family_background_active">الوصول في الخلفية نشط</string>
+    <string name="family_background_inactive">الوصول في الخلفية غير نشط</string>
+    <string name="family_background_starting">جارٍ تشغيل الخدمة في الخلفية</string>
+    <string name="family_background_enabled_count">مفعّل لدى %1$d من أصل %2$d من أفراد العائلة</string>
 </resources>

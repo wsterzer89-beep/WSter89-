@@ -41,4 +41,15 @@
     <string name="family_archive_unavailable">Archiwum niedostępne przez Wi-Fi · uruchom ponownie w ustawieniach bezpieczeństwa</string>
     <string name="backup_key_instructions">Przechowuj klucz oddzielnie od telefonu. Do odszyfrowania potrzebujesz pliku kopii i klucza. DokumentenPilot nie może zresetować utraconego klucza. Samo konto Google nie wystarczy.</string>
     <string name="backup_restore_key_required">Wpisz klucz tej kopii lub użyj zapisanego klucza.</string>
+    <string name="family_confirmed_devices">Potwierdzone urządzenia rodzinne</string>
+    <string name="family_no_confirmed_devices">Brak potwierdzonych urządzeń rodzinnych.</string>
+    <string name="family_no_archive_connection">Brak połączenia z archiwum</string>
+    <string name="family_rename_device">Zmień nazwę</string>
+    <string name="family_device_security">Informacje o urządzeniu i bezpieczeństwo</string>
+    <string name="family_same_wifi">Tylko w tej samej sieci Wi-Fi</string>
+    <string name="family_stop_background">Zakończ wszystkie dostępy w tle</string>
+    <string name="family_background_active">Dostęp w tle aktywny</string>
+    <string name="family_background_inactive">Dostęp w tle nieaktywny</string>
+    <string name="family_background_starting">Uruchamianie usługi w tle</string>
+    <string name="family_background_enabled_count">Włączono dla %1$d z %2$d członków rodziny</string>
 </resources>

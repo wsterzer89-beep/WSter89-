@@ -41,4 +41,15 @@
     <string name="family_archive_unavailable">Archive unavailable on Wi-Fi · restart in settings and security</string>
     <string name="backup_key_instructions">Keep the key separate from your phone. You need both the backup file and this key. Decryption requires the key. DokumentenPilot cannot reset a lost key. Your Google account alone is insufficient.</string>
     <string name="backup_restore_key_required">Enter the key for this backup or use the saved key.</string>
+    <string name="family_confirmed_devices">Confirmed family devices</string>
+    <string name="family_no_confirmed_devices">No confirmed family devices.</string>
+    <string name="family_no_archive_connection">No archive connection yet</string>
+    <string name="family_rename_device">Change name</string>
+    <string name="family_device_security">Device information and security</string>
+    <string name="family_same_wifi">Only on the same Wi-Fi network</string>
+    <string name="family_stop_background">Stop all background access</string>
+    <string name="family_background_active">Background access active</string>
+    <string name="family_background_inactive">Background access inactive</string>
+    <string name="family_background_starting">Starting background service</string>
+    <string name="family_background_enabled_count">Enabled for %1$d of %2$d family members</string>
 </resources>

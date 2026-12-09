@@ -180,7 +180,7 @@ class AnmeldungEmailPraxisTest {
                 }
                 fun pruefen() {
                     warte("three disabled switches and disabled stop button") { sichtbareAnsicht { ansicht ->
-                        if (ansicht !is android.widget.Button || ansicht.text != "Alle Hintergrundzugriffe beenden" ||
+                        if (ansicht !is android.widget.Button || ansicht.text != activity.getString(R.string.family_stop_background) ||
                             ansicht.isEnabled) false else {
                             val inhalt = fensterInhalte().toList()
                             val schalter = inhalt.filterIsInstance<android.widget.Switch>().filter {
