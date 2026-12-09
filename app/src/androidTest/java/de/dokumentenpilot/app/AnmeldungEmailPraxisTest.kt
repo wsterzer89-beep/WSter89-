@@ -167,11 +167,11 @@ class AnmeldungEmailPraxisTest {
                 } }
                 fun oeffnen() {
                     warte("family security settings") { sichtbareAnsicht {
-                        it is android.widget.TextView && it.text.toString().endsWith("Einstellungen und Sicherheit") &&
+                        it is android.widget.TextView && it.text.toString().endsWith(activity.getString(R.string.family_security)) &&
                             (it.parent as? android.view.View)?.performClick() == true
                     } }
                     warte("background access menu item") { sichtbareAnsicht {
-                        if (it !is android.widget.TextView || it.text.toString() != "Hintergrundzugriff") false
+                        if (it !is android.widget.TextView || it.text.toString() != activity.getString(R.string.family_background_access)) false
                         else (it.parent as? android.widget.ListView)?.let { liste ->
                             val position = liste.getPositionForView(it)
                             position >= 0 && liste.performItemClick(it, position, liste.getItemIdAtPosition(position))
@@ -260,7 +260,7 @@ class AnmeldungEmailPraxisTest {
                             .any { it.text.toString() == name }
                     } == true
                 warte("direct archive action without mode dialog") { sichtbareAnsicht {
-                    if (it !is android.widget.Button || it.text.toString() != "Archiv öffnen" || !zumTestPeer(it)) false
+                    if (it !is android.widget.Button || it.text.toString() != activity.getString(R.string.family_open_archive) || !zumTestPeer(it)) false
                     else {
                         it.performClick()
                         assertTrue(fensterInhalte().filterIsInstance<android.widget.TextView>()
@@ -272,7 +272,7 @@ class AnmeldungEmailPraxisTest {
                     it is android.widget.TextView && it.text.toString() == "Archiv mit Löschanfragen und Einreichen öffnen"
                 })
                 warte("cached catalogue remains available during the connection attempt") { sichtbareAnsicht {
-                    it is android.widget.Button && it.text.toString() == "Letzten Bestand ansehen" && zumTestPeer(it) && it.performClick()
+                    it is android.widget.Button && it.text.toString() == activity.getString(R.string.family_view_last_snapshot) && zumTestPeer(it) && it.performClick()
                 } }
                 warte("cached title remains in its details") { sichtbareAnsicht {
                     it is android.widget.TextView && it.text.contains(titel)
