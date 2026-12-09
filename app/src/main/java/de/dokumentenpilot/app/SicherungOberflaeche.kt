@@ -79,7 +79,7 @@ internal class SicherungOberflaeche(
             setPadding(rand, rand / 2, rand, rand / 2)
             addView(TextView(app).apply { this.text = text })
         }
-        val fenster = AlertDialog.Builder(app).setTitle("Datensicherung & Wiederherstellung").setView(layout)
+        val fenster = AlertDialog.Builder(app).setTitle(R.string.backup_restore_title).setView(layout)
             .setNegativeButton(android.R.string.cancel, null).create()
         fun aktion(text: String, block: () -> Unit) {
             layout.addView(button(text) { fenster.dismiss(); block() })
@@ -130,7 +130,7 @@ internal class SicherungOberflaeche(
                 putBoolean("android.content.extra.IS_SENSITIVE", true)
             }
             clipboard.setPrimaryClip(clip)
-            if (android.os.Build.VERSION.SDK_INT < 33) meldung("Schlüssel kopiert.")
+            if (android.os.Build.VERSION.SDK_INT < 33) meldung(app.getString(R.string.backup_key_copied))
         }
     }
 
@@ -348,7 +348,7 @@ internal class SicherungOberflaeche(
                 }
             }, ::wiederherstellungsfehler, ::vorschau)
         }
-        val builder = AlertDialog.Builder(app).setTitle("Archiv wiederherstellen").setView(feld)
+        val builder = AlertDialog.Builder(app).setTitle(R.string.backup_restore_archive).setView(feld)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton("Sicherungsdatei prüfen", null)
         if (prefs.vorhanden("schluessel")) {

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="archive_document_count">
+        <item quantity="one">%1$d dokument</item>
+        <item quantity="few">%1$d dokumenty</item>
+        <item quantity="many">%1$d dokumentów</item>
+        <item quantity="other">%1$d dokumentu</item>
+    </plurals>
+    <string name="folder_no_more_documents">Brak dalszych dokumentów</string>
+    <string name="folder_category_no_more_documents">Brak dalszych dokumentów w tej kategorii</string>
+    <string name="folder_empty_documents">Ten folder nie zawiera jeszcze dokumentów</string>
+    <string name="family_share_document">Udostępnij rodzinie</string>
+    <string name="family_shared_with">Udostępniono</string>
+    <string name="pdf_show_failed">Nie udało się wyświetlić pliku PDF.</string>
+    <string name="no_documents_available">Brak dostępnych dokumentów.</string>
+    <string name="no_folders_available">Brak dostępnych folderów.</string>
+    <string name="family_reconnecting">Ponowne łączenie…</string>
+    <string name="family_refresh_interrupted">Przerwano odświeżanie</string>
+    <string name="backup_restore_title">Kopia zapasowa i przywracanie</string>
+    <string name="backup_restore_archive">Przywróć archiwum</string>
+    <string name="backup_key_copied">Skopiowano klucz.</string>
+    <string name="folder_documents_added">Dodano: %1$s</string>
+    <string name="family_catalog_counts">%1$s · Kategorie %2$d · Foldery %3$d</string>
+    <string name="family_reconnecting_member">%1$s · Ponowne łączenie…</string>
+</resources>

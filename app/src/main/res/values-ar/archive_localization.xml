@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="archive_document_count">
+        <item quantity="zero">%1$d مستند</item>
+        <item quantity="one">%1$d مستند</item>
+        <item quantity="two">%1$d مستندان</item>
+        <item quantity="few">%1$d مستندات</item>
+        <item quantity="many">%1$d مستندًا</item>
+        <item quantity="other">%1$d مستند</item>
+    </plurals>
+    <string name="folder_no_more_documents">لا توجد مستندات أخرى</string>
+    <string name="folder_category_no_more_documents">لا توجد مستندات أخرى في هذه الفئة</string>
+    <string name="folder_empty_documents">لا يحتوي هذا المجلد على مستندات بعد</string>
+    <string name="family_share_document">مشاركة مع العائلة</string>
+    <string name="family_shared_with">تمت المشاركة مع</string>
+    <string name="pdf_show_failed">تعذّر عرض ملف PDF.</string>
+    <string name="no_documents_available">لا توجد مستندات متاحة.</string>
+    <string name="no_folders_available">لا توجد مجلدات متاحة.</string>
+    <string name="family_reconnecting">جارٍ إعادة الاتصال…</string>
+    <string name="family_refresh_interrupted">توقف التحديث</string>
+    <string name="backup_restore_title">النسخ الاحتياطي والاستعادة</string>
+    <string name="backup_restore_archive">استعادة الأرشيف</string>
+    <string name="backup_key_copied">تم نسخ المفتاح.</string>
+    <string name="folder_documents_added">تمت إضافة: %1$s</string>
+    <string name="family_catalog_counts">%1$s · الفئات %2$d · المجلدات %3$d</string>
+    <string name="family_reconnecting_member">%1$s · جارٍ إعادة الاتصال…</string>
+</resources>

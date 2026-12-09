@@ -52,6 +52,12 @@ for sprache in ("de", "en", "ar", "es", "fr", "pl", "ru", "tr", "uk"):
     verzeichnis = "values" if sprache == "de" else f"values-{sprache}"
     texte = ET.parse(Path("app/src/main/res") / verzeichnis / "strings.xml")
     titel = texte.find("./string[@name='home_categories']").text
+    plurale = ET.parse(Path("app/src/main/res") / verzeichnis / "archive_localization.xml")
+    nullform = {"ar": "zero", "fr": "one", "pl": "many", "ru": "many", "uk": "many"}
+    schluessel = nullform.get(sprache, "other")
+    vorlage = plurale.find(f"./plurals[@name='archive_document_count']/item[@quantity='{schluessel}']").text
+    nullwert = vorlage.replace("%1$d", "٠" if sprache == "ar" else "0")
+    assert position(vorher, "text", nullwert), (sprache, nullwert)
     assert position(vorher, "text", titel), sprache
     wischen(1270, 930)
     nachher = ansicht()

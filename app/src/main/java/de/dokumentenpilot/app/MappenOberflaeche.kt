@@ -705,7 +705,7 @@ internal class MappenOberflaeche(
             AlertDialog.Builder(activity)
                 .setTitle(activity.getString(R.string.ui_text_025))
                 .setItems(
-                    (listOf("📄 Alle Dokumente") + ordner.map { "📁 $it" }).toTypedArray()
+                    (listOf("📄 " + activity.getString(R.string.family_all_documents)) + ordner.map { "📁 $it" }).toTypedArray()
                 ) { _, position ->
                     if (position == 0) {
                         alleDokumenteHinzufuegen(mappe)
@@ -726,7 +726,7 @@ internal class MappenOberflaeche(
         if (verfuegbar.isEmpty()) {
             Toast.makeText(
                 activity,
-                "Keine weiteren Dokumente vorhanden",
+                activity.getString(R.string.folder_no_more_documents),
                 Toast.LENGTH_SHORT
             ).sicherZeigen()
             mappeOeffnen(mappe)
@@ -766,7 +766,7 @@ internal class MappenOberflaeche(
         if (auswahl.isEmpty()) {
             Toast.makeText(
                 activity,
-                "Keine weiteren Dokumente vorhanden",
+                activity.getString(R.string.folder_no_more_documents),
                 Toast.LENGTH_SHORT
             ).sicherZeigen()
             mappeOeffnen(mappe)
@@ -809,7 +809,7 @@ internal class MappenOberflaeche(
         if (auswahl.isEmpty()) {
             Toast.makeText(
                 activity,
-                "Keine weiteren Dokumente in dieser Kategorie",
+                activity.getString(R.string.folder_category_no_more_documents),
                 Toast.LENGTH_SHORT
             ).sicherZeigen()
             dokumenteHinzufuegen(mappe)
@@ -842,7 +842,10 @@ internal class MappenOberflaeche(
 
                 Toast.makeText(
                     activity,
-                    "$anzahl Dokumente hinzugefügt",
+                    activity.getString(
+                        R.string.folder_documents_added,
+                        activity.resources.getQuantityString(R.plurals.archive_document_count, anzahl, anzahl)
+                    ),
                     Toast.LENGTH_SHORT
                 ).sicherZeigen()
 
@@ -863,7 +866,7 @@ internal class MappenOberflaeche(
         if (inhalt.isEmpty()) {
             Toast.makeText(
                 activity,
-                "Diese Mappe enthält noch keine Dokumente",
+                activity.getString(R.string.folder_empty_documents),
                 Toast.LENGTH_LONG
             ).sicherZeigen()
             mappeOeffnen(mappe)

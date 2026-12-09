@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="archive_document_count">
+        <item quantity="one">%1$d belge</item>
+        <item quantity="other">%1$d belge</item>
+    </plurals>
+    <string name="folder_no_more_documents">Başka belge yok</string>
+    <string name="folder_category_no_more_documents">Bu kategoride başka belge yok</string>
+    <string name="folder_empty_documents">Bu klasörde henüz belge yok</string>
+    <string name="family_share_document">Aileyle paylaş</string>
+    <string name="family_shared_with">Paylaşılan kişiler</string>
+    <string name="pdf_show_failed">PDF görüntülenemedi.</string>
+    <string name="no_documents_available">Kullanılabilir belge yok.</string>
+    <string name="no_folders_available">Kullanılabilir klasör yok.</string>
+    <string name="family_reconnecting">Yeniden bağlanılıyor…</string>
+    <string name="family_refresh_interrupted">Güncelleme kesildi</string>
+    <string name="backup_restore_title">Yedekleme ve geri yükleme</string>
+    <string name="backup_restore_archive">Arşivi geri yükle</string>
+    <string name="backup_key_copied">Anahtar kopyalandı.</string>
+    <string name="folder_documents_added">Eklenen: %1$s</string>
+    <string name="family_catalog_counts">%1$s · Kategoriler %2$d · Klasörler %3$d</string>
+    <string name="family_reconnecting_member">%1$s · Yeniden bağlanılıyor…</string>
+</resources>

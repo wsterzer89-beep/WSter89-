@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="archive_document_count">
+        <item quantity="one">%1$d document</item>
+        <item quantity="other">%1$d documents</item>
+    </plurals>
+    <string name="folder_no_more_documents">No more documents available</string>
+    <string name="folder_category_no_more_documents">No more documents in this category</string>
+    <string name="folder_empty_documents">This folder has no documents yet</string>
+    <string name="family_share_document">Share with family</string>
+    <string name="family_shared_with">Shared with</string>
+    <string name="pdf_show_failed">The PDF could not be displayed.</string>
+    <string name="no_documents_available">No documents available.</string>
+    <string name="no_folders_available">No folders available.</string>
+    <string name="family_reconnecting">Reconnecting…</string>
+    <string name="family_refresh_interrupted">Refresh interrupted</string>
+    <string name="backup_restore_title">Backup &amp; restore</string>
+    <string name="backup_restore_archive">Restore archive</string>
+    <string name="backup_key_copied">Key copied.</string>
+    <string name="folder_documents_added">Added: %1$s</string>
+    <string name="family_catalog_counts">%1$s · Categories %2$d · Folders %3$d</string>
+    <string name="family_reconnecting_member">%1$s · Reconnecting…</string>
+</resources>

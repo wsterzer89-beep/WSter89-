@@ -1859,7 +1859,7 @@ class MainActivity : Activity() {
         })
 
         layout.addView(dunkelblauerButton(getString(R.string.ocr_settings)) { ocrEinstellungenAnzeigen() })
-        layout.addView(dunkelblauerButton("Datensicherung & Wiederherstellung") {
+        layout.addView(dunkelblauerButton(getString(R.string.backup_restore_title)) {
             if (DemoProfil.aktiv) DemoProfil.sicherungAnzeigen(this) else sicherung.menue()
         })
         if (packageName == "de.dokumentenpilot.app.play") {
@@ -2309,7 +2309,9 @@ class MainActivity : Activity() {
                     val kategorien = FamilienArchivNavigation.gruppieren(stand.dokumente, mappen = false).size
                     val mappen = FamilienArchivNavigation.gruppieren(stand.dokumente, mappen = true).size
                     val zusammenfassung = "Letzter bekannter Bestand · $datum $uhr"
-                    zeile.text = "$zusammenfassung\nDokumente ${stand.dokumente.size} · Kategorien $kategorien · Mappen $mappen"
+                    val anzahl = stand.dokumente.size
+                    val dokumentenzahl = resources.getQuantityString(R.plurals.archive_document_count, anzahl, anzahl)
+                    zeile.text = "$zusammenfassung\n" + getString(R.string.family_catalog_counts, dokumentenzahl, kategorien, mappen)
                     val ablauf = Runnable { if (sichtbar()) anzeigen(peer) }
                     ablaufAuftraege[peer] = ablauf
                     zeile.postDelayed(ablauf, rest)
@@ -2353,7 +2355,7 @@ class MainActivity : Activity() {
                 familienPilot = null
                 familienVerbindet = false
                 aktuellerAbgleich = null
-                verbindungsstatus.getValue(laufenderPeer).text = "Aktualisierung unterbrochen"
+                verbindungsstatus.getValue(laufenderPeer).text = getString(R.string.family_refresh_interrupted)
             }
             familienPartnerarchivOeffnen(peer, verbindungsstatus.getValue(peer), laufend) {
                 anzeigen(peer)
@@ -2717,7 +2719,7 @@ class MainActivity : Activity() {
                     if (uebernahmeUnterbrochen) meldung("Dokument konnte nicht vollständig übernommen werden. Versuche es erneut.")
                     if (!verbunden && !nurSynchronisieren && nummer < 2) {
                         laufend.visibility = View.VISIBLE
-                        status.text = "$name · Verbindung wird wiederhergestellt …"
+                        status.text = getString(R.string.family_reconnecting_member, name)
                         sperrHandler.postDelayed({
                             if (gueltig()) versuchen(nummer + 1)
                         }, if (nummer == 0) 500L else 1_500L)
@@ -3199,7 +3201,7 @@ class MainActivity : Activity() {
             addView(text)
             addView(balken)
         }
-        val dialog = AlertDialog.Builder(this).setTitle("Ins eigene Archiv übernehmen").setView(layout)
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.family_right_copy).setView(layout)
             .setNegativeButton(android.R.string.cancel, null).sitzungDialogAnzeigen()
         val arbeit = FamilienUebernahme(dialog, text, balken, ocrGeneration, ziel)
         familienUebernahme = arbeit
@@ -3507,7 +3509,7 @@ class MainActivity : Activity() {
                                             setSingleLine()
                                             filters = arrayOf(android.text.InputFilter.LengthFilter(120))
                                         }
-                                        val dialog = editor(AlertDialog.Builder(this).setTitle("Neue Mappe")
+                                        val dialog = editor(AlertDialog.Builder(this).setTitle(R.string.ui_text_049)
                                             .setView(name).setPositiveButton("Übernehmen", null))
                                         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                                             val titel = name.text.toString().trim()
@@ -3530,7 +3532,7 @@ class MainActivity : Activity() {
                             if (eintrag.zielKategorien.isNotEmpty()) add("Verschieben")
                         }
                         if (optionen.size == 1) dokumentAktion(eintrag, optionen.first())
-                        else if (optionen.isNotEmpty()) editor(AlertDialog.Builder(this).setTitle("Bearbeiten")
+                        else if (optionen.isNotEmpty()) editor(AlertDialog.Builder(this).setTitle(R.string.family_right_edit)
                             .setItems(optionen.toTypedArray()) { _, index -> dokumentAktion(eintrag, optionen[index]) })
                     }
                     "Umbenennen" -> {
@@ -3539,7 +3541,7 @@ class MainActivity : Activity() {
                             setText(eintrag.titel)
                             filters = arrayOf(android.text.InputFilter.LengthFilter(200))
                         }
-                        val eingabe = editor(AlertDialog.Builder(this).setTitle("Dokument umbenennen")
+                        val eingabe = editor(AlertDialog.Builder(this).setTitle(R.string.ui_text_034)
                             .setView(titel).setPositiveButton("Speichern", null))
                         eingabe.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                             val neu = titel.text.toString().trim()
@@ -3573,7 +3575,7 @@ class MainActivity : Activity() {
             fun dokumenteAnzeigen(remote: List<FamilienArchivAustausch.Eintrag>, eigene: List<Pair<String, String>>) {
                 if (remote.isEmpty() && eigene.isEmpty()) {
                     liste.addView(TextView(this).apply {
-                        text = "Keine passenden freigegebenen Dokumente"
+                        text = getString(R.string.family_no_results)
                         setTextColor(sekundaerTextfarbe)
                     })
                 }
@@ -3827,8 +3829,8 @@ class MainActivity : Activity() {
         val zurueck = Button(this)
         val weiter = Button(this)
         val status = TextView(this)
-        zurueck.text = "Zurück"
-        weiter.text = "Weiter"
+        zurueck.setText(R.string.settings_back)
+        weiter.setText(R.string.home_next)
         nav.addView(zurueck)
         nav.addView(status)
         nav.addView(weiter)
@@ -3864,7 +3866,7 @@ class MainActivity : Activity() {
                 status.text = "${index + 1} / ${pdf.renderer.pageCount}"
                 zurueck.isEnabled = index > 0
                 weiter.isEnabled = index + 1 < pdf.renderer.pageCount
-            }.onFailure { dialog.dismiss(); meldung("PDF konnte nicht angezeigt werden.") }
+            }.onFailure { dialog.dismiss(); meldung(getString(R.string.pdf_show_failed)) }
         }
         zurueck.setOnClickListener { index--; anzeigen() }
         weiter.setOnClickListener { index++; anzeigen() }
@@ -4006,7 +4008,7 @@ class MainActivity : Activity() {
         inhalt.addView(zeile(titel, fett = true))
         val hintergrundRechte = FamilienHintergrundRechte(this)
         fun wiederOeffnen() = familienGeteiltMit(bereich, id, nurPeer, zurueck)
-        val dialog = AlertDialog.Builder(this).setTitle("Geteilt mit")
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.family_shared_with)
             .setView(ScrollView(this).apply { addView(inhalt) })
             .setNegativeButton("‹ Zurück") { _, _ -> zurueck?.invoke() }
         if (bereich == FamilienBerechtigungen.Bereich.GESAMTES_ARCHIV || bereich == FamilienBerechtigungen.Bereich.KATEGORIE) {
@@ -4386,15 +4388,15 @@ class MainActivity : Activity() {
             kategorieVon(id) != mappenImportKategorie && (ganz || kategorieVon(id) == kategorie)
         }
         val mappen = UnterlagenMappen(this).laden()
-        AlertDialog.Builder(this).setTitle("Mit Familie freigeben")
+        AlertDialog.Builder(this).setTitle(R.string.family_share_document)
             .setItems(arrayOf(if (ganz) "Gesamtes Archiv" else "Diese Kategorie", "Dokumente auswählen", "Mappe auswählen")) { _, index ->
                 when (index) {
                     0 -> if (ganz) familienDirektFreigeben(FamilienBerechtigungen.Bereich.GESAMTES_ARCHIV, listOf(""))
                          else familienDirektFreigeben(FamilienBerechtigungen.Bereich.KATEGORIE, listOf(kategorie))
                     1 -> {
-                        if (dokumente.isEmpty()) { meldung("Keine Dokumente verfügbar."); return@setItems }
+                        if (dokumente.isEmpty()) { meldung(getString(R.string.no_documents_available)); return@setItems }
                         val gewaehlt = BooleanArray(dokumente.size)
-                        AlertDialog.Builder(this).setTitle("Dokumente auswählen")
+                        AlertDialog.Builder(this).setTitle(R.string.ui_text_055)
                             .setMultiChoiceItems(dokumente.map { it.second }.toTypedArray(), gewaehlt) { _, i, checked -> gewaehlt[i] = checked }
                             .setPositiveButton("Weiter") { _, _ ->
                                 val ids = dokumente.filterIndexed { i, _ -> gewaehlt[i] }.map { it.first }
@@ -4402,7 +4404,7 @@ class MainActivity : Activity() {
                                 else familienDirektFreigeben(FamilienBerechtigungen.Bereich.DOKUMENT, ids)
                             }.setNegativeButton(android.R.string.cancel, null).familienSicherAnzeigen()
                     }
-                    2 -> if (mappen.isEmpty()) meldung("Keine Mappen verfügbar.")
+                    2 -> if (mappen.isEmpty()) meldung(getString(R.string.no_folders_available))
                          else AlertDialog.Builder(this).setTitle("Mappe auswählen")
                             .setItems(mappen.map { it.name }.toTypedArray()) { _, i ->
                                 familienDirektFreigeben(FamilienBerechtigungen.Bereich.MAPPE, listOf(mappen[i].id))
@@ -5160,6 +5162,8 @@ class MainActivity : Activity() {
                 val kategorie = eintrag.second
                 val geteilt = (FamilienBerechtigungen.Bereich.KATEGORIE to kategorie) in geteilteKategorien
 
+                val anzahl = anzahlFuer(kategorie)
+                val dokumentenzahl = resources.getQuantityString(R.plurals.archive_document_count, anzahl, anzahl)
                 val karte = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
@@ -5181,7 +5185,7 @@ class MainActivity : Activity() {
                             kachelfarben.size], 18f
                     )
                     minimumHeight = dp(100)
-                    contentDescription = "${kategorieAnzeigename(kategorie)}, ${anzahlFuer(kategorie)}"
+                    contentDescription = "${kategorieAnzeigename(kategorie)}, $dokumentenzahl"
                     elevation = dp(3).toFloat()
                     isClickable = true
                     isFocusable = true
@@ -5222,12 +5226,7 @@ class MainActivity : Activity() {
 
                 karte.addView(
                     TextView(this).apply {
-                        val anzahl = anzahlFuer(kategorie)
-                        text = if (anzahl == 1) {
-                            "1 Dokument"
-                        } else {
-                            "$anzahl Dokumente"
-                        }
+                        text = dokumentenzahl
                         textSize = 12f
                         setTextColor(sekundaerTextfarbe)
                         gravity = Gravity.CENTER
@@ -5543,9 +5542,9 @@ class MainActivity : Activity() {
         layout.addView(
             titelText(
                 if (kategorie == "Alle Kategorien") {
-                    "Alle Dokumente"
+                    getString(R.string.family_all_documents)
                 } else {
-                    kategorie
+                    kategorieAnzeigename(kategorie)
                 }
             )
         )
@@ -5562,7 +5561,7 @@ class MainActivity : Activity() {
             val scope = if (kategorie == "Alle Kategorien") FamilienBerechtigungen.Bereich.GESAMTES_ARCHIV to ""
                 else FamilienBerechtigungen.Bereich.KATEGORIE to kategorie
             val geteilt = scope in familienFreigabeUmfang()
-            text = if (geteilt) "♧ Geteilt mit" else "Mit Familie freigeben"
+            text = if (geteilt) "♧ " + getString(R.string.family_shared_with) else getString(R.string.family_share_document)
             setOnClickListener {
                 if (geteilt) familienGeteiltMit(scope.first, scope.second)
                 else familienArchivFreigabeStarten(kategorie)

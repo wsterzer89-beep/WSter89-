@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="archive_document_count">
+        <item quantity="one">%1$d documento</item>
+        <item quantity="other">%1$d documentos</item>
+    </plurals>
+    <string name="folder_no_more_documents">No hay más documentos disponibles</string>
+    <string name="folder_category_no_more_documents">No hay más documentos en esta categoría</string>
+    <string name="folder_empty_documents">Esta carpeta aún no contiene documentos</string>
+    <string name="family_share_document">Compartir con la familia</string>
+    <string name="family_shared_with">Compartido con</string>
+    <string name="pdf_show_failed">No se pudo mostrar el PDF.</string>
+    <string name="no_documents_available">No hay documentos disponibles.</string>
+    <string name="no_folders_available">No hay carpetas disponibles.</string>
+    <string name="family_reconnecting">Reconectando…</string>
+    <string name="family_refresh_interrupted">Actualización interrumpida</string>
+    <string name="backup_restore_title">Copia de seguridad y restauración</string>
+    <string name="backup_restore_archive">Restaurar archivo</string>
+    <string name="backup_key_copied">Clave copiada.</string>
+    <string name="folder_documents_added">Se añadieron: %1$s</string>
+    <string name="family_catalog_counts">%1$s · Categorías %2$d · Carpetas %3$d</string>
+    <string name="family_reconnecting_member">%1$s · Reconectando…</string>
+</resources>

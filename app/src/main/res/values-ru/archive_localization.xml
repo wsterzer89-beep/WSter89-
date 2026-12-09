@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="archive_document_count">
+        <item quantity="one">%1$d документ</item>
+        <item quantity="few">%1$d документа</item>
+        <item quantity="many">%1$d документов</item>
+        <item quantity="other">%1$d документа</item>
+    </plurals>
+    <string name="folder_no_more_documents">Других документов нет</string>
+    <string name="folder_category_no_more_documents">В этой категории больше нет документов</string>
+    <string name="folder_empty_documents">В этой папке пока нет документов</string>
+    <string name="family_share_document">Поделиться с семьёй</string>
+    <string name="family_shared_with">Кому открыт доступ</string>
+    <string name="pdf_show_failed">Не удалось открыть PDF.</string>
+    <string name="no_documents_available">Нет доступных документов.</string>
+    <string name="no_folders_available">Нет доступных папок.</string>
+    <string name="family_reconnecting">Повторное подключение…</string>
+    <string name="family_refresh_interrupted">Обновление прервано</string>
+    <string name="backup_restore_title">Резервное копирование и восстановление</string>
+    <string name="backup_restore_archive">Восстановить архив</string>
+    <string name="backup_key_copied">Ключ скопирован.</string>
+    <string name="folder_documents_added">Добавлено: %1$s</string>
+    <string name="family_catalog_counts">%1$s · Категории %2$d · Папки %3$d</string>
+    <string name="family_reconnecting_member">%1$s · Повторное подключение…</string>
+</resources>
