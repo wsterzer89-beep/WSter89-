@@ -1,0 +1,43 @@
+name: DokumentenPilot Gerätetest 1.26.23-test
+on:
+  workflow_dispatch:
+  push:
+    branches: [artefakt/geraetetest-1.26.23]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dokumentenpilot-debug-geraetetest
+          run-id: 48389068335
+          github-token: ${{ github.token }}
+          path: original
+      - name: Lokal signierte APK rekonstruieren und prüfen
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY_CODE'
+          import base64, hashlib, zlib
+          from pathlib import Path
+          original = Path("original/app-debug.apk").read_bytes()
+          assert hashlib.sha256(original).hexdigest() == "4601011fcc63cbcee37c173ea679a973df4b05960e4173f4afb82a13a4b46409"
+          tail = zlib.decompress(base64.b64decode(Path(".github/signed-backup-tail.txt").read_bytes()))
+          apk = original[:96665600] + tail
+          assert hashlib.sha256(apk).hexdigest() == "0425031f7673d296c50cc5773e2db4495a1c876bbe69a6bde5d9f310ff5a61d4"
+          Path("DokumentenPilot-Test-1.26.23.apk").write_bytes(apk)
+          PY_CODE
+          sdk_bin=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          "$sdk_bin" verify --print-certs DokumentenPilot-Test-1.26.23.apk > signature.txt
+          grep -F 'e82cd1c09a14024ce64269923bd6aa406d909f5ad3c40c67df20232ac867f7c9' signature.txt
+          "${sdk_bin%/*}/aapt2" dump badging DokumentenPilot-Test-1.26.23.apk > badging.txt
+          grep -F "package: name='de.dokumentenpilot.app' versionCode='57' versionName='1.26.23-test'" badging.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DokumentenPilot-Test-1.26.23-test-Update
+          path: DokumentenPilot-Test-1.26.23.apk
+          if-no-files-found: error
