@@ -18,7 +18,7 @@ import com.google.android.ump.ConsentRequestParameters
 import com.google.android.ump.UserMessagingPlatform
 import java.lang.ref.WeakReference
 
-/** Only Google's official sample banner. Build opt-in and a fresh Free result are both required. */
+/** Advertising requires the selected build mode, a current Free result and UMP clearance. */
 internal class PlusTestWerbung(private val activity: Activity) {
     private var frei = false
     private var vordergrund = false
@@ -31,7 +31,7 @@ internal class PlusTestWerbung(private val activity: Activity) {
     private var scroll = WeakReference<ScrollView>(null)
     private var gemeinsamerScroll = WeakReference<ScrollView>(null)
 
-    fun datenschutzVerfuegbar(): Boolean = activity.resources.getBoolean(R.bool.dp_testanzeigen) &&
+    fun datenschutzVerfuegbar(): Boolean = activity.resources.getBoolean(R.bool.dp_werbung_aktiv) &&
         UserMessagingPlatform.getConsentInformation(activity).privacyOptionsRequirementStatus ==
         com.google.android.ump.ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
 
@@ -62,7 +62,7 @@ internal class PlusTestWerbung(private val activity: Activity) {
     }
 
     fun aufStartseite(layout: ViewGroup, scroll: ScrollView, gemeinsam: ScrollView?) {
-        if (!activity.resources.getBoolean(R.bool.dp_testanzeigen)) return
+        if (!activity.resources.getBoolean(R.bool.dp_werbung_aktiv)) return
         if (startseite.get() === layout) return
         entfernen()
         startseite = WeakReference(layout)
@@ -96,7 +96,7 @@ internal class PlusTestWerbung(private val activity: Activity) {
     }
 
     private fun erlaubt() = vordergrund && activity.hasWindowFocus() && frei &&
-        activity.resources.getBoolean(R.bool.dp_testanzeigen) &&
+        activity.resources.getBoolean(R.bool.dp_werbung_aktiv) &&
         startseite.get()?.isAttachedToWindow == true && !activity.isFinishing && !activity.isDestroyed &&
         PlusPruefdienst(activity).nachweis() == null
 
@@ -117,6 +117,7 @@ internal class PlusTestWerbung(private val activity: Activity) {
             }
             UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { fehler ->
                 if (fehler == null && consent.canRequestAds() && erlaubt() && platzSichtbar()) {
+                    MobileAds.setAppMuted(true)
                     MobileAds.initialize(activity) {
                         activity.runOnUiThread {
                             gestartet = false
@@ -143,10 +144,11 @@ internal class PlusTestWerbung(private val activity: Activity) {
         val werbung = AdView(activity).apply {
             val breite = (layout.width / activity.resources.displayMetrics.density).toInt()
             setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(activity, breite))
-            adUnitId = "ca-app-pub-3940256099942544/9214589741"
+            adUnitId = activity.getString(R.string.dp_admob_banner_id)
             adListener = object : AdListener() {
                 override fun onAdLoaded() {
-                    if (banner !== this@apply || beschriftung != null || !erlaubt()) return
+                    if (banner !== this@apply || beschriftung != null || !erlaubt() ||
+                        !activity.resources.getBoolean(R.bool.dp_testanzeigen)) return
                     beschriftung = TextView(activity).apply {
                         setText(R.string.plus_ad_test_label)
                         textSize = 11f

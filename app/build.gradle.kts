@@ -28,8 +28,20 @@ android {
                     require(it.matches(Regex("[A-Za-z0-9:/._=+,\\-]*")))
                 }
             resValue("string", "dp_app_label", "DokumentenPilot")
-            resValue("bool", "dp_testanzeigen", providers.gradleProperty("dpTestAds").orElse("false").get().also {
-                require(it == "true" || it == "false")
+            val testAds = konfiguration("dpTestAds").ifEmpty { "false" }.toBooleanStrict()
+            val liveAds = konfiguration("dpLiveAds").ifEmpty { "false" }.toBooleanStrict()
+            require(!(testAds && liveAds)) { "Testanzeigen und Live-Anzeigen sind getrennte Build-Modi." }
+            require(!liveAds || listOf("dpPlusGoogleClientId", "dpPlusIntegrityProject",
+                "dpPlusVerifyUrl", "dpPlusPublicKey").all { konfiguration(it).isNotBlank() } &&
+                konfiguration("dpPlusTest") != "true") { "Live-Anzeigen erfordern die produktive Plus-Prüfung." }
+            manifestPlaceholders["dpAdMobAppId"] =
+                if (testAds) "ca-app-pub-3940256099942544~3347511713" else "ca-app-pub-6525001351529551~6125722230"
+            resValue("bool", "dp_testanzeigen", testAds.toString())
+            resValue("bool", "dp_werbung_aktiv", (testAds || liveAds).toString())
+            resValue("string", "dp_admob_banner_id", when {
+                testAds -> "ca-app-pub-3940256099942544/9214589741"
+                liveAds -> "ca-app-pub-6525001351529551/1631943453"
+                else -> ""
             })
             resValue("bool", "plus_test_nachweis", providers.gradleProperty("dpPlusTest").orElse("false").get().also {
                 require(it == "true" || it == "false")
@@ -43,6 +55,7 @@ android {
             versionNameSuffix = "-test"
             resValue("string", "dp_app_label", "DokumentenPilot Test")
             resValue("bool", "dp_testanzeigen", "false")
+            resValue("bool", "dp_werbung_aktiv", "false")
             resValue("bool", "plus_test_nachweis", "false")
             resValue("string", "plus_google_client", "")
             resValue("string", "plus_integrity_project", "")
@@ -82,8 +95,8 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("release")) { release ->
         release.outputs.forEach {
-            it.versionName.set("1.26.28")
-            it.versionCode.set(62)
+            it.versionName.set("1.26.29")
+            it.versionCode.set(63)
         }
     }
 }

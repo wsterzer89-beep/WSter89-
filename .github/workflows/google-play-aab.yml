@@ -34,10 +34,10 @@ jobs:
         run: test -d "$ANDROID_HOME/platforms/android-36" || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36'
       - name: Automatisierte Tests, Lint und Release-AAB
         env:
-          DP_TESTANZEIGEN: ${{ inputs.testanzeigen == true || github.event_name == 'push' }}
+          DP_TESTANZEIGEN: ${{ inputs.testanzeigen == true }}
         run: |
           gradle :app:testDebugUnitTest :app:lintRelease :app:bundleRelease \
-            -PdpDemo=false -PdpPlusTest=false -PdpTestAds="$DP_TESTANZEIGEN" --no-daemon
+            -PdpDemo=false -PdpPlusTest=false -PdpTestAds="$DP_TESTANZEIGEN" -PdpLiveAds=false --no-daemon
       - name: Bundle, Paketkennung, Version und Signaturstatus prüfen
         shell: bash
         run: |
@@ -49,6 +49,23 @@ jobs:
           java -jar "$tool" validate --bundle="$bundle"
           java -jar "$tool" dump manifest --bundle="$bundle" > "$RUNNER_TEMP/release-manifest.xml"
           mkdir -p ergebnis
+          java -jar "$tool" dump config --bundle="$bundle" > "$RUNNER_TEMP/bundle-config.txt"
+          grep -F PAGE_ALIGNMENT_16K "$RUNNER_TEMP/bundle-config.txt"
+          python3 tools/pruefe-16k-bundle.py "$bundle" | tee ergebnis/16-KB-Pruefung.txt
+          java -jar "$tool" dump resources --bundle="$bundle" --values > "$RUNNER_TEMP/bundle-ressourcen.txt"
+          python3 - "$RUNNER_TEMP/bundle-ressourcen.txt" "${{ inputs.testanzeigen == true }}" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          resources = Path(sys.argv[1]).read_text()
+          test_ads = sys.argv[2] == "true"
+          for name in ("dp_werbung_aktiv", "dp_testanzeigen"):
+              reported = re.search(rf"bool/{name}\s+\(default\) - \[BOOLEAN\] (true|false)", resources)
+              assert reported and (reported.group(1) == "true") == test_ads, name
+          banner = re.search(r'string/dp_admob_banner_id\s+\(default\) - \[STR\] "(.*?)"', resources)
+          assert banner and banner.group(1) == ("ca-app-pub-3940256099942544/9214589741" if test_ads else "")
+          PY
           python3 - "$RUNNER_TEMP/release-manifest.xml" > ergebnis/Build-Informationen.txt <<'PY'
           import os
           import sys
@@ -70,7 +87,7 @@ jobs:
           grep -F 'jar is unsigned.' "$RUNNER_TEMP/aab-signatur.txt"
           echo 'Signaturstatus: unsigniert (Upload-Signatur lokal erforderlich)' >> ergebnis/Build-Informationen.txt
           cp "$bundle" ergebnis/DokumentenPilot-Google-Play-unsigned.aab
-          cp docs/google-play-aab-signieren.md ergebnis/
+          cp docs/google-play-aab-signieren.md docs/play-veroeffentlichung-1.26.29.md website/app-ads.txt ergebnis/
           (cd ergebnis && sha256sum DokumentenPilot-Google-Play-unsigned.aab > SHA256SUMS.txt)
           cat ergebnis/Build-Informationen.txt >> "$GITHUB_STEP_SUMMARY"
       - name: AAB bereitstellen
