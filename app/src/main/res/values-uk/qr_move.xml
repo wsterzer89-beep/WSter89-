@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qr_move">Перехід на новий пристрій</string>
+    <string name="qr_prototype">Перевірка з’єднання у приватній мережі Wi-Fi. Передаються лише тестові дані.</string>
+    <string name="qr_old">Старий телефон</string>
+    <string name="qr_new">Новий телефон</string>
+    <string name="qr_scan">Відскануйте QR-код старого телефона</string>
+    <string name="qr_camera_failed">Камера недоступна. Перевірте доступ у налаштуваннях Android.</string>
+    <string name="qr_connect">Підготовка з’єднання через приватну мережу Wi-Fi…</string>
+    <string name="qr_show">Відскануйте код новим телефоном. Код дійсний дві хвилини.</string>
+    <string name="qr_compare">Код порівняння: %1$s\nПідтвердьте, лише якщо обидва телефони показують однаковий код.</string>
+    <string name="qr_confirm">Підтвердити з’єднання</string>
+    <string name="qr_transfer">Очікування підтвердження й передавання тестових даних…</string>
+    <string name="qr_success">Перевірка з’єднання успішна. Усі тестові дані перевірено.</string>
+    <string name="qr_failed">Перевірка з’єднання не вдалася. Перевірте приватну мережу Wi-Fi та почніть знову на обох телефонах із новим QR-кодом.</string>
+</resources>

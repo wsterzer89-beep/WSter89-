@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qr_move">Cihaz değişikliği</string>
+    <string name="qr_prototype">Özel Wi-Fi ağında bağlantı testi. Yalnızca test verileri aktarılır.</string>
+    <string name="qr_old">Eski telefon</string>
+    <string name="qr_new">Yeni telefon</string>
+    <string name="qr_scan">Eski telefonun QR kodunu tara</string>
+    <string name="qr_camera_failed">Kamera kullanılamıyor. Android ayarlarında kamera erişimini kontrol edin.</string>
+    <string name="qr_connect">Özel Wi-Fi bağlantısı hazırlanıyor…</string>
+    <string name="qr_show">Kodu yeni telefonla tarayın. Kod iki dakika geçerlidir.</string>
+    <string name="qr_compare">Karşılaştırma kodu: %1$s\nYalnızca iki telefon da aynı kodu gösteriyorsa onaylayın.</string>
+    <string name="qr_confirm">Bağlantıyı onayla</string>
+    <string name="qr_transfer">Onay bekleniyor ve test verileri aktarılıyor…</string>
+    <string name="qr_success">Bağlantı testi başarılı. Tüm test verileri doğrulandı.</string>
+    <string name="qr_failed">Bağlantı testi başarısız. Özel Wi-Fi ağını kontrol edin ve iki telefonda da yeni bir QR koduyla yeniden başlayın.</string>
+</resources>

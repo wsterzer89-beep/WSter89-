@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qr_move">Changer d’appareil</string>
+    <string name="qr_prototype">Test de connexion sur un Wi-Fi privé. Seules des données de test sont transférées.</string>
+    <string name="qr_old">Ancien téléphone</string>
+    <string name="qr_new">Nouveau téléphone</string>
+    <string name="qr_scan">Scanner le code QR de l’ancien téléphone</string>
+    <string name="qr_camera_failed">Appareil photo indisponible. Vérifie son accès dans les paramètres Android.</string>
+    <string name="qr_connect">Préparation de la connexion Wi-Fi privée…</string>
+    <string name="qr_show">Scanne ce code avec le nouveau téléphone. Il expire dans deux minutes.</string>
+    <string name="qr_compare">Code de comparaison : %1$s\nConfirme uniquement si les deux téléphones affichent le même code.</string>
+    <string name="qr_confirm">Confirmer la connexion</string>
+    <string name="qr_transfer">Attente de la confirmation et transfert des données de test…</string>
+    <string name="qr_success">Test de connexion réussi. Toutes les données de test ont été vérifiées.</string>
+    <string name="qr_failed">Échec du test de connexion. Vérifie le Wi-Fi privé et recommence sur les deux téléphones avec un nouveau code QR.</string>
+</resources>

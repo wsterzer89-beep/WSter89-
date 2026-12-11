@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qr_move">Gerätewechsel</string>
+    <string name="qr_prototype">Verbindungstest im privaten WLAN. Es werden nur Testdaten übertragen.</string>
+    <string name="qr_old">Altes Handy</string>
+    <string name="qr_new">Neues Handy</string>
+    <string name="qr_scan">QR-Code des alten Handys scannen</string>
+    <string name="qr_camera_failed">Die Kamera ist nicht verfügbar. Prüfe in den Android-Einstellungen den Kamerazugriff.</string>
+    <string name="qr_connect">Private WLAN-Verbindung wird vorbereitet …</string>
+    <string name="qr_show">Scanne den Code mit dem neuen Handy. Der Code gilt zwei Minuten.</string>
+    <string name="qr_compare">Vergleichscode: %1$s\nBestätige nur, wenn beide Handys denselben Code zeigen.</string>
+    <string name="qr_confirm">Verbindung bestätigen</string>
+    <string name="qr_transfer">Bestätigung abwarten und Testdaten übertragen …</string>
+    <string name="qr_success">Verbindungstest erfolgreich. Die Testdaten wurden vollständig geprüft.</string>
+    <string name="qr_failed">Verbindungstest fehlgeschlagen. Prüfe das private WLAN und starte auf beiden Handys mit einem neuen QR-Code.</string>
+</resources>

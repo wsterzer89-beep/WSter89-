@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qr_move">Перенос на другое устройство</string>
+    <string name="qr_prototype">Проверка соединения в частной сети Wi-Fi. Передаются только тестовые данные.</string>
+    <string name="qr_old">Старый телефон</string>
+    <string name="qr_new">Новый телефон</string>
+    <string name="qr_scan">Отсканируйте QR-код старого телефона</string>
+    <string name="qr_camera_failed">Камера недоступна. Проверьте разрешение в настройках Android.</string>
+    <string name="qr_connect">Подготовка соединения по частной сети Wi-Fi…</string>
+    <string name="qr_show">Отсканируйте код новым телефоном. Код действует две минуты.</string>
+    <string name="qr_compare">Код сравнения: %1$s\nПодтвердите, только если на обоих телефонах один и тот же код.</string>
+    <string name="qr_confirm">Подтвердить соединение</string>
+    <string name="qr_transfer">Ожидание подтверждения и передача тестовых данных…</string>
+    <string name="qr_success">Проверка соединения успешна. Все тестовые данные проверены.</string>
+    <string name="qr_failed">Проверка соединения не удалась. Проверьте частную сеть Wi-Fi и начните заново на обоих телефонах с новым QR-кодом.</string>
+</resources>

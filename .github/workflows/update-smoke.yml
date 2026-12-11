@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feature/familien-geraetetest
+      - feature/qr-geraetewechsel
       - feature/familienbereich-test
   workflow_dispatch:
   pull_request:

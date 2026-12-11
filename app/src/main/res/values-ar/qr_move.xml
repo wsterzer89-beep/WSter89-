@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qr_move">الانتقال إلى جهاز جديد</string>
+    <string name="qr_prototype">اختبار اتصال عبر شبكة Wi-Fi خاصة. تُنقل بيانات اختبار فقط.</string>
+    <string name="qr_old">الهاتف القديم</string>
+    <string name="qr_new">الهاتف الجديد</string>
+    <string name="qr_scan">امسح رمز QR للهاتف القديم</string>
+    <string name="qr_camera_failed">الكاميرا غير متاحة. تحقق من إذن الكاميرا في إعدادات Android.</string>
+    <string name="qr_connect">جارٍ إعداد الاتصال عبر شبكة Wi-Fi خاصة…</string>
+    <string name="qr_show">امسح الرمز بالهاتف الجديد. تنتهي صلاحيته بعد دقيقتين.</string>
+    <string name="qr_compare">رمز المقارنة: %1$s\nأكّد فقط إذا عرض الهاتفان الرمز نفسه.</string>
+    <string name="qr_confirm">تأكيد الاتصال</string>
+    <string name="qr_transfer">جارٍ انتظار التأكيد ونقل بيانات الاختبار…</string>
+    <string name="qr_success">نجح اختبار الاتصال. تم التحقق من جميع بيانات الاختبار.</string>
+    <string name="qr_failed">فشل اختبار الاتصال. تحقق من شبكة Wi-Fi الخاصة وابدأ مجددًا على الهاتفين برمز QR جديد.</string>
+</resources>

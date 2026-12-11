@@ -1010,6 +1010,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        geraetewechsel.sperren()
         plusHintergrundPruefung?.close()
         plusHintergrundPruefung = null
         plusWerbung.freigeben(false)
@@ -1122,6 +1123,7 @@ class MainActivity : Activity() {
         if (entsperrt && familienGeteiltSeite && familienPilot == null) familienGeteiltAnzeigen()
         ocrNaechstenStarten()
         sicherung.fortsetzen()
+        geraetewechsel.zurueck()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -1135,6 +1137,7 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        geraetewechsel.beenden()
         super.onStop()
         sicherung.unterbrechen()
         archivSucheAbbrechen()
@@ -1250,6 +1253,7 @@ class MainActivity : Activity() {
     }
 
     private fun lokalesArchivSperren(pinErhalten: Boolean = false) {
+        geraetewechsel.beenden()
         sicherung.unterbrechen()
         entsperrt = false
         val dialoge = sitzungDialoge.toList()
@@ -1441,6 +1445,7 @@ class MainActivity : Activity() {
         }
         externenImportFortsetzen()
         sicherung.fortsetzen()
+        geraetewechsel.zurueck()
     }
 
     private fun dp(wert: Int): Int {
@@ -1809,12 +1814,18 @@ class MainActivity : Activity() {
             .sitzungDialogAnzeigen()
     }
 
+    private val geraetewechsel by lazy {
+        GeraetewechselOberflaeche(this,
+            { entsperrt && appImVordergrund && !isDestroyed && !isFinishing && !DemoProfil.aktiv },
+            { it.sitzungDialogAnzeigen() })
+    }
+
     private val sicherung by lazy {
         SicherungOberflaeche(this, archivArbeiter,
             { entsperrt && appImVordergrund && !isDestroyed && !isFinishing && !DemoProfil.aktiv &&
                 !archivVorbereitung && externerImport?.aktiv != true },
             { dialog -> dialog.sitzungDialogAnzeigen() }, ::meldung, ::dunkelblauerButton,
-            { anmeldungErfolgreich() })
+            { anmeldungErfolgreich() }, { geraetewechsel.menue() })
     }
 
     private fun einstellungenAnzeigen() {
@@ -6553,6 +6564,11 @@ class MainActivity : Activity() {
 
     // IMPORT UND SCAN-ERGEBNIS
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        geraetewechsel.kamerarecht(requestCode)
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(
         requestCode: Int,
@@ -6567,6 +6583,7 @@ class MainActivity : Activity() {
 
         if (entsperrt && AppSperre.fristAbgelaufen(android.os.SystemClock.elapsedRealtime(), sperrfrist)) lokalesArchivSperren(pinErhalten = requestCode == AppSperre.PIN_ANFRAGE && pinAnmeldungLaeuft)
 
+        if (geraetewechsel.ergebnis(requestCode, resultCode)) return
         if (sicherung.ergebnis(requestCode, resultCode, data)) return
 
         if (requestCode == AppSperre.PIN_ANFRAGE) {

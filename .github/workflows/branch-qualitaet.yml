@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/familien-geraetetest
+      - feature/qr-geraetewechsel
       - feature/familienbereich-test
       - feature/qualitaet-design-familienfreigabe
   pull_request:
@@ -28,7 +29,7 @@ jobs:
   pruefen:
     runs-on: ubuntu-latest
     env:
-      ONLY_DEVICE_TEST: ${{ (github.head_ref || github.ref_name) == 'feature/familien-geraetetest' }}
+      ONLY_DEVICE_TEST: ${{ (github.head_ref || github.ref_name) == 'feature/familien-geraetetest' || (github.head_ref || github.ref_name) == 'feature/qr-geraetewechsel' }}
     timeout-minutes: 55
     steps:
       - name: Quellcode auschecken

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qr_move">Move to a new device</string>
+    <string name="qr_prototype">Connection test on private Wi-Fi. Only test data is transferred.</string>
+    <string name="qr_old">Old phone</string>
+    <string name="qr_new">New phone</string>
+    <string name="qr_scan">Scan the old phone’s QR code</string>
+    <string name="qr_camera_failed">Camera unavailable. Check camera access in Android settings.</string>
+    <string name="qr_connect">Preparing the private Wi-Fi connection…</string>
+    <string name="qr_show">Scan this code with the new phone. It expires in two minutes.</string>
+    <string name="qr_compare">Comparison code: %1$s\nConfirm only if both phones show the same code.</string>
+    <string name="qr_confirm">Confirm connection</string>
+    <string name="qr_transfer">Waiting for confirmation and transferring test data…</string>
+    <string name="qr_success">Connection test successful. All test data was verified.</string>
+    <string name="qr_failed">Connection test failed. Check private Wi-Fi and start again on both phones with a new QR code.</string>
+</resources>

@@ -36,7 +36,8 @@ internal class SicherungOberflaeche(
     private val anzeigen: (AlertDialog) -> Unit,
     private val meldung: (String) -> Unit,
     private val button: (String, () -> Unit) -> android.widget.Button,
-    private val aktualisieren: () -> Unit
+    private val aktualisieren: () -> Unit,
+    private val geraetewechsel: (() -> Unit)? = null
 ) {
     private val daten = ArchivSicherung(app)
     private val prefs = ArchivEinstellungen(app, "eigene_sicherung_v1")
@@ -104,6 +105,7 @@ internal class SicherungOberflaeche(
             }
         }
         aktion(app.getString(R.string.backup_manage_key)) { mitSchluessel {} }
+        geraetewechsel?.let { aktion(app.getString(R.string.qr_move), it) }
         fenster.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         anzeigen(fenster)
     }
