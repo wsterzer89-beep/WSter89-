@@ -7,6 +7,7 @@ import java.security.SecureRandom
 import java.util.Base64
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
+import javax.net.ssl.SSLContext
 
 internal object GeraetewechselProtokoll {
     private const val VERSION = "DPQR1"
@@ -32,6 +33,10 @@ internal object GeraetewechselProtokoll {
         if (kodieren(Base64.getUrlDecoder().decode(felder[1])) != felder[1]) return null
         val transport = FamilienTestEinladungFormat.lesen(felder[2]) ?: return null
         return Einladung(felder[1], transport)
+    }
+
+    fun tlsClient(einladung: Einladung): SSLContext = SSLContext.getInstance("TLSv1.3").apply {
+        init(null, arrayOf(FamilienTestTls(einladung.transport.fingerprint)), null)
     }
 
     class Autorisierung(private val jetzt: () -> Long) {

@@ -85,6 +85,7 @@ class MainActivity : Activity() {
     }
     private val bildschirmAus = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: android.content.Context, intent: Intent) {
+            geraetewechsel.sperren()
             if (entsperrt && AppSperre.anmeldung(this@MainActivity).beiGeraetesperre) lokalesArchivSperren()
         }
     }

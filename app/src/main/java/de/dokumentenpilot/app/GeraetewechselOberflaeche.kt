@@ -31,7 +31,6 @@ import java.net.Socket
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
 
 @Suppress("DEPRECATION")
@@ -62,7 +61,7 @@ internal class GeraetewechselOberflaeche(
     private var scanner: AlertDialog? = null
     private var biometrie: CancellationSignal? = null
     private var pinRolle: Boolean? = null
-    private var nachRueckkehr: Boolean? = null
+    private var nachRueckkehr: Pair<Boolean, Long>? = null
     private var kameraAngefragt = false
 
     fun menue() {
@@ -110,24 +109,28 @@ internal class GeraetewechselOberflaeche(
 
     fun ergebnis(code: Int, result: Int): Boolean {
         if (code != PIN) return false
-        nachRueckkehr = if (result == Activity.RESULT_OK) pinRolle else null
+        val rolle = pinRolle
         pinRolle = null
-        zurueck()
+        if (result == Activity.RESULT_OK && rolle != null) autorisiert(rolle)
         return true
+    }
+
+    private fun autorisiert(alt: Boolean) {
+        nachRueckkehr = alt to SystemClock.elapsedRealtime()
+        zurueck()
     }
 
     fun zurueck() {
         if (!freigegeben()) return
-        val rolle = nachRueckkehr ?: return
+        val (rolle, zeit) = nachRueckkehr ?: return
         nachRueckkehr = null
-        rolleStarten(rolle)
+        if (SystemClock.elapsedRealtime() - zeit in 0..30_000L) rolleStarten(rolle)
     }
 
     fun kamerarecht(code: Int) {
         if (code != KAMERA || !kameraAngefragt) return
         kameraAngefragt = false
-        if (!freigegeben()) return
-        if (app.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) scannerZeigen()
+        if (app.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) autorisiert(false)
         else meldung(R.string.qr_camera_failed)
     }
 
@@ -146,12 +149,13 @@ internal class GeraetewechselOberflaeche(
         sitzung = null
         alt?.beenden()
         scanner?.dismiss()
-        biometrie?.cancel()
-        biometrie = null
     }
 
     fun sperren() {
         beenden()
+        val alt = biometrie
+        biometrie = null
+        alt?.cancel()
         pinRolle = null
         nachRueckkehr = null
         kameraAngefragt = false
@@ -339,8 +343,7 @@ internal class GeraetewechselOberflaeche(
         bindung.netz.bindSocket(raw)
         raw.connect(InetSocketAddress(ip, ziel.port), 5000)
         raw.soTimeout = 5000
-        val tls = SSLContext.getInstance("TLSv1.3")
-        tls.init(null, arrayOf(FamilienTestTls(ziel.fingerprint)), null)
+        val tls = GeraetewechselProtokoll.tlsClient(einladung)
         return s.scope.registrieren(tls.socketFactory.createSocket(raw, ziel.host, ziel.port, true) as SSLSocket).apply {
             enabledProtocols = arrayOf("TLSv1.3")
             startHandshake()
