@@ -182,6 +182,11 @@ internal class GeraetewechselOberflaeche(
         }
         view.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
+                if (app.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                    dialog.dismiss()
+                    meldung(R.string.qr_camera_failed)
+                    return
+                }
                 try {
                     val cam = Camera.open()
                     kamera = cam
