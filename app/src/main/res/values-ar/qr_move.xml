@@ -31,4 +31,6 @@
     <string name="qr_key_scan">مسح رمز QR للمفتاح</string>
     <string name="qr_key_invalid">تعذّرت قراءة المفتاح. تحقق من نوعه ومحتواه.</string>
     <string name="qr_key_warning">يحتوي رمز QR هذا على مفتاح الاسترداد السري. احتفظ به منفصلًا عن النسخة الاحتياطية.</string>
+    <string name="qr_key_rotate">إعداد مفتاح قصير جديد</string>
+    <string name="qr_key_rotate_warning">تحتاج النسخ السابقة إلى مفتاحها الأصلي. احتفظ به منفصلًا. يسري المفتاح الجديد على النسخ المستقبلية فقط.</string>
 </resources>

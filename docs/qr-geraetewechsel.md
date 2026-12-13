@@ -11,7 +11,7 @@
 
 ## Wiederherstellungsschlüssel
 
-Vorhandene 256-Bit-Schlüssel werden weiterhin verwendet. Neue Schlüssel enthalten 128 Bit kryptografisch zufälliges Material in 26 Base32-Zeichen, zur Anzeige gruppiert. Groß-/Kleinschreibung, Leerzeichen und Bindestriche sind bei neuen Schlüsseln tolerant. Das Format DPBACK02 verwendet HKDF-SHA-256 mit individuellem Sicherungssalz und AES-256-GCM. DPBACK01 bleibt lesbar und nutzt weiterhin den ursprünglichen Schlüssel. Es gibt keine automatische Rotation oder Löschung.
+Vorhandene 256-Bit-Schlüssel werden weiterhin verwendet. Neue Schlüssel enthalten 128 Bit kryptografisch zufälliges Material in 26 Base32-Zeichen, zur Anzeige gruppiert. Groß-/Kleinschreibung, Leerzeichen und Bindestriche sind bei neuen Schlüsseln tolerant. Das Format DPBACK02 verwendet HKDF-SHA-256 mit individuellem Sicherungssalz und AES-256-GCM. DPBACK01 bleibt lesbar und nutzt weiterhin den ursprünglichen Schlüssel. Es gibt keine automatische Rotation oder Löschung. Unter Schlüsseloptionen lässt sich ein alter Schlüssel freiwillig für künftige Sicherungen umstellen. Den alten Schlüssel für vorhandene Sicherungen separat aufbewahren.
 
 Unter **Wiederherstellungsschlüssel verwalten → Schlüsseloptionen** kann der Schlüssel nach Geräteauthentifizierung kopiert, als QR angezeigt oder als separate Datei gespeichert werden. Die Schlüsseldatei enthält den Wiederherstellungsschlüssel im Klartext und ist entsprechend vertraulich. Sie gehört an einen getrennten, geeigneten Speicherort. Bei der Wiederherstellung zunächst die Sicherungsdatei wählen. Danach kann der Schlüssel eingegeben, aus der separaten Datei gelesen oder per QR gescannt werden. Der Typ DPKEY1 ist vom einmaligen Gerätewechsel-QR DPQR2 getrennt.
 

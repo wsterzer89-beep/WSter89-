@@ -31,4 +31,6 @@
     <string name="qr_key_scan">Anahtar QR kodunu tara</string>
     <string name="qr_key_invalid">Anahtar okunamadı. Türünü ve içeriğini kontrol edin.</string>
     <string name="qr_key_warning">Bu QR kodu gizli kurtarma anahtarını içerir. Yedekten ayrı saklayın.</string>
+    <string name="qr_key_rotate">Yeni kısa anahtar oluştur</string>
+    <string name="qr_key_rotate_warning">Eski yedekler özgün anahtarlarını gerektirir. Ayrı saklayın. Yeni anahtar yalnızca gelecekteki yedekler için geçerlidir.</string>
 </resources>

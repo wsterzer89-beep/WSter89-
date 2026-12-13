@@ -31,4 +31,6 @@
     <string name="qr_key_scan">Escanear código QR de la clave</string>
     <string name="qr_key_invalid">No se pudo leer la clave. Comprueba el tipo y el contenido.</string>
     <string name="qr_key_warning">Este QR contiene la clave secreta de recuperación. Guárdala separada de la copia.</string>
+    <string name="qr_key_rotate">Configurar una clave corta nueva</string>
+    <string name="qr_key_rotate_warning">Las copias anteriores necesitan su clave original. Guárdala por separado. La nueva clave solo se aplica a copias futuras.</string>
 </resources>

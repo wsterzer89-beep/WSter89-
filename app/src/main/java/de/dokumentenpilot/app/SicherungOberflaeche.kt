@@ -97,7 +97,7 @@ internal class SicherungOberflaeche(
         } }
         aktion(app.getString(R.string.backup_automatic)) { automatischeEinstellungen() }
         aktion(app.getString(R.string.backup_restore_archive)) { wiederherstellungWaehlen() }
-        aktion(app.getString(R.string.backup_manage_key)) { mitSchluessel {} }
+        aktion(app.getString(R.string.backup_manage_key)) { mitSchluessel(wechselErlaubt = true) {} }
         geraetewechsel?.let { aktion(app.getString(R.string.qr_move), it) }
         fenster.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         anzeigen(fenster)
@@ -116,22 +116,23 @@ internal class SicherungOberflaeche(
         }, WIEDERHERSTELLEN)
     }
 
-    private fun mitSchluessel(danach: () -> Unit) {
+    private fun mitSchluessel(wechselErlaubt: Boolean = false, danach: () -> Unit) {
         val transport = schluesselTransport
-        if (transport == null) schluesselAnzeigen(danach)
-        else transport.authentifizieren { schluesselAnzeigen(danach) }
+        if (transport == null) schluesselAnzeigen(wechselErlaubt, danach = danach)
+        else transport.authentifizieren { schluesselAnzeigen(wechselErlaubt, danach = danach) }
     }
 
-    private fun schluesselAnzeigen(danach: () -> Unit) {
+    private fun schluesselAnzeigen(wechselErlaubt: Boolean, kandidat: String? = null, danach: () -> Unit) {
         val vorhanden = prefs.lesen("schluessel")
-        val code = vorhanden ?: Sicherungsschluessel.neu()
+        val code = kandidat ?: vorhanden ?: Sicherungsschluessel.neu()
+        val neuSpeichern = kandidat != null || vorhanden == null
         val fenster = AlertDialog.Builder(app).setTitle(app.getString(R.string.backup_recovery_key))
             .setMessage("$code\n\n" + app.getString(R.string.backup_key_instructions))
             .setNeutralButton(app.getString(R.string.qr_key_options), null)
             .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(if (vorhanden == null) app.getString(R.string.backup_saved_separately) else app.getString(R.string.home_next)) { _, _ ->
+            .setPositiveButton(if (neuSpeichern) app.getString(R.string.backup_saved_separately) else app.getString(R.string.home_next)) { _, _ ->
                 if (!entsperrt()) return@setPositiveButton
-                if (vorhanden == null && !prefs.speichern("schluessel", code)) meldung(app.getString(R.string.backup_key_save_failed))
+                if (neuSpeichern && !prefs.speichern("schluessel", code)) meldung(app.getString(R.string.backup_key_save_failed))
                 else danach()
             }.create()
         fenster.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -139,14 +140,24 @@ internal class SicherungOberflaeche(
         fenster.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
             if (!entsperrt()) return@setOnClickListener
             val transport = schluesselTransport ?: return@setOnClickListener
-            val optionen = intArrayOf(R.string.backup_copy_key, R.string.qr_key_show, R.string.qr_key_save)
+            val optionen = buildList {
+                addAll(listOf(R.string.backup_copy_key, R.string.qr_key_show, R.string.qr_key_save))
+                if (wechselErlaubt && !neuSpeichern && Sicherungsschluessel.version(code) == 1) add(R.string.qr_key_rotate)
+            }
             dialog(AlertDialog.Builder(app).setTitle(R.string.qr_key_options)
                 .setItems(optionen.map(app::getString).toTypedArray()) { _, i ->
                     transport.authentifizieren {
-                        when (i) {
-                            0 -> schluesselKopieren(code)
-                            1 -> transport.schluesselQrAnzeigen(code)
-                            2 -> {
+                        when (optionen[i]) {
+                            R.string.backup_copy_key -> schluesselKopieren(code)
+                            R.string.qr_key_show -> transport.schluesselQrAnzeigen(code)
+                            R.string.qr_key_rotate -> dialog(AlertDialog.Builder(app).setTitle(R.string.qr_key_rotate)
+                                .setMessage(R.string.qr_key_rotate_warning)
+                                .setNegativeButton(android.R.string.cancel, null)
+                                .setPositiveButton(R.string.home_next) { _, _ ->
+                                    fenster.dismiss()
+                                    schluesselAnzeigen(false, Sicherungsschluessel.neu(), danach)
+                                })
+                            R.string.qr_key_save -> {
                                 schluesselExport = Sicherungsschluessel.qr(code)
                                 app.startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                                     addCategory(Intent.CATEGORY_OPENABLE)

@@ -46,6 +46,7 @@ internal class GeraetewechselOberflaeche(
         val bestaetigung = CompletableFuture<Boolean>()
         val importBestaetigung = CompletableFuture<Boolean>()
         @Volatile var abgeschlossen = false
+        var importSprache: String? = null
         val netzWache = Executors.newSingleThreadScheduledExecutor()
         var dialog: AlertDialog? = null
         var fortschritt: ProgressBar? = null
@@ -90,9 +91,9 @@ internal class GeraetewechselOberflaeche(
             .setNegativeButton(android.R.string.cancel, null).create())
     }
 
-    private fun meldung(text: Int) {
+    private fun meldung(text: Int, danach: (() -> Unit)? = null) {
         if (freigegeben()) anzeigen(AlertDialog.Builder(app).setTitle(R.string.qr_move)
-            .setMessage(text).setPositiveButton(android.R.string.ok, null).create())
+            .setMessage(text).setPositiveButton(android.R.string.ok) { _, _ -> danach?.invoke() }.create())
     }
 
     fun authentifizieren(aktion: () -> Unit) {
@@ -379,7 +380,9 @@ internal class GeraetewechselOberflaeche(
             app.runOnUiThread {
                 if (sitzung === s) {
                     beenden()
-                    meldung(if (ok || s.abgeschlossen) R.string.qr_success else R.string.qr_failed)
+                    if (s.abgeschlossen) {
+                        meldung(R.string.qr_success) { s.importSprache?.let(archivAktualisieren) }
+                    } else meldung(if (ok) R.string.qr_success else R.string.qr_failed)
                 }
             }
         }.start()
@@ -462,8 +465,9 @@ internal class GeraetewechselOberflaeche(
                 check(ein.readUnsignedByte() == 2)
                 status(R.string.backup_restoring)
                 archiv.uebernehmen(plan, { n, gesamt -> fortschritt(n, gesamt, strom.bytes) }, aktiv)
+                s.importSprache = plan.sprache
                 s.abgeschlossen = true
-                app.runOnUiThread { archivAktualisieren(plan.sprache) }
+                app.runOnUiThread { archivAktualisieren(null) }
                 // The durable local commit, not the remote acknowledgement, determines target success.
                 aus.writeByte(3)
                 aus.flush()

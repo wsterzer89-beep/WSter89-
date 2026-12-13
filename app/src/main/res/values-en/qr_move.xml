@@ -31,4 +31,6 @@
     <string name="qr_key_scan">Scan key QR code</string>
     <string name="qr_key_invalid">The key could not be read. Check its type and contents.</string>
     <string name="qr_key_warning">This QR code contains the confidential recovery key. Keep it separate from the backup.</string>
+    <string name="qr_key_rotate">Set up a new short key</string>
+    <string name="qr_key_rotate_warning">Older backups need their original key. Keep it separately. The new key applies only to future backups.</string>
 </resources>

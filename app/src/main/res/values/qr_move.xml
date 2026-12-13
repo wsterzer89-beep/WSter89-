@@ -31,4 +31,6 @@
     <string name="qr_key_scan">Schlüssel-QR-Code scannen</string>
     <string name="qr_key_invalid">Der Schlüssel konnte nicht gelesen werden. Prüfe Typ und Inhalt.</string>
     <string name="qr_key_warning">Dieser QR-Code enthält den vertraulichen Wiederherstellungsschlüssel. Bewahre ihn getrennt von der Sicherung auf.</string>
+    <string name="qr_key_rotate">Neuen kurzen Schlüssel einrichten</string>
+    <string name="qr_key_rotate_warning">Ältere Sicherungen benötigen ihren ursprünglichen Schlüssel. Bewahre ihn getrennt auf. Der neue Schlüssel gilt erst für künftig erstellte Sicherungen.</string>
 </resources>

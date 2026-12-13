@@ -31,4 +31,6 @@
     <string name="qr_key_scan">Scanner le code QR de la clé</string>
     <string name="qr_key_invalid">Impossible de lire la clé. Vérifie son type et son contenu.</string>
     <string name="qr_key_warning">Ce code QR contient la clé de récupération confidentielle. Conserve-la séparément de la sauvegarde.</string>
+    <string name="qr_key_rotate">Configurer une nouvelle clé courte</string>
+    <string name="qr_key_rotate_warning">Les anciennes sauvegardes nécessitent leur clé d’origine. Conserve-la séparément. La nouvelle clé sert aux prochaines sauvegardes.</string>
 </resources>

@@ -311,6 +311,11 @@ internal class ArchivSicherung(
             rollback()
             throw e
         }
+        // OCR artifacts are already durable. Queue bookkeeping must never roll back a completed import.
+        if (ergaenzungen.isNotEmpty()) runCatching {
+            val queue = OcrWarteschlange(context)
+            ergaenzungen.forEach { queue.abschliessen(it) }
+        }
     }
 
     fun rollback(): Unit = synchronized(sperre) {

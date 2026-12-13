@@ -31,4 +31,6 @@
     <string name="qr_key_scan">Сканувати QR-код ключа</string>
     <string name="qr_key_invalid">Не вдалося прочитати ключ. Перевірте тип і вміст.</string>
     <string name="qr_key_warning">Цей QR-код містить конфіденційний ключ відновлення. Зберігайте його окремо від резервної копії.</string>
+    <string name="qr_key_rotate">Налаштувати новий короткий ключ</string>
+    <string name="qr_key_rotate_warning">Для старих копій потрібен початковий ключ. Зберігайте його окремо. Новий ключ діє лише для майбутніх копій.</string>
 </resources>

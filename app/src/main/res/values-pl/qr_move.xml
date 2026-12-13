@@ -31,4 +31,6 @@
     <string name="qr_key_scan">Zeskanuj kod QR klucza</string>
     <string name="qr_key_invalid">Nie można odczytać klucza. Sprawdź typ i zawartość.</string>
     <string name="qr_key_warning">Ten kod QR zawiera poufny klucz odzyskiwania. Przechowuj go oddzielnie od kopii.</string>
+    <string name="qr_key_rotate">Ustaw nowy krótki klucz</string>
+    <string name="qr_key_rotate_warning">Starsze kopie wymagają pierwotnego klucza. Zachowaj go osobno. Nowy klucz dotyczy tylko przyszłych kopii.</string>
 </resources>
