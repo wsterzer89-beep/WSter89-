@@ -16,11 +16,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import java.io.FilterOutputStream
 import java.io.InterruptedIOException
-import java.security.DigestInputStream
-import java.security.DigestOutputStream
-import java.security.MessageDigest
 import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -331,9 +327,8 @@ internal class SicherungOberflaeche(
 
     private fun automatisch() {
         if (plan != null || android.os.SystemClock.elapsedRealtime() < automaticRetryAt) return
-        val tage = prefs.lesen("intervall")?.toLongOrNull()?.takeIf { it in listOf(1L, 7L, 30L) } ?: return
-        val zuletzt = prefs.lesen("autoErfolg")?.toLongOrNull() ?: 0L
-        if (System.currentTimeMillis() - zuletzt < tage * 86_400_000L) return
+        if (!SicherungDateiSchreiben.faellig(prefs.lesen("intervall"), prefs.lesen("autoErfolg"),
+                System.currentTimeMillis())) return
         val uri = prefs.lesen("ordner")?.let(Uri::parse) ?: return
         if (!resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission && it.isWritePermission }) return
         if (!automatikBedingungen()) return
@@ -373,21 +368,12 @@ internal class SicherungOberflaeche(
                     checkNotNull(DocumentsContract.createDocument(resolver, ordner, "application/octet-stream", dateiname()))
                 } else basis
                 neu = ziel
-                val sha = MessageDigest.getInstance("SHA-256")
-                var groesse = 0L
-                val aus = checkNotNull(resolver.openOutputStream(ziel, "w"))
-                DigestOutputStream(aus, sha).use { digest ->
-                    val zaehler = object : FilterOutputStream(digest) {
-                        override fun write(b: Int) { out.write(b); groesse++ }
-                        override fun write(b: ByteArray, off: Int, len: Int) { out.write(b, off, len); groesse += len }
-                    }
-                    daten.sichern(zaehler, code, pruefen = statusPruefen)
-                }
-                val kontrolle = MessageDigest.getInstance("SHA-256")
-                DigestInputStream(checkNotNull(resolver.openInputStream(ziel)), kontrolle).use { ein ->
-                    daten.pruefen(ein, code, statusPruefen)
-                }
-                check(MessageDigest.isEqual(sha.digest(), kontrolle.digest()))
+                val groesse = SicherungDateiSchreiben.schreiben(
+                    { checkNotNull(resolver.openOutputStream(ziel, "w")) },
+                    { checkNotNull(resolver.openInputStream(ziel)) },
+                    { daten.sichern(it, code, pruefen = statusPruefen) },
+                    { daten.pruefen(it, code, statusPruefen) }
+                )
                 val jetzt = System.currentTimeMillis()
                 val status = mutableMapOf<String, String?>("erfolg" to "$jetzt|$groesse", "fehler" to null)
                 if (automatisch) status["autoErfolg"] = jetzt.toString()

@@ -2,7 +2,7 @@
 
 ## Zwei Handys testen
 
-1. Installiere auf beiden Handys die signierte Version 1.26.27-test (Versionscode 61). Stelle sicher, dass beide Geräte eine PIN oder biometrische Anmeldung eingerichtet haben, ausreichend geladen sind und sich im selben privaten WLAN befinden.
+1. Installiere auf beiden Handys die signierte Version 1.26.28-test (Versionscode 62). Stelle sicher, dass beide Geräte eine PIN oder biometrische Anmeldung eingerichtet haben, ausreichend geladen sind und sich im selben privaten WLAN befinden.
 2. Öffne **Einstellungen → Datensicherung & Wiederherstellung → Gerätewechsel**. Bei einer frischen Installation kann das Ziel bereits nach dem ersten Entsperren **Archiv vom bisherigen Handy übernehmen** wählen.
 3. Wähle **Altes Handy** auf der Quelle und **Neues Handy** auf dem Ziel. Bestätige dich an beiden Android-Dialogen. Scanne den einmaligen QR-Code mit der Zielkamera innerhalb von zwei Minuten.
 4. Vergleiche den achtstelligen Code und bestätige auf beiden Geräten. Lass die App auf beiden Geräten geöffnet. Das Ziel prüft den vollständigen Datenstrom und zeigt vor dem Schreiben ins Archiv eine Importübersicht. Erst **Archiv ergänzen** übernimmt die Daten.
@@ -23,3 +23,17 @@ Unter **Wiederherstellungsschlüssel verwalten → Schlüsseloptionen** kann der
 - Der Prozentwert bezieht sich auf fertig verarbeitete Dokumente. Die Bytezahl bezieht sich auf den verschlüsselten Nutzdatenstrom. Es gibt keine geschätzte Restzeit. Freier Platz wird konservativ vorab mit den Quelldateigrößen verglichen und während des Imports erneut geprüft. Bei vielen Duplikaten kann die Vorprüfung mehr Platz verlangen, als tatsächlich nötig ist.
 - Bei Unterbrechung wird der Transfer neu gestartet. Es gibt keine Offline-Warteschlange und keine Wiederaufnahme ab Byteposition. Nach einem dauerhaft abgeschlossenen lokalen Commit kann ein Verbindungsabbruch die Abschlussmeldung der Quelle verhindern. Eine Wiederholung prüft vorhandene Inhalte erneut auf Duplikate.
 - Die bestehenden Formatgrenzen pro Dokument und Metadatensatz gelten weiterhin. Spitzenbedarf und Dauer müssen auf realen Geräten mit größeren Archiven gemessen werden. Phase-1-QR-Codes werden bewusst nicht als Archivtransfer angenommen.
+
+## Prüfumfang für Versionscode 62
+
+| Prüfpunkt | Automatisierter Nachweis |
+|---|---|
+| Vollständiger Gerätewechsel | Android-Loopback mit gepinntem TLS 1.3, Protokoll und produktivem Archivtransfer zwischen isolierten synthetischen Archiven. Das leere Ziel erhält 5.000 Dokumente. Jeder Ziel- und Quellinhalt wird per SHA-256 verglichen. |
+| Archivmetadaten | Der Test vergleicht Titel, eigene Kategorien, Notiz, Mappe, individuellen Anforderungspunkt, gespeicherte Zuordnungen, offene und ausgeschlossene Nachweise, Anforderungsquelle und OCR-Text. Er prüft Zielsprache im Importplan und portable OCR-Einstellung. Laufzeitstatus und abgeleitete Suchzuordnungen sind vom gespeicherten Zustand zu unterscheiden. |
+| Befülltes Archiv und Rollback | Bestehende Datei wird anhand des Inhalts als Duplikat erkannt. Name und Notiz bleiben erhalten. OCR wird ergänzt. Ein Test bricht nach einem Journalschritt ab und öffnet die Wiederherstellung über eine neue Instanz. Das simuliert das Ausbleiben des normalen Exception-Handlers, keinen Android-Prozesskill. |
+| Zugriffsschutz und Integrität | Test für Pin-Wechsel, manipuliertes Geheimnis, abgelaufenen oder wiederverwendeten QR, verweigerte Bestätigung und abgeschnittenen Datenstrom. Separater Quellschlüssel kann die verschlüsselte Ziel-PDF nicht öffnen. |
+| Sicherungsschlüssel | Alte und neue Formate werden mit manuell formatiertem Schlüssel, geparster Schlüsseldatei und aus einem QR-Bild dekodiertem Schlüssel geöffnet. Kamera und Datei-Auswahldialog werden dadurch nicht bedient. |
+| Sicherung, Familie, Update | Unit-Tests für Fälligkeit der automatischen Sicherung und gemeinsamen Schreib- und Rücklesepfad. Bestehende Regressionen prüfen große Dateisicherungen, Wiederherstellung, Familienzugriff und Erhalt des Archivs beim Update. |
+| Messung | Der 5.000er-Test meldet verschlüsselte Nutzbytes und Dauer inklusive Aufbau, Übernahme und Bestätigung. PSS ist ein alle 500 ms gemessener Prozesswert beider Testrollen im selben Emulator. Daraus folgen keine Aussage zum WLAN-Durchsatz und keine garantierte Arbeitsspeicherobergrenze auf echten Handys. |
+
+Auf realen Geräten sind der Transport über zwei WLAN-Teilnehmer, Kamera, Schlüssel-Dateiauswahl, Verhalten bei echtem Prozessende, WLAN-Abbruch und automatische Sicherung mit einem dauerhaft autorisierten Ordneranbieter separat abzunehmen. Nur künstliche Dokumente für die Prüfungen verwenden.
