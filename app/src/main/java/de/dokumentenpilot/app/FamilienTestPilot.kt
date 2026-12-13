@@ -7,8 +7,25 @@ import java.util.Base64
 /** Worker-thread controller for synthetic pilot only. Close on UI cancellation or lock. */
 internal class FamilienTestPilot(context: android.content.Context, private val listenerDauerMinuten: Long = 10) : AutoCloseable {
     private val app = context.applicationContext
+    private val kopplungsschritte = java.util.concurrent.CopyOnWriteArrayList<String>()
     @Volatile var kopplungsphase = "WLAN"
-        private set
+        private set(wert) {
+            if (field != wert) kopplungsschritte.add(wert)
+            field = wert
+        }
+
+    fun diagnose(rolle: String, fehler: Throwable?, zusammenfassung: String): String = listOf(
+        "DokumentenPilot ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+        "Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})",
+        "Role: $rolle",
+        "Family protocol: ${FamilienTestProtokoll.VERSION + if (FamilienLizenzBuild.geraetetestErlaubt(app)) 0 else 1}",
+        "TLS: ${if ("TOKEN" in kopplungsschritte) "OK" else "not completed"}",
+        "Trust: ${if ("CONFIRM-LOCAL" in kopplungsschritte) "confirmation permitted" else "not completed"}",
+        "Steps: " + (listOf("WLAN") + kopplungsschritte).joinToString(" > "),
+        "Failure: $kopplungsphase / ${fehler?.javaClass?.simpleName ?: "protocol declined or cancelled"}",
+        zusammenfassung
+    ).joinToString("\n")
+
     @Volatile private var bindung: FamilienTestWlan.Bindung? = null
     private fun wlan(): FamilienTestWlan.Bindung = checkNotNull(bindung).also { it.pruefen() }
     private val freigaben = FamilienGeraeteFreigaben(context)
@@ -25,7 +42,7 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
         scope.registrieren(AutoCloseable { sitzung.beenden() })
     }
 
-    fun einladen(adresse: String, anzeigen: (String) -> Unit, aktivieren: () -> Boolean = { true }, pdfEmpfangen: ((String, ByteArray) -> Unit)? = null, weitereAufnahme: Boolean = false, archiv: FamilienArchivAustausch? = null, status: (String) -> Unit = {}, bestaetigen: (String, String) -> Boolean): Boolean {
+    fun einladen(adresse: String, anzeigen: (String) -> Unit, aktivieren: () -> Boolean = { true }, pdfEmpfangen: ((String, ByteArray) -> Unit)? = null, weitereAufnahme: Boolean = false, archiv: FamilienArchivAustausch? = null, status: (String) -> Unit = {}, erneutAufnehmen: ((String) -> Boolean)? = null, bestaetigen: (String, String) -> Boolean): Boolean {
         fun stand(phase: String) {
             kopplungsphase = phase
             status(phase)
@@ -67,21 +84,21 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
                 }
                 netz.pruefen()
                 server.close()
-                return FamilienTestProtokoll.senden(peer, sitzung, ::aktiv, vertrauen, freigegebeneIds = { fingerprint -> freigaben.sichtbareTestdokumente(fingerprint).map { it.id }.toSet() }, pdfEmpfangen = pdfEmpfangen, weitereAufnahme = weitereAufnahme, archiv = archiv, lizenz = FamilienLizenz.fuerVerbindung(app), phase = ::stand) { lokal, partner -> aktiv() && bestaetigen(lokal, partner) && aktiv() }
+                return FamilienTestProtokoll.senden(peer, sitzung, ::aktiv, vertrauen, freigegebeneIds = { fingerprint -> freigaben.sichtbareTestdokumente(fingerprint).map { it.id }.toSet() }, pdfEmpfangen = pdfEmpfangen, weitereAufnahme = weitereAufnahme, archiv = archiv, lizenz = FamilienLizenz.fuerVerbindung(app), phase = ::stand, erneutAufnehmen = erneutAufnehmen) { lokal, partner -> aktiv() && bestaetigen(lokal, partner) && aktiv() }
             }
             stand("LISTENER-STOPPED")
             return false
         } finally { close() }
     }
 
-    fun beitreten(code: String, pdfEmpfangen: ((String, ByteArray) -> Unit)? = null, weitereAufnahme: Boolean = false, archiv: FamilienArchivAustausch? = null, bestaetigen: (String, String) -> Boolean): String? {
+    fun beitreten(code: String, pdfEmpfangen: ((String, ByteArray) -> Unit)? = null, weitereAufnahme: Boolean = false, archiv: FamilienArchivAustausch? = null, erneutAufnehmen: ((String) -> Boolean)? = null, bestaetigen: (String, String) -> Boolean): String? {
         try {
             check(!DemoProfil.aktiv && FamilienLizenz.erlaubt(app))
             val einladung = FamilienTestEinladungFormat.lesen(code) ?: return null
             if (!scope.aktiv()) return null
             val netz = wlan()
             val peer = FamilienTestVerbindung.verbinden(einladung, scope, netz) { kopplungsphase = it }
-            return FamilienTestProtokoll.empfangen(peer, einladung, ::aktiv, vertrauen, pdfEmpfangen = pdfEmpfangen, freigegebeneIds = { fingerprint -> freigaben.sichtbareTestdokumente(fingerprint).map { it.id }.toSet() }, weitereAufnahme = weitereAufnahme, archiv = archiv, lizenz = FamilienLizenz.fuerVerbindung(app), phase = { kopplungsphase = it }) { lokal, partner -> aktiv() && bestaetigen(lokal, partner) && aktiv() }
+            return FamilienTestProtokoll.empfangen(peer, einladung, ::aktiv, vertrauen, pdfEmpfangen = pdfEmpfangen, freigegebeneIds = { fingerprint -> freigaben.sichtbareTestdokumente(fingerprint).map { it.id }.toSet() }, weitereAufnahme = weitereAufnahme, archiv = archiv, lizenz = FamilienLizenz.fuerVerbindung(app), phase = { kopplungsphase = it }, erneutAufnehmen = erneutAufnehmen) { lokal, partner -> aktiv() && bestaetigen(lokal, partner) && aktiv() }
                 ?.takeIf { aktiv() }
         } finally { close() }
     }

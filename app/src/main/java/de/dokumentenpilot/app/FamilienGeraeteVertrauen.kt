@@ -81,6 +81,37 @@ internal class FamilienGeraeteVertrauen private constructor(private val prefs: a
         }.getOrDefault(Status.ABGELEHNT)
     }
 
+    /** A fresh invitation may offer explicit re-enrollment, while reconnect stays fail-closed. */
+    fun erneutKoppelbar(fingerprint: String): Boolean = synchronized(lock) {
+        runCatching {
+            gueltig(fingerprint) &&
+                (prefs.getBoolean("widerrufen", false) ||
+                    fingerprint in prefs.getStringSet("gesperrte_peers", emptySet()).orEmpty())
+        }.getOrDefault(false)
+    }
+
+    /** Caller has verified both confirmations and removed the target's previous authorizations. */
+    fun erneutBestaetigen(fingerprint: String): Boolean = synchronized(lock) {
+        runCatching {
+            if (!erneutKoppelbar(fingerprint)) return@synchronized false
+            val alt = prefs.getString("peer", null)?.takeIf(::gueltig)
+            val weitere = prefs.getStringSet("weitere_peers", emptySet()).orEmpty().filter(::gueltig).toSet()
+            val gesperrt = prefs.getStringSet("gesperrte_peers", emptySet()).orEmpty().filter(::gueltig).toSet()
+            val editor = prefs.edit()
+            if (prefs.getBoolean("widerrufen", false)) {
+                editor.remove("widerrufen").putString("peer", fingerprint).remove("weitere_peers")
+                    .putStringSet("gesperrte_peers", (gesperrt + weitere + listOfNotNull(alt)) - fingerprint)
+            } else {
+                if (alt != fingerprint && fingerprint !in weitere) {
+                    if (weitere.size >= 15) return@synchronized false
+                    editor.putStringSet("weitere_peers", weitere + fingerprint)
+                }
+                editor.putStringSet("gesperrte_peers", gesperrt - fingerprint)
+            }
+            editor.commit()
+        }.getOrDefault(false)
+    }
+
     fun geraeteName(fingerprint: String): String? = synchronized(lock) {
         if (statusIntern(fingerprint) != Status.BESTAETIGT) return@synchronized null
         runCatching { if (namen == null) prefs.getString("name:$fingerprint", null) else namen.lesen("name:$fingerprint") }.getOrNull()
@@ -109,11 +140,12 @@ internal class FamilienGeraeteVertrauen private constructor(private val prefs: a
         return try {
             if (prefs.getBoolean("widerrufen", false)) return Status.ABGELEHNT
             val gespeichert = prefs.getString("peer", null)
-            if (fingerprint in prefs.getStringSet("gesperrte_peers", emptySet()).orEmpty()) return Status.ABGELEHNT
+            val gesperrt = prefs.getStringSet("gesperrte_peers", emptySet()).orEmpty()
+            if (fingerprint in gesperrt) return Status.ABGELEHNT
             if (gespeichert != null && !gueltig(gespeichert)) return Status.ABGELEHNT
             if (fingerprint in prefs.getStringSet("weitere_peers", emptySet()).orEmpty()) return Status.BESTAETIGT
             when {
-                gespeichert == null && prefs.getStringSet("weitere_peers", emptySet()).orEmpty().isEmpty() -> Status.NEU
+                (gespeichert == null || gespeichert in gesperrt) && prefs.getStringSet("weitere_peers", emptySet()).orEmpty().all { it in gesperrt } -> Status.NEU
                 gespeichert == fingerprint -> Status.BESTAETIGT
                 else -> Status.ABGELEHNT
             }

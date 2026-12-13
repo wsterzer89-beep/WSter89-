@@ -10,4 +10,8 @@
     <string name="family_pair_scan_qr">Scan family QR code</string>
     <string name="family_pair_scan_hint">Scan this code in DokumentenPilot on the second phone. Keep this window open until confirmation.</string>
     <string name="family_pair_invalid_qr">This QR code does not contain a valid family invitation.</string>
+    <string name="family_pair_reconnect">Pair device again</string>
+    <string name="family_pair_reconnect_warning">This device or installation was blocked. Confirm only if you want to pair it again. Previous sharing permissions stay revoked.</string>
+    <string name="family_pair_diagnostic">Pairing diagnostics</string>
+    <string name="family_pair_copy_diagnostic">Copy diagnostics</string>
 </resources>

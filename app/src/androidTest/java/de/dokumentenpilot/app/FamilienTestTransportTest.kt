@@ -65,6 +65,15 @@ class FamilienTestTransportTest {
 
     @Test fun weiteresGeraetExplizitAufnehmen() = vertrauensTransfer(false, true, weitereAufnahme = true)
 
+    @Test fun alterGlobalerWiderrufErzeugtTrustUndEofAufGegenseite() =
+        vertrauensTransfer(true, true, weitereAufnahme = true, erwarteteAlteSperre = true)
+
+    @Test fun neueEinladungRepariertGlobalenWiderrufOhneAltesGeraetFreizugeben() =
+        vertrauensTransfer(true, true, weitereAufnahme = true, reparatur = true)
+
+    @Test fun abgelehnteWiederaufnahmeLaesstGlobaleSperreBestehen() =
+        vertrauensTransfer(true, true, zustimmung = false, weitereAufnahme = true, reparatur = true)
+
     @Test fun gesperrteInstallationVerhindertWeitereAufnahme() = vertrauensTransfer(true, true, weitereAufnahme = true)
 
     @Test fun gegenseitigeArchivPdfFreigaben() = vertrauensTransfer(false, false, archivtest = true)
@@ -81,7 +90,7 @@ class FamilienTestTransportTest {
     @Test fun pdfEinreichungImPartnerArchiv() =
         vertrauensTransfer(false, false, archivtest = true, archivEinreichen = true)
 
-    private fun vertrauensTransfer(widerrufen: Boolean, fremd: Boolean, neu: Boolean = false, zustimmung: Boolean = true, ids: Set<String> = emptySet(), rueckIds: Set<String> = emptySet(), weitereAufnahme: Boolean = false, archivtest: Boolean = false, archivUmbenennen: Boolean = false, archivVerschieben: Boolean = false, archivLoeschen: Boolean = false, archivEinreichen: Boolean = false, altbestaetigung: Boolean = false) {
+    private fun vertrauensTransfer(widerrufen: Boolean, fremd: Boolean, neu: Boolean = false, zustimmung: Boolean = true, ids: Set<String> = emptySet(), rueckIds: Set<String> = emptySet(), weitereAufnahme: Boolean = false, archivtest: Boolean = false, archivUmbenennen: Boolean = false, archivVerschieben: Boolean = false, archivLoeschen: Boolean = false, archivEinreichen: Boolean = false, altbestaetigung: Boolean = false, reparatur: Boolean = false, erwarteteAlteSperre: Boolean = false) {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val prefs = context.getSharedPreferences("familien_geraete_vertrauen_instrumentation", android.content.Context.MODE_PRIVATE)
         assertTrue("Isolierte Testeinstellungen konnten nicht geleert werden", prefs.edit().clear().commit())
@@ -92,7 +101,11 @@ class FamilienTestTransportTest {
         assertTrue(receiverPrefs.edit().clear().commit())
         val receiverTrust = FamilienGeraeteVertrauen.nurTest(receiverPrefs)
         if (altbestaetigung) assertTrue(receiverTrust.bestaetigen(senderKey.fingerprint))
-        if (!neu) assertTrue(trust.bestaetigen(if (fremd) FamilienGeraeteIdentitaet.nurTransporttest().fingerprint else receiverKey.fingerprint))
+        val urspruenglich = if (fremd) FamilienGeraeteIdentitaet.nurTransporttest().fingerprint else receiverKey.fingerprint
+        if (!neu) assertTrue(trust.bestaetigen(urspruenglich))
+        val geloescht = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        val senderPhasen = mutableListOf<String>()
+        val empfaengerPhasen = mutableListOf<String>()
         if (widerrufen) assertTrue(trust.widerrufen())
         val ip = java.util.Collections.list(NetworkInterface.getNetworkInterfaces())
             .flatMap { java.util.Collections.list(it.inetAddresses) }
@@ -203,7 +216,8 @@ class FamilienTestTransportTest {
                 }, pdfEmpfangen = { id, bytes ->
                     assertTrue(rueckEmpfangen.add(id))
                     assertEquals("%PDF-", String(bytes, 0, 5, Charsets.US_ASCII))
-                }, weitereAufnahme = weitereAufnahme,
+                }, weitereAufnahme = weitereAufnahme, phase = { senderPhasen.add(it) },
+                    erneutAufnehmen = if (reparatur) ({ geloescht.add(it) }) else null,
                     archiv = archiv(archivIdA, archivIdB, receiverKey.fingerprint)) { lokal, partner ->
                     assertEquals(senderKey.fingerprint, lokal)
                     assertEquals(receiverKey.fingerprint, partner)
@@ -233,12 +247,12 @@ class FamilienTestTransportTest {
             }, freigegebeneIds = { fingerprint ->
                 assertEquals(senderKey.fingerprint, fingerprint)
                 rueckIds
-            }, archiv = archiv(archivIdB, archivIdA, senderKey.fingerprint)) { lokal, partner ->
+            }, phase = { empfaengerPhasen.add(it) }, archiv = archiv(archivIdB, archivIdA, senderKey.fingerprint)) { lokal, partner ->
                 assertEquals(receiverKey.fingerprint, lokal)
                 assertEquals(senderKey.fingerprint, partner)
                 zustimmung
             } }
-            val erfolgreich = !widerrufen && (!fremd || weitereAufnahme) && zustimmung && ids.all { it == "demo-1" || it == "demo-2" }
+            val erfolgreich = (!widerrufen || reparatur) && (!fremd || weitereAufnahme) && zustimmung && ids.all { it == "demo-1" || it == "demo-2" }
             if (!erfolgreich) assertNull(received.getOrNull())
             else {
                 val empfangen = received.getOrThrow()!!
@@ -251,6 +265,18 @@ class FamilienTestTransportTest {
             assertEquals(if (erfolgreich) ids else emptySet<String>(), pdfIds)
             assertTrue(pdfPuffer.all { buffer -> buffer.all { it == 0.toByte() } })
             assertEquals(erfolgreich, sender.get(10, TimeUnit.SECONDS))
+            if (erwarteteAlteSperre) {
+                assertEquals("TRUST", senderPhasen.last())
+                assertEquals("CONFIRM-REMOTE", empfaengerPhasen.last())
+                assertTrue(received.exceptionOrNull() is java.io.EOFException)
+            }
+            if (reparatur) {
+                assertEquals(if (erfolgreich) setOf(receiverKey.fingerprint) else emptySet<String>(), geloescht)
+                assertEquals(FamilienGeraeteVertrauen.Status.ABGELEHNT, trust.status(urspruenglich))
+                assertEquals(if (erfolgreich) setOf(receiverKey.fingerprint) else emptySet<String>(),
+                    FamilienGeraeteVertrauen.nurTest(prefs).bestaetigtePeers())
+                if (erfolgreich) assertEquals(setOf(senderKey.fingerprint), receiverTrust.bestaetigtePeers())
+            }
             assertEquals(if (erfolgreich) rueckIds else emptySet<String>(), rueckEmpfangen)
             val archivIds = setOf(archivIdA, archivIdB)
             assertEquals(if (archivtest && !archivUmbenennen && !archivVerschieben && !archivLoeschen && !archivEinreichen) archivIds else emptySet<String>(), empfangeneArchivIds)
@@ -260,7 +286,7 @@ class FamilienTestTransportTest {
             assertEquals(if (archivEinreichen) archivIds else emptySet<String>(), einreichungen)
             if (weitereAufnahme && erfolgreich) {
                 assertEquals(FamilienGeraeteVertrauen.Status.BESTAETIGT, trust.status(receiverKey.fingerprint))
-                assertEquals(2, trust.bestaetigtePeers().size)
+                assertEquals(if (reparatur) 1 else 2, trust.bestaetigtePeers().size)
             }
             if (neu) {
                 val expected = if (erfolgreich) FamilienGeraeteVertrauen.Status.BESTAETIGT else FamilienGeraeteVertrauen.Status.NEU

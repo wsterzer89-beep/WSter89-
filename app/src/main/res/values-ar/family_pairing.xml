@@ -10,4 +10,8 @@
     <string name="family_pair_scan_qr">مسح رمز QR للعائلة</string>
     <string name="family_pair_scan_hint">امسح هذا الرمز في DokumentenPilot على الهاتف الثاني. اترك النافذة مفتوحة حتى التأكيد.</string>
     <string name="family_pair_invalid_qr">لا يتضمن رمز QR هذا دعوة عائلية صالحة.</string>
+    <string name="family_pair_reconnect">إعادة اقتران الجهاز</string>
+    <string name="family_pair_reconnect_warning">كان الجهاز أو التطبيق محظورًا. أكّد فقط إذا أردت إعادة اقتران هذا الجهاز. تبقى أذونات المشاركة السابقة ملغاة.</string>
+    <string name="family_pair_diagnostic">تشخيص الاقتران</string>
+    <string name="family_pair_copy_diagnostic">نسخ التشخيص</string>
 </resources>

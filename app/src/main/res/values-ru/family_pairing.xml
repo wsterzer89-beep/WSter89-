@@ -10,4 +10,8 @@
     <string name="family_pair_scan_qr">Сканировать семейный QR-код</string>
     <string name="family_pair_scan_hint">Отсканируйте этот код в DokumentenPilot на втором телефоне. Не закрывайте это окно до подтверждения.</string>
     <string name="family_pair_invalid_qr">Этот QR-код не содержит действительного семейного приглашения.</string>
+    <string name="family_pair_reconnect">Сопрячь повторно</string>
+    <string name="family_pair_reconnect_warning">Устройство или установка были заблокированы. Подтвердите повторное сопряжение. Прежние разрешения останутся отозванными.</string>
+    <string name="family_pair_diagnostic">Диагностика сопряжения</string>
+    <string name="family_pair_copy_diagnostic">Копировать диагностику</string>
 </resources>

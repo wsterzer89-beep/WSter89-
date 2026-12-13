@@ -10,4 +10,8 @@
     <string name="family_pair_scan_qr">Aile QR kodunu tara</string>
     <string name="family_pair_scan_hint">Bu kodu ikinci telefondaki DokumentenPilot uygulamasında tarayın. Onaylanana kadar bu pencereyi açık tutun.</string>
     <string name="family_pair_invalid_qr">Bu QR kodu geçerli bir aile daveti içermiyor.</string>
+    <string name="family_pair_reconnect">Yeniden eşleştir</string>
+    <string name="family_pair_reconnect_warning">Bu cihaz veya kurulum engellenmişti. Yalnızca yeniden eşleştirmek istiyorsanız onaylayın. Önceki paylaşım izinleri iptal edilmiş olarak kalır.</string>
+    <string name="family_pair_diagnostic">Eşleştirme tanı bilgileri</string>
+    <string name="family_pair_copy_diagnostic">Tanı bilgilerini kopyala</string>
 </resources>

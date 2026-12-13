@@ -387,6 +387,30 @@ class MainActivity : Activity() {
         return getString(R.string.family_pair_failed, pilot.kopplungsphase + grund)
     }
 
+    private fun familienKopplungsfehlerAnzeigen(pilot: FamilienTestPilot, rolle: String, fehler: Throwable?) {
+        val meldung = familienKopplungsfehler(pilot, fehler)
+        val diagnose = pilot.diagnose(rolle, fehler, meldung)
+        AlertDialog.Builder(this).setTitle(R.string.family_pair_diagnostic)
+            .setMessage(diagnose)
+            .setPositiveButton(android.R.string.ok, null)
+            .setNeutralButton(R.string.family_pair_copy_diagnostic) { _, _ ->
+                if (!entsperrt || !appImVordergrund) return@setNeutralButton
+                val clip = android.content.ClipData.newPlainText(getString(R.string.family_pair_diagnostic), diagnose)
+                getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
+            }.sitzungDialogAnzeigen()
+    }
+
+    private fun familienAltfreigabenEntfernen(peer: String): Boolean {
+        FamilienHintergrundDienst.geraetBeenden(peer)
+        FamilienHintergrundDienst.sitzungenBeenden(setOf(peer))
+        FamilienWlanEndpunkte.entfernen(peer)
+        FamilienSynchronbestand(this).entfernen(peer)
+        return FamilienArchivFreigaben(this).entfernen(peer) &&
+            FamilienHintergrundRechte(this).entfernen(peer) &&
+            FamilienGeraeteFreigaben(this).entfernen(peer) &&
+            familienLetzteVerbindung.edit().remove(peer).commit()
+    }
+
     private fun familienBestaetigen(pilot: FamilienTestPilot, lokal: String, partner: String): Boolean {
         val antwort = java.util.concurrent.CompletableFuture<Boolean>()
         runOnUiThread {
@@ -394,9 +418,10 @@ class MainActivity : Activity() {
                 antwort.complete(false)
             } else {
                 familienDialog?.dismiss()
+                val erneut = FamilienGeraeteVertrauen(this).erneutKoppelbar(partner)
                 familienDialog = AlertDialog.Builder(this)
-                    .setTitle("Testverbindung bestätigen")
-                    .setMessage("Vergleiche beide vollständigen Fingerabdrücke persönlich oder über einen bereits vertrauenswürdigen Kanal. Dein Fingerabdruck muss auf dem anderen Handy als Partner erscheinen und umgekehrt.\n\nDieses Gerät:\n${lokal.chunked(8).joinToString(" ")}\n\nPartnergerät:\n${partner.chunked(8).joinToString(" ")}\n\nNur bei Übereinstimmung bestätigen. Der Archivzugriff ist nur verfügbar, wenn beide Seiten ihn für diese Sitzung ausdrücklich aktivieren.")
+                    .setTitle(if (erneut) getString(R.string.family_pair_reconnect) else "Testverbindung bestätigen")
+                    .setMessage((if (erneut) getString(R.string.family_pair_reconnect_warning) + "\n\n" else "") + "Vergleiche beide vollständigen Fingerabdrücke persönlich oder über einen bereits vertrauenswürdigen Kanal. Dein Fingerabdruck muss auf dem anderen Handy als Partner erscheinen und umgekehrt.\n\nDieses Gerät:\n${lokal.chunked(8).joinToString(" ")}\n\nPartnergerät:\n${partner.chunked(8).joinToString(" ")}\n\nNur bei Übereinstimmung bestätigen. Der Archivzugriff ist nur verfügbar, wenn beide Seiten ihn für diese Sitzung ausdrücklich aktivieren.")
                     .setPositiveButton("Bestätigen") { _, _ -> antwort.complete(entsperrt && appImVordergrund && pilot.aktiv()) }
                     .setNegativeButton(android.R.string.cancel) { _, _ -> antwort.complete(false) }
                     .setOnDismissListener { antwort.complete(false) }
@@ -462,7 +487,7 @@ class MainActivity : Activity() {
                 pilot.wlanUeberwachen(getSystemService(android.net.ConnectivityManager::class.java))
                 pilot.beitreten(code, pdfEmpfangen = { _, bytes ->
                     familienPdfRendern(bytes, vorschauen)
-                }, weitereAufnahme = weitereAufnahme
+                }, weitereAufnahme = weitereAufnahme, erneutAufnehmen = ::familienAltfreigabenEntfernen
                 ) { lokal, partner -> familienBestaetigen(pilot, lokal, partner) }
             }
             val ergebnis = austausch.getOrNull()
@@ -474,7 +499,10 @@ class MainActivity : Activity() {
                         familienPdfAnzeigen(vorschauen)
                         return@runOnUiThread
                     }
-                    if (entsperrt && appImVordergrund) meldung(if (ergebnis != null) "Einladung angenommen. Beide Geräte haben zugestimmt. Testdokument empfangen. Die Geräteidentität ist lokal gespeichert; die Sitzung ist beendet.\n\n$ergebnis" else familienKopplungsfehler(pilot, austausch.exceptionOrNull()))
+                    if (entsperrt && appImVordergrund) {
+                        if (ergebnis != null) meldung("Einladung angenommen. Beide Geräte haben zugestimmt. Testdokument empfangen. Die Geräteidentität ist lokal gespeichert; die Sitzung ist beendet.\n\n$ergebnis")
+                        else familienKopplungsfehlerAnzeigen(pilot, "client", austausch.exceptionOrNull())
+                    }
                 }
                 vorschauen.forEach { it.recycle() }
                 vorschauen.clear()
@@ -4724,7 +4752,7 @@ class MainActivity : Activity() {
         if (!entsperrt || !appImVordergrund) return
         AlertDialog.Builder(this)
             .setTitle("Alle Familiengeräte dauerhaft sperren?")
-            .setMessage("Die WLAN-Testverbindung wird beendet. Weitere Geräteverbindungen werden in dieser Installation gesperrt. Lokale Testprofile und das Archiv bleiben unverändert. Eine erneute Freigabe ist derzeit nicht vorgesehen.")
+            .setMessage("Die WLAN-Testverbindung wird beendet. Weitere Geräteverbindungen werden in dieser Installation gesperrt. Lokale Testprofile und das Archiv bleiben unverändert. Eine erneute Kopplung erfordert eine neue Einladung und eine Bestätigung auf beiden Geräten.")
             .setPositiveButton("Dauerhaft sperren") { _, _ ->
                 if (entsperrt && appImVordergrund) {
                     familienAbbrechen()
@@ -4794,7 +4822,7 @@ class MainActivity : Activity() {
                                 else getString(R.string.family_pair_status, phase))
                         }
                     }
-                }
+                }, erneutAufnehmen = ::familienAltfreigabenEntfernen
                 ) { lokal, partner -> familienBestaetigen(pilot, lokal, partner) }
             }
             val erfolg = austausch.getOrDefault(false)
@@ -4809,7 +4837,10 @@ class MainActivity : Activity() {
                         familienPdfAnzeigen(vorschauen)
                         return@runOnUiThread
                     }
-                    if (entsperrt && appImVordergrund) meldung(if (erfolg) "Beide Geräte haben zugestimmt. Testdokument gesendet und Empfang vom Partner bestätigt. Die Geräteidentität ist lokal gespeichert; die Sitzung ist beendet." else familienKopplungsfehler(pilot, austausch.exceptionOrNull()))
+                    if (entsperrt && appImVordergrund) {
+                        if (erfolg) meldung("Beide Geräte haben zugestimmt. Testdokument gesendet und Empfang vom Partner bestätigt. Die Geräteidentität ist lokal gespeichert; die Sitzung ist beendet.")
+                        else familienKopplungsfehlerAnzeigen(pilot, "host", austausch.exceptionOrNull())
+                    }
                 }
                 vorschauen.forEach { it.recycle() }
                 vorschauen.clear()

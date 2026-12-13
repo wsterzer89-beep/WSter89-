@@ -10,4 +10,8 @@
     <string name="family_pair_scan_qr">Escanear código QR familiar</string>
     <string name="family_pair_scan_hint">Escanea este código en DokumentenPilot en el segundo móvil. Mantén abierta esta ventana hasta la confirmación.</string>
     <string name="family_pair_invalid_qr">Este código QR no contiene una invitación familiar válida.</string>
+    <string name="family_pair_reconnect">Volver a emparejar</string>
+    <string name="family_pair_reconnect_warning">El dispositivo o la instalación estaba bloqueado. Confirma solo si deseas volver a emparejarlo. Los permisos anteriores siguen revocados.</string>
+    <string name="family_pair_diagnostic">Diagnóstico de emparejamiento</string>
+    <string name="family_pair_copy_diagnostic">Copiar diagnóstico</string>
 </resources>

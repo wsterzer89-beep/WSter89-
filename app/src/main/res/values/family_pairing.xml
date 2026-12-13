@@ -10,4 +10,8 @@
     <string name="family_pair_scan_qr">Familien-QR-Code scannen</string>
     <string name="family_pair_scan_hint">Scanne diesen Code auf dem zweiten Handy in DokumentenPilot. Lass dieses Fenster bis zur Bestätigung geöffnet.</string>
     <string name="family_pair_invalid_qr">Dieser QR-Code enthält keine gültige Familieneinladung.</string>
+    <string name="family_pair_reconnect">Gerät erneut koppeln</string>
+    <string name="family_pair_reconnect_warning">Dieses Gerät oder die Installation war gesperrt. Bestätige nur, wenn du dieses Gerät erneut koppeln möchtest. Frühere Freigaben werden nicht reaktiviert.</string>
+    <string name="family_pair_diagnostic">Kopplungsdiagnose</string>
+    <string name="family_pair_copy_diagnostic">Diagnose kopieren</string>
 </resources>

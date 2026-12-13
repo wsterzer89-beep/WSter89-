@@ -11,14 +11,17 @@ import javax.net.ssl.SSLSocket
 internal typealias FamilienLizenzAustausch = (DataInputStream, DataOutputStream, String) -> (() -> Boolean)?
 
 internal object FamilienTestProtokoll {
-    private const val VERSION = 14
+    internal const val VERSION = 14
     private const val MAX_DATEN = 256
     private const val OK = 1
 
-    fun senden(peer: SSLSocket, sitzung: FamilienTestSitzung, aktiv: () -> Boolean = { true }, vertrauen: FamilienGeraeteVertrauen? = null, lokaleIdentitaet: FamilienGeraeteIdentitaet = FamilienGeraeteIdentitaet.laden(), freigegebeneIds: ((String) -> Set<String>)? = null, pdfEmpfangen: ((String, ByteArray) -> Unit)? = null, weitereAufnahme: Boolean = false, archiv: FamilienArchivAustausch? = null, lizenz: FamilienLizenzAustausch? = null, phase: (String) -> Unit = {}, bestaetigen: (String, String) -> Boolean): Boolean {
-        fun erlaubt(fingerprint: String) = aktiv() &&
-            (if (weitereAufnahme) vertrauen?.aufnahmeStatus(fingerprint) else vertrauen?.status(fingerprint)) !=
-            FamilienGeraeteVertrauen.Status.ABGELEHNT
+    fun senden(peer: SSLSocket, sitzung: FamilienTestSitzung, aktiv: () -> Boolean = { true }, vertrauen: FamilienGeraeteVertrauen? = null, lokaleIdentitaet: FamilienGeraeteIdentitaet = FamilienGeraeteIdentitaet.laden(), freigegebeneIds: ((String) -> Set<String>)? = null, pdfEmpfangen: ((String, ByteArray) -> Unit)? = null, weitereAufnahme: Boolean = false, archiv: FamilienArchivAustausch? = null, lizenz: FamilienLizenzAustausch? = null, phase: (String) -> Unit = {}, erneutAufnehmen: ((String) -> Boolean)? = null, bestaetigen: (String, String) -> Boolean): Boolean {
+        var erneuteKopplung = false
+        fun status(fingerprint: String) =
+            if (weitereAufnahme) vertrauen?.aufnahmeStatus(fingerprint) else vertrauen?.status(fingerprint)
+        fun erlaubt(fingerprint: String) = aktiv() && if (erneuteKopplung) {
+            vertrauen?.erneutKoppelbar(fingerprint) == true
+        } else status(fingerprint) != FamilienGeraeteVertrauen.Status.ABGELEHNT
         try {
             phase("TOKEN")
             check(peer.session.protocol == "TLSv1.3")
@@ -38,7 +41,9 @@ internal object FamilienTestProtokoll {
             val fingerprint = identitaet(input, output, true, aktiv, lokaleIdentitaet, peer) ?: return false
             val lizenzAktiv = lizenz?.let { it(input, output, fingerprint) ?: return false } ?: { true }
             phase("TRUST")
-            if ((if (weitereAufnahme) vertrauen?.aufnahmeStatus(fingerprint) else vertrauen?.status(fingerprint)) == FamilienGeraeteVertrauen.Status.ABGELEHNT) return false
+            erneuteKopplung = erneutAufnehmen != null && vertrauen?.erneutKoppelbar(fingerprint) == true
+            if (!erlaubt(fingerprint)) return false
+            if (erneuteKopplung) phase("TRUST-REPAIR")
             phase("CONFIRM-LOCAL")
             if (!bestaetigen(lokaleIdentitaet.fingerprint, fingerprint)) return false
             phase("CONFIRM-REMOTE")
@@ -62,7 +67,10 @@ internal object FamilienTestProtokoll {
             pdfLesen(input, { erlaubt(fingerprint) }, pdfEmpfangen) ?: return false
             if (!erlaubt(fingerprint) || !lizenzAktiv()) return false
             phase("SAVE")
-            if ((if (weitereAufnahme) vertrauen?.weiteresGeraetBestaetigen(fingerprint)
+            if (erneuteKopplung) {
+                if (erneutAufnehmen?.invoke(fingerprint) != true || !aktiv() ||
+                    vertrauen?.erneutBestaetigen(fingerprint) != true) return false
+            } else if ((if (weitereAufnahme) vertrauen?.weiteresGeraetBestaetigen(fingerprint)
                 else vertrauen?.bestaetigen(fingerprint)) == false) return false
             output.writeByte(OK)
             output.flush()
@@ -77,10 +85,13 @@ internal object FamilienTestProtokoll {
     }
 
     fun empfangen(peer: SSLSocket, einladung: FamilienTestEinladungFormat.Einladung,
-                  aktiv: () -> Boolean = { true }, vertrauen: FamilienGeraeteVertrauen? = null, lokaleIdentitaet: FamilienGeraeteIdentitaet = FamilienGeraeteIdentitaet.laden(), pdfEmpfangen: ((String, ByteArray) -> Unit)? = null, freigegebeneIds: ((String) -> Set<String>)? = null, weitereAufnahme: Boolean = false, archiv: FamilienArchivAustausch? = null, lizenz: FamilienLizenzAustausch? = null, phase: (String) -> Unit = {}, bestaetigen: (String, String) -> Boolean): String? {
-        fun erlaubt(fingerprint: String) = aktiv() &&
-            (if (weitereAufnahme) vertrauen?.aufnahmeStatus(fingerprint) else vertrauen?.status(fingerprint)) !=
-            FamilienGeraeteVertrauen.Status.ABGELEHNT
+                  aktiv: () -> Boolean = { true }, vertrauen: FamilienGeraeteVertrauen? = null, lokaleIdentitaet: FamilienGeraeteIdentitaet = FamilienGeraeteIdentitaet.laden(), pdfEmpfangen: ((String, ByteArray) -> Unit)? = null, freigegebeneIds: ((String) -> Set<String>)? = null, weitereAufnahme: Boolean = false, archiv: FamilienArchivAustausch? = null, lizenz: FamilienLizenzAustausch? = null, phase: (String) -> Unit = {}, erneutAufnehmen: ((String) -> Boolean)? = null, bestaetigen: (String, String) -> Boolean): String? {
+        var erneuteKopplung = false
+        fun status(fingerprint: String) =
+            if (weitereAufnahme) vertrauen?.aufnahmeStatus(fingerprint) else vertrauen?.status(fingerprint)
+        fun erlaubt(fingerprint: String) = aktiv() && if (erneuteKopplung) {
+            vertrauen?.erneutKoppelbar(fingerprint) == true
+        } else status(fingerprint) != FamilienGeraeteVertrauen.Status.ABGELEHNT
         try {
             phase("TOKEN")
             check(peer.session.protocol == "TLSv1.3")
@@ -99,7 +110,9 @@ internal object FamilienTestProtokoll {
             val fingerprint = identitaet(input, output, false, aktiv, lokaleIdentitaet, peer) ?: return null
             val lizenzAktiv = lizenz?.let { it(input, output, fingerprint) ?: return null } ?: { true }
             phase("TRUST")
-            if ((if (weitereAufnahme) vertrauen?.aufnahmeStatus(fingerprint) else vertrauen?.status(fingerprint)) == FamilienGeraeteVertrauen.Status.ABGELEHNT) return null
+            erneuteKopplung = erneutAufnehmen != null && vertrauen?.erneutKoppelbar(fingerprint) == true
+            if (!erlaubt(fingerprint)) return null
+            if (erneuteKopplung) phase("TRUST-REPAIR")
             phase("CONFIRM-LOCAL")
             if (!bestaetigen(lokaleIdentitaet.fingerprint, fingerprint)) return null
             phase("CONFIRM-REMOTE")
@@ -127,7 +140,10 @@ internal object FamilienTestProtokoll {
             output.flush()
             if (input.readUnsignedByte() != OK || !erlaubt(fingerprint) || !lizenzAktiv()) return null
             phase("SAVE")
-            if ((if (weitereAufnahme) vertrauen?.weiteresGeraetBestaetigen(fingerprint)
+            if (erneuteKopplung) {
+                if (erneutAufnehmen?.invoke(fingerprint) != true || !aktiv() ||
+                    vertrauen?.erneutBestaetigen(fingerprint) != true) return null
+            } else if ((if (weitereAufnahme) vertrauen?.weiteresGeraetBestaetigen(fingerprint)
                 else vertrauen?.bestaetigen(fingerprint)) == false) return null
             phase("FINISH")
             if (!archivAustauschen(input, output, fingerprint, false, archiv, vertrauen, { aktiv() && lizenzAktiv() }) { peer.soTimeout = it }) return null

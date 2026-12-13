@@ -10,4 +10,8 @@
     <string name="family_pair_scan_qr">Scanner le QR code familial</string>
     <string name="family_pair_scan_hint">Scannez ce code dans DokumentenPilot sur le deuxième téléphone. Laissez cette fenêtre ouverte jusqu’à la confirmation.</string>
     <string name="family_pair_invalid_qr">Ce QR code ne contient pas d’invitation familiale valide.</string>
+    <string name="family_pair_reconnect">Associer de nouveau</string>
+    <string name="family_pair_reconnect_warning">Cet appareil ou cette installation était bloqué. Confirmez uniquement pour l’associer de nouveau. Les anciennes autorisations restent révoquées.</string>
+    <string name="family_pair_diagnostic">Diagnostic d’association</string>
+    <string name="family_pair_copy_diagnostic">Copier le diagnostic</string>
 </resources>

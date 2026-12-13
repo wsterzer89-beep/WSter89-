@@ -10,4 +10,8 @@
     <string name="family_pair_scan_qr">Skanuj rodzinny kod QR</string>
     <string name="family_pair_scan_hint">Zeskanuj ten kod w DokumentenPilot na drugim telefonie. Pozostaw to okno otwarte do potwierdzenia.</string>
     <string name="family_pair_invalid_qr">Ten kod QR nie zawiera prawidłowego zaproszenia rodzinnego.</string>
+    <string name="family_pair_reconnect">Sparuj ponownie</string>
+    <string name="family_pair_reconnect_warning">Urządzenie lub instalacja były zablokowane. Potwierdź tylko, jeśli chcesz sparować urządzenie ponownie. Poprzednie uprawnienia pozostają cofnięte.</string>
+    <string name="family_pair_diagnostic">Diagnostyka parowania</string>
+    <string name="family_pair_copy_diagnostic">Kopiuj diagnostykę</string>
 </resources>
