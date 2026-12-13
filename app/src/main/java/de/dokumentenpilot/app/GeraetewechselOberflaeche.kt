@@ -404,73 +404,23 @@ internal class GeraetewechselOberflaeche(
                     android.text.format.Formatter.formatFileSize(app, bytes), prozent))
             }
         }
-        aktiv()
         status(R.string.qr_prepare)
-        var erledigt = 0
-        var insgesamt = 0
-        var zuletzt = 0L
-        fun bytesFortschritt(bytes: Long) {
-            val jetzt = SystemClock.elapsedRealtime()
-            if (insgesamt > 0 && jetzt - zuletzt >= 300) {
-                zuletzt = jetzt
-                fortschritt(erledigt, insgesamt, bytes)
-            }
-        }
+        val transfer = GeraetewechselArchivTransfer(archiv, ein, aus, aktiv, ::fortschritt)
         if (quelle) {
-            aus.writeLong(archiv.transferPlatzbedarf())
-            aus.flush()
-            check(ein.readUnsignedByte() == 1)
-            val schluessel = SicherungFormat.neuerSchluessel()
-            aus.writeUTF(schluessel)
-            aus.flush()
-            val strom = GeraetewechselDaten.Ausgabe(aus) { bytes -> aktiv(); bytesFortschritt(bytes) }
-            archiv.sichern(strom, schluessel, sprache) { n, gesamt ->
-                aktiv()
-                erledigt = n
-                insgesamt = gesamt
-                fortschritt(n, gesamt, strom.bytes)
-            }
-            strom.abschliessen()
-            status(R.string.qr_verify)
-            check(ein.readUnsignedByte() == 2)
-            aktiv()
-            aus.writeByte(2)
-            aus.flush()
-            check(ein.readUnsignedByte() == 3)
+            transfer.senden(sprache) { status(R.string.qr_verify) }
         } else {
             check(FamilienGeraeteVertrauen(app).bestaetigtePeers().isEmpty())
-            val platzbedarf = ein.readLong()
-            require(platzbedarf >= 0 && app.cacheDir.usableSpace - RESERVE >= platzbedarf)
-            aus.writeByte(1)
-            aus.flush()
-            // The producer sends a fixed-size URL-safe Base64 key within the pinned TLS session.
-            val schluessel = ein.readUTF()
-            require(schluessel.length == 43 && schluessel.matches(Regex("[A-Za-z0-9_-]{43}")))
-            val strom = GeraetewechselDaten.Eingabe(ein) { bytes ->
-                aktiv()
-                check(app.cacheDir.usableSpace >= RESERVE)
-                bytesFortschritt(bytes)
-            }
-            archiv.vorbereiten(strom, schluessel, geraetewechsel = true, empfangen = { n, gesamt ->
-                erledigt = n
-                insgesamt = gesamt
-                fortschritt(n, gesamt, strom.bytes)
-            }) { _, _ -> aktiv() }.use { plan ->
-                aktiv()
-                app.runOnUiThread { importVorschau(s, plan) }
-                check(s.importBestaetigung.get(300, TimeUnit.SECONDS))
-                aktiv()
-                aus.writeByte(2)
-                aus.flush()
-                check(ein.readUnsignedByte() == 2)
-                status(R.string.backup_restoring)
-                archiv.uebernehmen(plan, { n, gesamt -> fortschritt(n, gesamt, strom.bytes) }, aktiv)
-                s.importSprache = plan.sprache
+            transfer.empfangen(
+                platzPruefen = { bedarf -> check(app.cacheDir.usableSpace - RESERVE >= bedarf) },
+                bestaetigen = { plan ->
+                    app.runOnUiThread { importVorschau(s, plan) }
+                    s.importBestaetigung.get(300, TimeUnit.SECONDS)
+                },
+                uebernahmeStartet = { status(R.string.backup_restoring) }
+            ) { importSprache ->
+                s.importSprache = importSprache
                 s.abgeschlossen = true
                 app.runOnUiThread { archivAktualisieren(null) }
-                // The durable local commit, not the remote acknowledgement, determines target success.
-                aus.writeByte(3)
-                aus.flush()
             }
         }
     }

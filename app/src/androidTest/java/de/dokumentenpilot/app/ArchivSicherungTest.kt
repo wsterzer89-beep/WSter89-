@@ -227,6 +227,143 @@ class ArchivSicherungTest {
         }
     }
 
+    @Test fun tlsGeraetewechselMitFuenftausendDokumentenUndUnveraenderterQuelle() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val quelle = TestArchiv(app)
+        val ziel = TestArchiv(app)
+        val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val messung = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
+        try {
+            val quellKey = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+            val zielKey = ArchivSchluessel.holen(ziel, erzeugen = true)
+            val ordner = File(quelle.filesDir, "dokumente").apply { mkdirs() }
+            val erwartet = linkedMapOf<String, String>()
+            val index = List(5_000) { nummer ->
+                val id = "${UUID.randomUUID()}.dp"
+                val titel = "Synthetischer Beleg $nummer"
+                val pdf = "%PDF-1.4\n%$nummer ${"D".repeat(4_000)}\n%%EOF".toByteArray()
+                erwartet[titel] = DokumentDuplikate.sha256(pdf)
+                File(ordner, id).writeBytes(ArchivKryptografie.verschluesseln(pdf, quellKey))
+                id to titel
+            }
+            FamilienArchivDaten.indexSpeichern(quelle, index)
+            val ids = index.take(3).map { it.first }
+            val kategorien = ArchivEinstellungen(quelle, ArchivEinstellungen.KATEGORIEN)
+            assertTrue(kategorien.mehrereSpeichern(mapOf(ids[0] to "Eigene Testkategorie", ids[2] to "Allgemein")))
+            assertTrue(ArchivEinstellungen(quelle, ArchivEinstellungen.EIGENE).speichern("liste", "Eigene Testkategorie"))
+            assertTrue(ArchivEinstellungen(quelle, "import_notizen").speichern(ids[0], "Synthetische Notiz"))
+            OcrIndexBestand.speichern(quelle, ids[0], "Synthetischer OCR-Text", quellKey) {}
+            OcrWarteschlange(quelle).nurLaden = true
+
+            val mappen = UnterlagenMappen(quelle)
+            val mappe = mappen.neueMappe("Synthetische Mappe").copy(
+                anforderungsmappe = true, anforderungsQuelle = ids[2], archivTexteOffen = true)
+            mappe.dokumentIds.addAll(ids)
+            mappe.angeforderteUnterlagen.add("Eigener Punkt")
+            mappe.anforderungen.add(UnterlagenAnforderung("Testbeleg", 1, false, id = "test", titel = "Eigener Punkt"))
+            mappe.manuelleNachweise["test"] = mutableListOf(ids[0])
+            mappe.offeneNachweise["test"] = mutableListOf(ids[1])
+            mappe.ausgeschlosseneNachweise["test"] = mutableListOf(ids[2])
+            mappe.entferntePunkte.add("Entfernter Punkt")
+            mappen.speichern(listOf(mappe))
+
+            val quelleTransfer = ArchivSicherung(quelle) { quellKey }
+            val zielTransfer = ArchivSicherung(ziel)
+            val loopback = java.net.InetAddress.getLoopbackAddress()
+            val vorherPss = android.os.Debug.getPss()
+            val maxPss = java.util.concurrent.atomic.AtomicLong(vorherPss)
+            val empfangen = java.util.concurrent.atomic.AtomicLong()
+            val quellCode = java.util.concurrent.atomic.AtomicReference<String>()
+            val zielCode = java.util.concurrent.atomic.AtomicReference<String>()
+            messung.scheduleAtFixedRate({
+                maxPss.accumulateAndGet(android.os.Debug.getPss(), ::maxOf)
+            }, 0, 500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            val start = android.os.SystemClock.elapsedRealtime()
+            FamilienTestIdentitaet.erstellen(10).use { tls ->
+                val server = tls.context.serverSocketFactory.createServerSocket(0, 1, loopback) as javax.net.ssl.SSLServerSocket
+                server.use { listener ->
+                    listener.enabledProtocols = arrayOf("TLSv1.3")
+                    listener.soTimeout = 10_000
+                    val qr = GeraetewechselProtokoll.einladen("192.168.10.3", listener.localPort, tls.fingerprint)
+                    val sender = worker.submit {
+                        (listener.accept() as javax.net.ssl.SSLSocket).use { socket ->
+                            socket.enabledProtocols = arrayOf("TLSv1.3")
+                            socket.soTimeout = 300_000
+                            socket.startHandshake()
+                            val ein = java.io.DataInputStream(socket.inputStream)
+                            val aus = java.io.DataOutputStream(socket.outputStream)
+                            GeraetewechselProtokoll.austausch(ein, aus, qr,
+                                GeraetewechselProtokoll.Autorisierung(android.os.SystemClock::elapsedRealtime),
+                                { quellCode.set(it); true }, {}) { quelleRolle, _, _ ->
+                                check(quelleRolle)
+                                GeraetewechselArchivTransfer(quelleTransfer, ein, aus, {}) { _, _, _ -> }
+                                    .senden("en") {}
+                            }
+                        }
+                    }
+                    val client = GeraetewechselProtokoll.tlsClient(checkNotNull(GeraetewechselProtokoll.lesen(qr.qr())))
+                    (client.socketFactory.createSocket(loopback, listener.localPort) as javax.net.ssl.SSLSocket).use { socket ->
+                        socket.enabledProtocols = arrayOf("TLSv1.3")
+                        socket.soTimeout = 300_000
+                        socket.startHandshake()
+                        assertEquals("TLSv1.3", socket.session.protocol)
+                        val ein = java.io.DataInputStream(socket.inputStream)
+                        val aus = java.io.DataOutputStream(socket.outputStream)
+                        GeraetewechselProtokoll.austausch(ein, aus, qr, null, { zielCode.set(it); true }, {}) { quelleRolle, _, _ ->
+                            check(!quelleRolle)
+                            GeraetewechselArchivTransfer(zielTransfer, ein, aus, {}) { _, _, bytes -> empfangen.set(bytes) }
+                                .empfangen({ bedarf -> check(ziel.cacheDir.usableSpace > bedarf) }, { plan ->
+                                    assertEquals(5_000, plan.neu.size)
+                                    assertEquals(0, plan.duplikate)
+                                    assertTrue(FamilienArchivDaten.indexLesen(ziel).isEmpty())
+                                    true
+                                }, {}) { sprache -> assertEquals("en", sprache) }
+                        }
+                    }
+                    sender.get(30, java.util.concurrent.TimeUnit.SECONDS)
+                }
+            }
+            val dauer = (android.os.SystemClock.elapsedRealtime() - start).coerceAtLeast(1)
+            messung.shutdownNow()
+            assertEquals(quellCode.get(), zielCode.get())
+            val zielIndex = FamilienArchivDaten.indexLesen(ziel)
+            assertEquals(erwartet, zielIndex.associate { (id, titel) ->
+                titel to DokumentDuplikate.sha256(FamilienArchivDaten.entschluesseln(ziel, id))
+            })
+            assertEquals(index, FamilienArchivDaten.indexLesen(quelle))
+            assertEquals(erwartet, index.associate { (id, titel) ->
+                titel to DokumentDuplikate.sha256(ArchivKryptografie.entschluesseln(File(ordner, id).readBytes(), quellKey))
+            })
+            val zielIds = ids.map { id -> zielIndex.single { it.second == index.first { eintrag -> eintrag.first == id }.second }.first }
+            val zielMappe = UnterlagenMappen(ziel).laden().single()
+            assertEquals(mappe.copy(id = zielMappe.id, dokumentIds = zielIds.toMutableList(),
+                manuelleNachweise = mutableMapOf("test" to mutableListOf(zielIds[0])),
+                offeneNachweise = mutableMapOf("test" to mutableListOf(zielIds[1])),
+                ausgeschlosseneNachweise = mutableMapOf("test" to mutableListOf(zielIds[2])),
+                anforderungsQuelle = zielIds[2]), zielMappe)
+            assertEquals(mappe, mappen.laden().single())
+            assertEquals("Eigene Testkategorie", ArchivEinstellungen(ziel, ArchivEinstellungen.KATEGORIEN).lesen(zielIds[0]))
+            assertEquals(listOf("Eigene Testkategorie"), FamilienArchivDaten.kategorien(ziel))
+            assertEquals("Synthetische Notiz", ArchivEinstellungen(ziel, "import_notizen").lesen(zielIds[0]))
+            assertEquals("Synthetischer OCR-Text", OcrHintergrundDienst.ocrLesen(ziel, zielIds[0]))
+            assertFalse(OcrWarteschlange(ziel).enthaelt(zielIds[0]))
+            assertTrue(OcrWarteschlange(ziel).nurLaden)
+            val chiffriert = File(File(ziel.filesDir, "dokumente"), zielIds[0]).readBytes()
+            assertThrows(javax.crypto.AEADBadTagException::class.java) {
+                ArchivKryptografie.entschluesseln(chiffriert, quellKey)
+            }
+            assertEquals(erwartet[index[0].second], DokumentDuplikate.sha256(ArchivKryptografie.entschluesseln(chiffriert, zielKey)))
+            assertTrue(empfangen.get() > 20_000_000L)
+            android.util.Log.i("DokumentenPilotQR", "QR5000_OK docs=5000 bytes=${empfangen.get()} duration_ms=$dauer " +
+                "pss_start_kib=$vorherPss pss_max_sample_kib=${maxPss.get()}")
+        } finally {
+            worker.shutdownNow()
+            messung.shutdownNow()
+            quelle.close()
+            ziel.close()
+        }
+    }
+
     private class TestArchiv(private val app: Context) : ContextWrapper(app), AutoCloseable {
         private val id = "sicherung-test-${UUID.randomUUID()}"
         private val root = File(app.cacheDir, id).apply { mkdir() }
