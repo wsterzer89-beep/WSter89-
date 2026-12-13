@@ -221,12 +221,13 @@ class FamilienTestTransportTest {
             }
             fun lizenzAustausch(sender: Boolean): FamilienLizenzAustausch? = playLizenz?.let {
                 val erlaubt = it || sender != ohnePlusBeimSender
-                { input, output, _ ->
+                val austausch: FamilienLizenzAustausch = { input, output, _ ->
                     output.writeBoolean(erlaubt)
                     output.flush()
                     val remote = input.readBoolean()
                     if (erlaubt && remote) ({ true }) else null
                 }
+                austausch
             }
             val sender = executor.submit<Boolean> {
                 runCatching { FamilienTestProtokoll.senden(server.annehmen(scope), session, vertrauen = trust, lokaleIdentitaet = senderKey, freigegebeneIds = { fingerprint ->
