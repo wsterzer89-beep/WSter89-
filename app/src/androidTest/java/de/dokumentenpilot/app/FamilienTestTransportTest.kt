@@ -77,8 +77,12 @@ class FamilienTestTransportTest {
     @Test fun lizenzierterPlayTransportErlaubtBestaetigteWiederaufnahme() =
         vertrauensTransfer(true, true, weitereAufnahme = true, reparatur = true, playLizenz = true)
 
-    @Test fun fehlendesPlusBlockiertWiederaufnahmeVorAltdatenbereinigung() =
+    @Test fun fehlendesPlusBeimEmpfangBlockiertWiederaufnahmeVorAltdatenbereinigung() =
         vertrauensTransfer(true, true, weitereAufnahme = true, reparatur = true, playLizenz = false)
+
+    @Test fun fehlendesPlusBeimSenderBlockiertWiederaufnahmeVorAltdatenbereinigung() =
+        vertrauensTransfer(true, true, weitereAufnahme = true, reparatur = true, playLizenz = false,
+            ohnePlusBeimSender = true)
 
     @Test fun gesperrteInstallationVerhindertWeitereAufnahme() = vertrauensTransfer(true, true, weitereAufnahme = true)
 
@@ -96,7 +100,7 @@ class FamilienTestTransportTest {
     @Test fun pdfEinreichungImPartnerArchiv() =
         vertrauensTransfer(false, false, archivtest = true, archivEinreichen = true)
 
-    private fun vertrauensTransfer(widerrufen: Boolean, fremd: Boolean, neu: Boolean = false, zustimmung: Boolean = true, ids: Set<String> = emptySet(), rueckIds: Set<String> = emptySet(), weitereAufnahme: Boolean = false, archivtest: Boolean = false, archivUmbenennen: Boolean = false, archivVerschieben: Boolean = false, archivLoeschen: Boolean = false, archivEinreichen: Boolean = false, altbestaetigung: Boolean = false, reparatur: Boolean = false, erwarteteAlteSperre: Boolean = false, playLizenz: Boolean? = null) {
+    private fun vertrauensTransfer(widerrufen: Boolean, fremd: Boolean, neu: Boolean = false, zustimmung: Boolean = true, ids: Set<String> = emptySet(), rueckIds: Set<String> = emptySet(), weitereAufnahme: Boolean = false, archivtest: Boolean = false, archivUmbenennen: Boolean = false, archivVerschieben: Boolean = false, archivLoeschen: Boolean = false, archivEinreichen: Boolean = false, altbestaetigung: Boolean = false, reparatur: Boolean = false, erwarteteAlteSperre: Boolean = false, playLizenz: Boolean? = null, ohnePlusBeimSender: Boolean = false) {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val prefs = context.getSharedPreferences("familien_geraete_vertrauen_instrumentation", android.content.Context.MODE_PRIVATE)
         assertTrue("Isolierte Testeinstellungen konnten nicht geleert werden", prefs.edit().clear().commit())
@@ -215,7 +219,8 @@ class FamilienTestTransportTest {
                     }
                 )
             }
-            val lizenzAustausch: FamilienLizenzAustausch? = playLizenz?.let { erlaubt ->
+            fun lizenzAustausch(sender: Boolean): FamilienLizenzAustausch? = playLizenz?.let {
+                val erlaubt = it || sender != ohnePlusBeimSender
                 { input, output, _ ->
                     output.writeBoolean(erlaubt)
                     output.flush()
@@ -230,7 +235,7 @@ class FamilienTestTransportTest {
                 }, pdfEmpfangen = { id, bytes ->
                     assertTrue(rueckEmpfangen.add(id))
                     assertEquals("%PDF-", String(bytes, 0, 5, Charsets.US_ASCII))
-                }, weitereAufnahme = weitereAufnahme, lizenz = lizenzAustausch, phase = { senderPhasen.add(it) },
+                }, weitereAufnahme = weitereAufnahme, lizenz = lizenzAustausch(true), phase = { senderPhasen.add(it) },
                     erneutAufnehmen = if (reparatur) ({ geloescht.add(it) }) else null,
                     archiv = archiv(archivIdA, archivIdB, receiverKey.fingerprint)) { lokal, partner ->
                     assertEquals(senderKey.fingerprint, lokal)
@@ -261,7 +266,7 @@ class FamilienTestTransportTest {
             }, freigegebeneIds = { fingerprint ->
                 assertEquals(senderKey.fingerprint, fingerprint)
                 rueckIds
-            }, lizenz = lizenzAustausch, phase = { empfaengerPhasen.add(it) }, archiv = archiv(archivIdB, archivIdA, senderKey.fingerprint)) { lokal, partner ->
+            }, lizenz = lizenzAustausch(false), phase = { empfaengerPhasen.add(it) }, archiv = archiv(archivIdB, archivIdA, senderKey.fingerprint)) { lokal, partner ->
                 assertEquals(receiverKey.fingerprint, lokal)
                 assertEquals(senderKey.fingerprint, partner)
                 zustimmung

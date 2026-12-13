@@ -125,6 +125,23 @@ class VerifierTest(unittest.TestCase):
                         else:
                             self.assertFalse(output.data)
 
+                # Pending purchases never acknowledge or create an entitlement. The
+                # revoke list also wins against a record still reported as purchased.
+                revoked_digest = base64.urlsafe_b64encode(
+                    hashlib.sha256(token.encode("ascii")).digest()).decode("ascii").rstrip("=")
+                for purchase, revoked, expected in (
+                    (self.purchase(state="PENDING"), "", 409),
+                    (self.purchase(ack="ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED"), revoked_digest, 410),
+                ):
+                    with self.subTest(initial_status=expected):
+                        session.get.side_effect = [response(200, purchase)]
+                        session.post.reset_mock()
+                        with patch.dict(os.environ, {"DP_PLUS_REVOKED_TOKEN_DIGESTS": revoked}):
+                            output = client.post("/plus/v1/verify", json=request)
+                        self.assertEqual(output.status_code, expected)
+                        self.assertEqual(session.post.call_count, 1)
+                        self.assertFalse(output.data)
+
                 session.get.reset_mock()
                 integrity_ok.return_value = False
                 self.assertEqual(client.post("/plus/v1/verify", json=request).status_code, 403)
