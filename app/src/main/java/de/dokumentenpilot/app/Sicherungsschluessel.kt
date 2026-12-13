@@ -33,7 +33,12 @@ internal object Sicherungsschluessel {
     private fun kompakt(code: String): String = code.filterNot { it == '-' || it.isWhitespace() }
         .uppercase(Locale.ROOT)
 
-    fun version(code: String): Int = if (kompakt(code).length == 26 && code.trim().length <= 64) 2 else 1
+    fun version(code: String): Int {
+        val wort = code.trim()
+        // A legacy Base64url key may contain hyphens as actual key material.
+        if (wort.matches(Regex("[A-Za-z0-9_-]{43}=?"))) return 1
+        return if (wort.length <= 64 && kompakt(wort).length == 26) 2 else 1
+    }
 
     fun ableiten(code: String, version: Int, salz: ByteArray): SecretKeySpec {
         val bytes = when (version) {

@@ -12,6 +12,9 @@ class GeraetewechselArchivFormatTest {
         val neu = Sicherungsschluessel.neu()
         assertEquals(26, neu.replace("-", "").length)
         assertEquals(alt, Sicherungsschluessel.ausQr(Sicherungsschluessel.qr(alt)))
+        val altMitBindestrichen = "-".repeat(17) + "A".repeat(26)
+        assertEquals(1, Sicherungsschluessel.version(altMitBindestrichen))
+        assertEquals(altMitBindestrichen, Sicherungsschluessel.ausQr(Sicherungsschluessel.qr(altMitBindestrichen)))
         assertEquals(neu, Sicherungsschluessel.ausQr(Sicherungsschluessel.qr(neu.lowercase().replace("-", " "))))
         assertNull(Sicherungsschluessel.ausQr(GeraetewechselProtokoll.einladen("192.168.10.2", 12345, "12".repeat(32)).qr()))
         for ((key, version) in listOf(alt to "DPBACK01", neu to "DPBACK02")) {
