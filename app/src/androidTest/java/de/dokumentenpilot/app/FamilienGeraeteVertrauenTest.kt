@@ -123,4 +123,30 @@ class FamilienGeraeteVertrauenTest {
             assertFalse(erneut.weiteresGeraetBestaetigen("d".repeat(64)))
         } finally { assertTrue(prefs.edit().clear().commit()) }
     }
+
+    @Test fun erneuteEinzelkopplungErhaeltAndereSperrenUndGueltigeGeraete() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("familien_wiederaufnahme_instrumentation", Context.MODE_PRIVATE)
+        assertTrue(prefs.edit().clear().commit())
+        try {
+            val store = FamilienGeraeteVertrauen.nurTest(prefs)
+            val erneut = "a".repeat(64)
+            val gesperrt = "b".repeat(64)
+            val gueltig = "c".repeat(64)
+            assertTrue(store.bestaetigen(erneut))
+            assertTrue(store.weiteresGeraetBestaetigen(gesperrt))
+            assertTrue(store.weiteresGeraetBestaetigen(gueltig))
+            assertTrue(store.geraetWiderrufen(erneut))
+            assertTrue(store.geraetWiderrufen(gesperrt))
+            assertFalse(store.weiteresGeraetBestaetigen(erneut))
+            assertTrue(store.erneutBestaetigen(erneut))
+
+            val nachNeustart = FamilienGeraeteVertrauen.nurTest(prefs)
+            assertEquals(setOf(erneut, gueltig), nachNeustart.bestaetigtePeers())
+            assertEquals(FamilienGeraeteVertrauen.Status.ABGELEHNT, nachNeustart.status(gesperrt))
+            assertFalse(nachNeustart.erneutBestaetigen(gueltig))
+        } finally {
+            assertTrue(prefs.edit().clear().commit())
+        }
+    }
 }
