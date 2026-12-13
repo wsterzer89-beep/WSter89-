@@ -17,15 +17,15 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
     fun diagnose(rolle: String, fehler: Throwable?, zusammenfassung: String): String {
         val paket = app.packageManager.getPackageInfo(app.packageName, 0)
         return listOf(
-        "DokumentenPilot ${paket.versionName} (${paket.longVersionCode})",
-        "Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})",
-        "Role: $rolle",
-        "Family protocol: ${FamilienTestProtokoll.VERSION + if (FamilienLizenzBuild.geraetetestErlaubt(app)) 0 else 1}",
-        "TLS: ${if ("TOKEN" in kopplungsschritte) "OK" else "not completed"}",
-        "Trust: ${if ("CONFIRM-LOCAL" in kopplungsschritte) "confirmation permitted" else "not completed"}",
-        "Steps: " + (listOf("WLAN") + kopplungsschritte).joinToString(" > "),
-        "Failure: $kopplungsphase / ${fehler?.javaClass?.simpleName ?: "protocol declined or cancelled"}",
-        zusammenfassung
+            "DokumentenPilot ${paket.versionName} (${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(paket)})",
+            "Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})",
+            "Role: $rolle",
+            "Family protocol: ${FamilienTestProtokoll.VERSION + if (FamilienLizenzBuild.geraetetestErlaubt(app)) 0 else 1}",
+            "TLS: ${if ("TOKEN" in kopplungsschritte) "OK" else "not completed"}",
+            "Trust: ${if ("CONFIRM-LOCAL" in kopplungsschritte) "confirmation permitted" else "not completed"}",
+            "Steps: " + (listOf("WLAN") + kopplungsschritte).joinToString(" > "),
+            "Failure: $kopplungsphase / ${fehler?.javaClass?.simpleName ?: "protocol declined or cancelled"}",
+            zusammenfassung
         ).joinToString("\n")
     }
 
