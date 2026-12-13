@@ -16,6 +16,9 @@ internal object FamilienTestProtokoll {
     private const val OK = 1
 
     fun senden(peer: SSLSocket, sitzung: FamilienTestSitzung, aktiv: () -> Boolean = { true }, vertrauen: FamilienGeraeteVertrauen? = null, lokaleIdentitaet: FamilienGeraeteIdentitaet = FamilienGeraeteIdentitaet.laden(), freigegebeneIds: ((String) -> Set<String>)? = null, pdfEmpfangen: ((String, ByteArray) -> Unit)? = null, weitereAufnahme: Boolean = false, archiv: FamilienArchivAustausch? = null, lizenz: FamilienLizenzAustausch? = null, bestaetigen: (String, String) -> Boolean): Boolean {
+        fun erlaubt(fingerprint: String) = aktiv() &&
+            (if (weitereAufnahme) vertrauen?.aufnahmeStatus(fingerprint) else vertrauen?.status(fingerprint)) !=
+            FamilienGeraeteVertrauen.Status.ABGELEHNT
         try {
             check(peer.session.protocol == "TLSv1.3")
             peer.soTimeout = 150000
@@ -34,25 +37,25 @@ internal object FamilienTestProtokoll {
             val lizenzAktiv = lizenz?.let { it(input, output, fingerprint) ?: return false } ?: { true }
             if ((if (weitereAufnahme) vertrauen?.aufnahmeStatus(fingerprint) else vertrauen?.status(fingerprint)) == FamilienGeraeteVertrauen.Status.ABGELEHNT) return false
             if (!bestaetigen(lokaleIdentitaet.fingerprint, fingerprint) || input.readUnsignedByte() != OK || !sitzung.bestaetigen()) return false
-            if (!aktiv() || (if (weitereAufnahme) vertrauen?.aufnahmeStatus(fingerprint) else vertrauen?.status(fingerprint)) == FamilienGeraeteVertrauen.Status.ABGELEHNT) return false
+            if (!erlaubt(fingerprint)) return false
             output.writeByte(OK)
             output.flush()
             if (input.readUnsignedByte() != OK) return false
             if (!aktiv()) return false
             val daten = sitzung.testdaten() ?: return false
-            if ((if (weitereAufnahme) vertrauen?.weiteresGeraetBestaetigen(fingerprint) else vertrauen?.bestaetigen(fingerprint)) == false || !aktiv()) return false
             check(daten.size in 1..MAX_DATEN)
             val ids = freigegebeneIds?.invoke(fingerprint).orEmpty()
-            if (!ids.all { it == "demo-1" || it == "demo-2" } || !aktiv() ||
-                vertrauen?.status(fingerprint) == FamilienGeraeteVertrauen.Status.ABGELEHNT) return false
+            if (!ids.all { it == "demo-1" || it == "demo-2" } || !erlaubt(fingerprint)) return false
             output.writeByte(OK)
             output.writeShort(daten.size)
             output.write(daten)
-            if (!pdfSenden(output, ids, fingerprint, aktiv, vertrauen, freigegebeneIds)) return false
+            if (!pdfSenden(output, ids, fingerprint, { erlaubt(fingerprint) }, freigegebeneIds)) return false
             output.flush()
             if (input.readUnsignedByte() != OK || !aktiv()) return false
-            pdfLesen(input, fingerprint, aktiv, vertrauen, pdfEmpfangen) ?: return false
-            if (!aktiv() || vertrauen?.status(fingerprint) == FamilienGeraeteVertrauen.Status.ABGELEHNT) return false
+            pdfLesen(input, { erlaubt(fingerprint) }, pdfEmpfangen) ?: return false
+            if (!erlaubt(fingerprint) || !lizenzAktiv()) return false
+            if ((if (weitereAufnahme) vertrauen?.weiteresGeraetBestaetigen(fingerprint)
+                else vertrauen?.bestaetigen(fingerprint)) == false) return false
             output.writeByte(OK)
             output.flush()
             if (!archivAustauschen(input, output, fingerprint, true, archiv, vertrauen, { aktiv() && lizenzAktiv() }) { peer.soTimeout = it }) return false
@@ -66,6 +69,9 @@ internal object FamilienTestProtokoll {
 
     fun empfangen(peer: SSLSocket, einladung: FamilienTestEinladungFormat.Einladung,
                   aktiv: () -> Boolean = { true }, vertrauen: FamilienGeraeteVertrauen? = null, lokaleIdentitaet: FamilienGeraeteIdentitaet = FamilienGeraeteIdentitaet.laden(), pdfEmpfangen: ((String, ByteArray) -> Unit)? = null, freigegebeneIds: ((String) -> Set<String>)? = null, weitereAufnahme: Boolean = false, archiv: FamilienArchivAustausch? = null, lizenz: FamilienLizenzAustausch? = null, bestaetigen: (String, String) -> Boolean): String? {
+        fun erlaubt(fingerprint: String) = aktiv() &&
+            (if (weitereAufnahme) vertrauen?.aufnahmeStatus(fingerprint) else vertrauen?.status(fingerprint)) !=
+            FamilienGeraeteVertrauen.Status.ABGELEHNT
         try {
             check(peer.session.protocol == "TLSv1.3")
             FamilienTestEinladungFormat.kodieren(einladung)
@@ -85,8 +91,7 @@ internal object FamilienTestProtokoll {
             output.writeByte(OK)
             output.flush()
             if (input.readUnsignedByte() != OK) return null
-            if (!aktiv() || (if (weitereAufnahme) vertrauen?.weiteresGeraetBestaetigen(fingerprint)
-                else vertrauen?.bestaetigen(fingerprint)) == false) return null
+            if (!erlaubt(fingerprint)) return null
             output.writeByte(OK)
             output.flush()
             if (input.readUnsignedByte() != OK || !aktiv()) return null
@@ -95,16 +100,18 @@ internal object FamilienTestProtokoll {
             val daten = ByteArray(groesse)
             input.readFully(daten)
             val text = daten.toString(Charsets.UTF_8)
-            if (!aktiv() || vertrauen?.status(fingerprint) == FamilienGeraeteVertrauen.Status.ABGELEHNT ||
+            if (!erlaubt(fingerprint) ||
                 text != "DokumentenPilot: synthetisches Testdokument, keine privaten Daten.") return null
-            val liste = pdfLesen(input, fingerprint, aktiv, vertrauen, pdfEmpfangen) ?: return null
-            if (!aktiv() || vertrauen?.status(fingerprint) == FamilienGeraeteVertrauen.Status.ABGELEHNT) return null
+            val liste = pdfLesen(input, { erlaubt(fingerprint) }, pdfEmpfangen) ?: return null
+            if (!erlaubt(fingerprint)) return null
             output.writeByte(OK)
             output.flush()
             val eigeneIds = freigegebeneIds?.invoke(fingerprint).orEmpty()
-            if (!pdfSenden(output, eigeneIds, fingerprint, aktiv, vertrauen, freigegebeneIds)) return null
+            if (!pdfSenden(output, eigeneIds, fingerprint, { erlaubt(fingerprint) }, freigegebeneIds)) return null
             output.flush()
-            if (input.readUnsignedByte() != OK) return null
+            if (input.readUnsignedByte() != OK || !erlaubt(fingerprint) || !lizenzAktiv()) return null
+            if ((if (weitereAufnahme) vertrauen?.weiteresGeraetBestaetigen(fingerprint)
+                else vertrauen?.bestaetigen(fingerprint)) == false) return null
             if (!archivAustauschen(input, output, fingerprint, false, archiv, vertrauen, { aktiv() && lizenzAktiv() }) { peer.soTimeout = it }) return null
             return (if (liste.isEmpty()) text else text + "\n\nFreigegebene Testdokumente:\n" + liste.joinToString("\n")).takeIf { aktiv() && vertrauen?.status(fingerprint) != FamilienGeraeteVertrauen.Status.ABGELEHNT }
         } finally { peer.close() }
@@ -181,17 +188,16 @@ internal object FamilienTestProtokoll {
         }
     }
 
-    private fun pdfSenden(output: DataOutputStream, ids: Set<String>, fingerprint: String, aktiv: () -> Boolean, vertrauen: FamilienGeraeteVertrauen?, freigegebeneIds: ((String) -> Set<String>)?): Boolean {
-        if (!ids.all { testInhalt(it) != null } || !aktiv() ||
-            vertrauen?.status(fingerprint) == FamilienGeraeteVertrauen.Status.ABGELEHNT) {
+    private fun pdfSenden(output: DataOutputStream, ids: Set<String>, fingerprint: String, aktiv: () -> Boolean, freigegebeneIds: ((String) -> Set<String>)?): Boolean {
+        if (!ids.all { testInhalt(it) != null } || !aktiv()) {
             return false
         }
         output.writeByte(ids.size)
             for (id in ids.sorted()) {
-                if (!aktiv() || vertrauen?.status(fingerprint) == FamilienGeraeteVertrauen.Status.ABGELEHNT) return false
+                if (!aktiv()) return false
                 val pdf = FamilienTestPdf.erstellen(id) ?: return false
                 try {
-                    if (!aktiv() || vertrauen?.status(fingerprint) == FamilienGeraeteVertrauen.Status.ABGELEHNT ||
+                    if (!aktiv() ||
                         id !in freigegebeneIds?.invoke(fingerprint).orEmpty()) return false
                     output.writeUTF(id)
                     output.writeUTF(testInhalt(id) ?: return false)
@@ -202,7 +208,7 @@ internal object FamilienTestProtokoll {
         return true
     }
 
-    private fun pdfLesen(input: DataInputStream, fingerprint: String, aktiv: () -> Boolean, vertrauen: FamilienGeraeteVertrauen?, pdfEmpfangen: ((String, ByteArray) -> Unit)?): List<String>? {
+    private fun pdfLesen(input: DataInputStream, aktiv: () -> Boolean, pdfEmpfangen: ((String, ByteArray) -> Unit)?): List<String>? {
             val anzahl = input.readUnsignedByte()
             if (anzahl !in 0..2) return null
             val gesehen = mutableSetOf<String>()
@@ -218,7 +224,6 @@ internal object FamilienTestProtokoll {
                 try {
                     input.readFully(pdf)
                     if (!pdf.copyOfRange(0, 5).contentEquals("%PDF-".toByteArray(Charsets.US_ASCII)) || !aktiv()) return null
-                    if (vertrauen?.status(fingerprint) == FamilienGeraeteVertrauen.Status.ABGELEHNT) return null
                     // Borrowed buffer: consumer must not retain it; cleared in finally.
                     pdfEmpfangen?.invoke(id, pdf)
                     liste.add(inhalt + "\nPDF empfangen: " + pdfGroesse + " Bytes (Test, nicht gespeichert)")

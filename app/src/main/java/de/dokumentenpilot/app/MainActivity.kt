@@ -366,7 +366,7 @@ class MainActivity : Activity() {
                         vorschauDialog.sitzungDialogAnzeigen()
     }
 
-    private fun familienBeitreten(code: String, weitereAufnahme: Boolean = false, mitArchiv: Boolean = false) {
+    private fun familienBeitreten(code: String, weitereAufnahme: Boolean = false) {
         if (DemoProfil.aktiv) return
         if (!entsperrt || !appImVordergrund) return
         if (!familienArchivTestVerfuegbar) return
@@ -375,24 +375,17 @@ class MainActivity : Activity() {
         familienPilot = pilot
         Thread {
             val vorschauen = mutableListOf<android.graphics.Bitmap>()
-            var lokalesDokument: String? = null
             val ergebnis = runCatching {
                 pilot.wlanUeberwachen(getSystemService(android.net.ConnectivityManager::class.java))
                 pilot.beitreten(code, pdfEmpfangen = { _, bytes ->
                     familienPdfRendern(bytes, vorschauen)
-                }, weitereAufnahme = weitereAufnahme,
-                    archiv = if (mitArchiv && familienArchivTestVerfuegbar) familienArchivAustausch(pilot) { lokalesDokument = it } else null
+                }, weitereAufnahme = weitereAufnahme
                 ) { lokal, partner -> familienBestaetigen(pilot, lokal, partner) }
             }.getOrNull()
             runOnUiThread {
                 if (familienPilot === pilot) {
                     familienAbbrechen()
-                    if (mitArchiv && ergebnis != null && entsperrt && appImVordergrund) familienTestAnzeigen()
-                    if (entsperrt && appImVordergrund && ergebnis != null && lokalesDokument != null) {
-                        vorschauen.forEach { it.recycle() }
-                        dokumentOeffnen(checkNotNull(lokalesDokument))
-                        return@runOnUiThread
-                    }
+                    if (ergebnis != null && entsperrt && appImVordergrund) familienTestAnzeigen()
                     if (entsperrt && appImVordergrund && ergebnis != null && vorschauen.isNotEmpty()) {
                         familienPdfAnzeigen(vorschauen)
                         return@runOnUiThread
@@ -959,9 +952,9 @@ class MainActivity : Activity() {
         val dialog = AlertDialog.Builder(this)
             .setTitle("Familieneinladung erhalten")
             .setMessage("Nur im selben WLAN. Bei weiteren Familiengeräten auf beiden Seiten die Aufnahme bestätigen.")
-            .setPositiveButton("Archiv verbinden") { _, _ -> familienBeitreten(code, mitArchiv = true) }
+            .setPositiveButton("Archiv verbinden") { _, _ -> familienBeitreten(code) }
             .setNeutralButton("Weiteres Gerät aufnehmen") { _, _ ->
-                familienBeitreten(code, weitereAufnahme = true, mitArchiv = true)
+                familienBeitreten(code, weitereAufnahme = true)
             }
         dialog.setNegativeButton(android.R.string.cancel, null)
         familienDialog = dialog.familienSicherAnzeigen()
@@ -2249,7 +2242,7 @@ class MainActivity : Activity() {
             val weitere = FamilienGeraeteVertrauen(this).bestaetigtePeers().isNotEmpty()
             AlertDialog.Builder(this).setTitle(getString(R.string.family_add_member))
                 .setItems(arrayOf(getString(R.string.family_create_invite), getString(R.string.family_paste_invite))) { _, i ->
-                    if (i == 0) familienEinladen(weitereAufnahme = weitere, mitArchiv = true)
+                    if (i == 0) familienEinladen(weitereAufnahme = weitere)
                     else familienLinkEingeben()
                 }.setNegativeButton(android.R.string.cancel, null).sitzungDialogAnzeigen()
         }
@@ -4649,7 +4642,7 @@ class MainActivity : Activity() {
             .setNegativeButton(android.R.string.cancel, null).sitzungDialogAnzeigen()
     }
 
-    private fun familienEinladen(weitereAufnahme: Boolean = false, mitArchiv: Boolean = false) {
+    private fun familienEinladen(weitereAufnahme: Boolean = false) {
         if (DemoProfil.aktiv) return
         if (!entsperrt || !appImVordergrund) return
         if (!familienArchivTestVerfuegbar) return
@@ -4675,7 +4668,6 @@ class MainActivity : Activity() {
         familienAktivierung = aktivierung
         Thread {
             val vorschauen = mutableListOf<android.graphics.Bitmap>()
-            var lokalesDokument: String? = null
             val erfolg = runCatching {
                 pilot.wlanUeberwachen(cm)
                 pilot.einladen(adresse, { code ->
@@ -4689,19 +4681,13 @@ class MainActivity : Activity() {
                 }, aktivieren = {
                     try { aktivierung.get(90, java.util.concurrent.TimeUnit.SECONDS) }
                     catch (_: Exception) { false }
-                }, pdfEmpfangen = { _, bytes -> familienPdfRendern(bytes, vorschauen) }, weitereAufnahme = weitereAufnahme,
-                    archiv = if (mitArchiv && familienArchivTestVerfuegbar) familienArchivAustausch(pilot) { lokalesDokument = it } else null
+                }, pdfEmpfangen = { _, bytes -> familienPdfRendern(bytes, vorschauen) }, weitereAufnahme = weitereAufnahme
                 ) { lokal, partner -> familienBestaetigen(pilot, lokal, partner) }
             }.getOrDefault(false)
             runOnUiThread {
                 if (familienPilot === pilot) {
                     familienAbbrechen()
-                    if (mitArchiv && erfolg && entsperrt && appImVordergrund) familienTestAnzeigen()
-                    if (entsperrt && appImVordergrund && erfolg && lokalesDokument != null) {
-                        vorschauen.forEach { it.recycle() }
-                        dokumentOeffnen(checkNotNull(lokalesDokument))
-                        return@runOnUiThread
-                    }
+                    if (erfolg && entsperrt && appImVordergrund) familienTestAnzeigen()
                     if (entsperrt && appImVordergrund && erfolg && vorschauen.isNotEmpty()) {
                         familienPdfAnzeigen(vorschauen)
                         return@runOnUiThread

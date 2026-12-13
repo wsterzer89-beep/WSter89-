@@ -49,6 +49,9 @@ class FamilienTestTransportTest {
 
     @Test fun abgelehnteNeueKopplungSpeichertNichts() = vertrauensTransfer(false, false, neu = true, zustimmung = false)
 
+    @Test fun ungueltigerTestaustauschSpeichertKeineNeueKopplung() =
+        vertrauensTransfer(false, false, neu = true, ids = setOf("ungueltig"))
+
     @Test fun nurFreigegebeneKennungenEmpfangen() = vertrauensTransfer(false, false, ids = setOf("demo-1"))
 
     @Test fun beideTestinhalteEmpfangen() = vertrauensTransfer(false, false, ids = setOf("demo-1", "demo-2"))
@@ -256,7 +259,7 @@ class FamilienTestTransportTest {
                 assertEquals(2, trust.bestaetigtePeers().size)
             }
             if (neu) {
-                val expected = if (zustimmung) FamilienGeraeteVertrauen.Status.BESTAETIGT else FamilienGeraeteVertrauen.Status.NEU
+                val expected = if (erfolgreich) FamilienGeraeteVertrauen.Status.BESTAETIGT else FamilienGeraeteVertrauen.Status.NEU
                 assertEquals(expected, trust.status(receiverKey.fingerprint))
                 assertEquals(expected, receiverTrust.status(senderKey.fingerprint))
             }
