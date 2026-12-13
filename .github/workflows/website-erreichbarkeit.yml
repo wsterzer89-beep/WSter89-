@@ -1,0 +1,18 @@
+name: DokumentenPilot Website prüfen
+on:
+  push:
+    branches: [ci/website-erstveroeffentlichung]
+  workflow_dispatch:
+  schedule:
+    - cron: '24 6 * * 1'
+permissions:
+  contents: read
+jobs:
+  website:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 pruefung/website-pruefen.py https://dokumentenpilot.pages.dev --live
