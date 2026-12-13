@@ -37,11 +37,15 @@ import javax.net.ssl.SSLSocket
 internal class GeraetewechselOberflaeche(
     private val app: Activity,
     private val freigegeben: () -> Boolean,
-    private val anzeigen: (AlertDialog) -> Unit
+    private val anzeigen: (AlertDialog) -> Unit,
+    private val archivAktualisieren: (String?) -> Unit,
+    private val spracheLesen: () -> String
 ) {
     private class Sitzung {
-        val scope = FamilienTestLebenszyklus(3)
+        val scope = FamilienTestLebenszyklus(120)
         val bestaetigung = CompletableFuture<Boolean>()
+        val importBestaetigung = CompletableFuture<Boolean>()
+        @Volatile var abgeschlossen = false
         val netzWache = Executors.newSingleThreadScheduledExecutor()
         var dialog: AlertDialog? = null
         var fortschritt: ProgressBar? = null
@@ -49,6 +53,7 @@ internal class GeraetewechselOberflaeche(
 
         fun beenden() {
             bestaetigung.complete(false)
+            importBestaetigung.complete(false)
             netzWache.shutdownNow()
             scope.close()
             dialog?.dismiss()
@@ -57,19 +62,31 @@ internal class GeraetewechselOberflaeche(
         }
     }
 
-    private var sitzung: Sitzung? = null
+    @Volatile private var sitzung: Sitzung? = null
     private var scanner: AlertDialog? = null
     private var biometrie: CancellationSignal? = null
-    private var pinRolle: Boolean? = null
-    private var nachRueckkehr: Pair<Boolean, Long>? = null
-    private var kameraAngefragt = false
+    private var pinAktion: (() -> Unit)? = null
+    private var nachRueckkehr: Pair<() -> Unit, Long>? = null
+    private var kameraAktion: Pair<Int, (String) -> Unit>? = null
+
+    fun empfangStarten() {
+        if (!freigegeben()) return
+        if (FamilienGeraeteVertrauen(app).bestaetigtePeers().isNotEmpty()) {
+            meldung(R.string.qr_family_blocked)
+            return
+        }
+        codeScannen { qr ->
+            val einladung = GeraetewechselProtokoll.lesen(qr)
+            if (einladung == null) meldung(R.string.qr_failed) else starten(einladung)
+        }
+    }
 
     fun menue() {
         if (!freigegeben()) return
         anzeigen(AlertDialog.Builder(app).setTitle(R.string.qr_move)
             .setMessage(R.string.qr_prototype)
-            .setPositiveButton(R.string.qr_old) { _, _ -> authentifizieren(true) }
-            .setNeutralButton(R.string.qr_new) { _, _ -> authentifizieren(false) }
+            .setPositiveButton(R.string.qr_old) { _, _ -> authentifizieren { starten(null) } }
+            .setNeutralButton(R.string.qr_new) { _, _ -> authentifizieren { empfangStarten() } }
             .setNegativeButton(android.R.string.cancel, null).create())
     }
 
@@ -78,8 +95,8 @@ internal class GeraetewechselOberflaeche(
             .setMessage(text).setPositiveButton(android.R.string.ok, null).create())
     }
 
-    private fun authentifizieren(alt: Boolean) {
-        if (!freigegeben() || biometrie != null || pinRolle != null) return
+    fun authentifizieren(aktion: () -> Unit) {
+        if (!freigegeben() || biometrie != null || pinAktion != null) return
         try {
             if (Build.VERSION.SDK_INT >= 30 && AppSperre.geraetGeschuetzt(app)) {
                 val signal = CancellationSignal()
@@ -87,7 +104,7 @@ internal class GeraetewechselOberflaeche(
                 AppSperre.biometrischerDialog(app, signal, true, beiErfolg = {
                     if (biometrie === signal) {
                         biometrie = null
-                        rolleStarten(alt)
+                        autorisiert(aktion)
                     }
                 }, beiAbbruch = { if (biometrie === signal) biometrie = null })
             } else {
@@ -95,28 +112,28 @@ internal class GeraetewechselOberflaeche(
                 val intent = manager?.createConfirmDeviceCredentialIntent(app.getString(R.string.qr_move), null)
                 if (intent == null) meldung(R.string.lock_auth_unavailable)
                 else {
-                    pinRolle = alt
+                    pinAktion = aktion
                     app.startActivityForResult(intent, PIN)
                 }
             }
         } catch (_: Exception) {
             biometrie?.cancel()
             biometrie = null
-            pinRolle = null
+            pinAktion = null
             meldung(R.string.lock_auth_unavailable)
         }
     }
 
     fun ergebnis(code: Int, result: Int): Boolean {
         if (code != PIN) return false
-        val rolle = pinRolle
-        pinRolle = null
+        val rolle = pinAktion
+        pinAktion = null
         if (result == Activity.RESULT_OK && rolle != null) autorisiert(rolle)
         return true
     }
 
-    private fun autorisiert(alt: Boolean) {
-        nachRueckkehr = alt to SystemClock.elapsedRealtime()
+    private fun autorisiert(aktion: () -> Unit) {
+        nachRueckkehr = aktion to SystemClock.elapsedRealtime()
         zurueck()
     }
 
@@ -124,22 +141,24 @@ internal class GeraetewechselOberflaeche(
         if (!freigegeben()) return
         val (rolle, zeit) = nachRueckkehr ?: return
         nachRueckkehr = null
-        if (SystemClock.elapsedRealtime() - zeit in 0..30_000L) rolleStarten(rolle)
+        if (SystemClock.elapsedRealtime() - zeit in 0..30_000L) rolle()
     }
 
     fun kamerarecht(code: Int) {
-        if (code != KAMERA || !kameraAngefragt) return
-        kameraAngefragt = false
-        if (app.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) autorisiert(false)
+        if (code != KAMERA) return
+        val (titel, aktion) = kameraAktion ?: return
+        kameraAktion = null
+        if (app.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+            autorisiert { scannerZeigen(titel, aktion) }
         else meldung(R.string.qr_camera_failed)
     }
 
-    private fun rolleStarten(alt: Boolean) {
+    fun codeScannen(titel: Int = R.string.qr_scan, aktion: (String) -> Unit) {
         if (!freigegeben()) return
-        if (alt) starten(null)
-        else if (app.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) scannerZeigen()
+        if (app.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+            scannerZeigen(titel, aktion)
         else {
-            kameraAngefragt = true
+            kameraAktion = titel to aktion
             app.requestPermissions(arrayOf(Manifest.permission.CAMERA), KAMERA)
         }
     }
@@ -156,17 +175,17 @@ internal class GeraetewechselOberflaeche(
         val alt = biometrie
         biometrie = null
         alt?.cancel()
-        pinRolle = null
+        pinAktion = null
         nachRueckkehr = null
-        kameraAngefragt = false
+        kameraAktion = null
     }
 
-    private fun scannerZeigen() {
+    private fun scannerZeigen(titel: Int, aktion: (String) -> Unit) {
         val view = SurfaceView(app)
         val container = LinearLayout(app).apply {
             addView(view, LinearLayout.LayoutParams(-1, (280 * app.resources.displayMetrics.density).toInt()))
         }
-        val dialog = AlertDialog.Builder(app).setTitle(R.string.qr_scan)
+        val dialog = AlertDialog.Builder(app).setTitle(titel)
             .setView(container).setNegativeButton(android.R.string.cancel, null).create()
         scanner = dialog
         var kamera: Camera? = null
@@ -219,9 +238,8 @@ internal class GeraetewechselOberflaeche(
                                     if (qr == null) {
                                         view.postDelayed({ naechstesBild() }, 100)
                                     } else {
-                                        val einladung = GeraetewechselProtokoll.lesen(qr)
                                         dialog.dismiss()
-                                        if (einladung == null) meldung(R.string.qr_failed) else starten(einladung)
+                                        if (freigegeben()) aktion(qr)
                                     }
                                 }
                             }
@@ -237,6 +255,23 @@ internal class GeraetewechselOberflaeche(
             override fun surfaceDestroyed(holder: SurfaceHolder) = freigeben()
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
         })
+        sicherAnzeigen(dialog)
+    }
+
+    fun schluesselQrAnzeigen(code: String) {
+        if (!freigegeben()) return
+        val matrix = QRCodeWriter().encode(Sicherungsschluessel.qr(code), BarcodeFormat.QR_CODE, 600, 600)
+        val pixel = IntArray(600 * 600) { if (matrix[it % 600, it / 600]) 0xff000000.toInt() else -1 }
+        val bitmap = Bitmap.createBitmap(pixel, 600, 600, Bitmap.Config.ARGB_8888)
+        val bild = ImageView(app).apply {
+            adjustViewBounds = true
+            maxHeight = (300 * app.resources.displayMetrics.density).toInt()
+            setImageBitmap(bitmap)
+        }
+        val dialog = AlertDialog.Builder(app).setTitle(R.string.backup_recovery_key)
+            .setMessage(R.string.qr_key_warning).setView(bild)
+            .setPositiveButton(android.R.string.ok, null).create()
+        dialog.setOnDismissListener { bild.setImageDrawable(null); bitmap.recycle() }
         sicherAnzeigen(dialog)
     }
 
@@ -264,12 +299,21 @@ internal class GeraetewechselOberflaeche(
     }
 
     private fun balken(s: Sitzung) = ProgressBar(app, null, android.R.attr.progressBarStyleHorizontal).apply {
-        max = GeraetewechselProtokoll.BYTES
+        max = 100
+        isIndeterminate = true
         s.fortschritt = this
     }
 
     private fun starten(gescannt: GeraetewechselProtokoll.Einladung?) {
         if (!freigegeben()) return
+        val akku = app.getSystemService(android.os.BatteryManager::class.java)
+            .getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        if (akku in 0..9) { meldung(R.string.qr_low_battery); return }
+        if (gescannt != null && app.cacheDir.usableSpace < RESERVE) {
+            meldung(R.string.qr_low_space)
+            return
+        }
+        val sprache = spracheLesen()
         beenden()
         val s = Sitzung()
         sitzung = s
@@ -281,7 +325,10 @@ internal class GeraetewechselOberflaeche(
                 s.netzWache.scheduleAtFixedRate({
                     if (!runCatching { bindung.gueltig() }.getOrDefault(false) ||
                         erlaubnis?.ausstehendAbgelaufen() == true) s.scope.close()
-                    if (!s.scope.aktiv()) s.bestaetigung.complete(false)
+                    if (!s.scope.aktiv()) {
+                        s.bestaetigung.complete(false)
+                        s.importBestaetigung.complete(false)
+                    }
                 }, 0, 150, TimeUnit.MILLISECONDS)
                 val einladung: GeraetewechselProtokoll.Einladung
                 val socket: SSLSocket
@@ -316,27 +363,113 @@ internal class GeraetewechselOberflaeche(
                 }
                 check(s.scope.aktiv())
                 // Confirmation is bounded by the original invitation and by the session timeout.
-                socket.soTimeout = 120_000
+                socket.soTimeout = 360_000
+                fun aktiv() {
+                    check(s.scope.aktiv() && sitzung === s)
+                    bindung.pruefen()
+                }
                 GeraetewechselProtokoll.austausch(DataInputStream(socket.inputStream), DataOutputStream(socket.outputStream),
                     einladung, erlaubnis, { code ->
                         app.runOnUiThread { dialogZeigen(s, R.string.qr_compare, code = code) }
                         s.bestaetigung.get(120, TimeUnit.SECONDS)
-                    }, {
-                        check(s.scope.aktiv())
-                        bindung.pruefen()
-                    }, { bytes ->
-                        if (bytes % (64 * 1024) == 0) app.runOnUiThread {
-                            if (sitzung === s) s.fortschritt?.progress = bytes
-                        }
+                    }, ::aktiv, {}, { quelle, ein, aus ->
+                        archivAustauschen(s, quelle, ein, aus, sprache, ::aktiv)
                     })
             }.isSuccess
             app.runOnUiThread {
                 if (sitzung === s) {
                     beenden()
-                    meldung(if (ok) R.string.qr_success else R.string.qr_failed)
+                    meldung(if (ok || s.abgeschlossen) R.string.qr_success else R.string.qr_failed)
                 }
             }
         }.start()
+    }
+
+    private fun archivAustauschen(
+        s: Sitzung, quelle: Boolean, ein: DataInputStream, aus: DataOutputStream,
+        sprache: String, aktiv: () -> Unit
+    ) {
+        val archiv = ArchivSicherung(app)
+        fun status(phase: Int) = app.runOnUiThread {
+            if (sitzung === s) dialogZeigen(s, phase, balken(s))
+        }
+        fun fortschritt(n: Int, gesamt: Int, bytes: Long) = app.runOnUiThread {
+            if (sitzung === s) {
+                val prozent = if (gesamt > 0) n * 100 / gesamt else 0
+                s.fortschritt?.apply { isIndeterminate = gesamt == 0; progress = prozent }
+                s.dialog?.setMessage(app.getString(R.string.qr_progress, n, gesamt,
+                    android.text.format.Formatter.formatFileSize(app, bytes), prozent))
+            }
+        }
+        aktiv()
+        status(R.string.qr_prepare)
+        if (quelle) {
+            aus.writeLong(archiv.transferPlatzbedarf())
+            aus.flush()
+            check(ein.readUnsignedByte() == 1)
+            val schluessel = SicherungFormat.neuerSchluessel()
+            aus.writeUTF(schluessel)
+            aus.flush()
+            val strom = GeraetewechselDaten.Ausgabe(aus) { aktiv() }
+            archiv.sichern(strom, schluessel, sprache) { n, gesamt ->
+                aktiv()
+                fortschritt(n, gesamt, strom.bytes)
+            }
+            strom.abschliessen()
+            status(R.string.qr_verify)
+            check(ein.readUnsignedByte() == 2)
+            aktiv()
+            aus.writeByte(2)
+            aus.flush()
+            check(ein.readUnsignedByte() == 3)
+        } else {
+            check(FamilienGeraeteVertrauen(app).bestaetigtePeers().isEmpty())
+            val platzbedarf = ein.readLong()
+            require(platzbedarf >= 0 && app.cacheDir.usableSpace - RESERVE >= platzbedarf)
+            aus.writeByte(1)
+            aus.flush()
+            // The producer sends a fixed-size URL-safe Base64 key within the pinned TLS session.
+            val schluessel = ein.readUTF()
+            require(schluessel.length == 43 && schluessel.matches(Regex("[A-Za-z0-9_-]{43}")))
+            val strom = GeraetewechselDaten.Eingabe(ein) {
+                aktiv()
+                check(app.cacheDir.usableSpace >= RESERVE)
+            }
+            archiv.vorbereiten(strom, schluessel, geraetewechsel = true, empfangen = { n, gesamt ->
+                fortschritt(n, gesamt, strom.bytes)
+            }) { _, _ -> aktiv() }.use { plan ->
+                aktiv()
+                app.runOnUiThread { importVorschau(s, plan) }
+                check(s.importBestaetigung.get(300, TimeUnit.SECONDS))
+                aktiv()
+                aus.writeByte(2)
+                aus.flush()
+                check(ein.readUnsignedByte() == 2)
+                status(R.string.backup_restoring)
+                archiv.uebernehmen(plan, { n, gesamt -> fortschritt(n, gesamt, strom.bytes) }, aktiv)
+                s.abgeschlossen = true
+                app.runOnUiThread { archivAktualisieren(plan.sprache) }
+                // The durable local commit, not the remote acknowledgement, determines target success.
+                aus.writeByte(3)
+                aus.flush()
+            }
+        }
+    }
+
+    private fun importVorschau(s: Sitzung, plan: ArchivSicherung.Plan) {
+        if (sitzung !== s || !freigegeben()) return
+        s.dialog?.dismiss()
+        val dialog = AlertDialog.Builder(app).setTitle(R.string.backup_confirm_restore)
+            .setMessage(app.getString(R.string.qr_preview, plan.neu.size, plan.neueMappen.size,
+                plan.duplikate, plan.ocrErgaenzungen.size))
+            .setPositiveButton(R.string.backup_add_to_archive) { _, _ ->
+                dialogZeigen(s, R.string.backup_restoring, balken(s))
+                s.importBestaetigung.complete(true)
+            }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> beenden() }
+            .setOnCancelListener { beenden() }.create()
+        s.dialog = dialog
+        sicherAnzeigen(dialog)
     }
 
     private fun verbinden(s: Sitzung, einladung: GeraetewechselProtokoll.Einladung,
@@ -358,6 +491,7 @@ internal class GeraetewechselOberflaeche(
     }
 
     companion object {
+        private const val RESERVE = 32L * 1024 * 1024
         private const val PIN = 6941
         private const val KAMERA = 6942
     }

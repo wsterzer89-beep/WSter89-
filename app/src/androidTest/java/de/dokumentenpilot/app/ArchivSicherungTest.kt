@@ -74,6 +74,55 @@ class ArchivSicherungTest {
         }
     }
 
+    @Test fun geraetewechselErgaenztDuplikatOcrMitRollback() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val quelle = TestArchiv(app)
+        val ziel = TestArchiv(app)
+        try {
+            val pdf = "%PDF-1.4\nSynthetischer Gerätewechsel\n%%EOF".toByteArray()
+            fun ablegen(context: Context, titel: String): Pair<String, javax.crypto.SecretKey> {
+                val id = "${UUID.randomUUID()}.dp"
+                val key = ArchivSchluessel.holen(context, erzeugen = true)
+                File(File(context.filesDir, "dokumente").apply { mkdirs() }, id)
+                    .writeBytes(ArchivKryptografie.verschluesseln(pdf, key))
+                FamilienArchivDaten.indexSpeichern(context, listOf(id to titel))
+                return id to key
+            }
+            val (quellId, key) = ablegen(quelle, "Quellname")
+            val (zielId) = ablegen(ziel, "Zielname")
+            val notizen = ArchivEinstellungen(ziel, "import_notizen")
+            assertTrue(notizen.speichern(zielId, "Bestehende Zielnotiz"))
+            OcrIndexBestand.speichern(quelle, quellId, "Synthetischer OCR-Text", key) {}
+            val code = Sicherungsschluessel.neu()
+            val wire = ByteArrayOutputStream().apply {
+                val strom = GeraetewechselDaten.Ausgabe(java.io.DataOutputStream(this)) {}
+                ArchivSicherung(quelle).sichern(strom, code, "en") { _, _ -> }
+                strom.abschliessen()
+            }.toByteArray()
+            val restore = ArchivSicherung(ziel)
+            fun vorbereiten() = restore.vorbereiten(GeraetewechselDaten.Eingabe(
+                java.io.DataInputStream(wire.inputStream())) {}, code, geraetewechsel = true) { _, _ -> }
+            vorbereiten().use { plan ->
+                assertEquals(setOf(zielId), plan.ocrErgaenzungen)
+                assertEquals(1, plan.duplikate)
+                assertNull(plan.sprache)
+                var schritte = 0
+                assertThrows(InterruptedIOException::class.java) {
+                    restore.uebernehmen(plan) { if (++schritte == 3) throw InterruptedIOException() }
+                }
+            }
+            assertFalse(OcrHintergrundDienst.ocrDatei(ziel, zielId).exists())
+            vorbereiten().use { restore.uebernehmen(it) {} }
+            assertEquals(listOf(zielId to "Zielname"), FamilienArchivDaten.indexLesen(ziel))
+            assertEquals("Bestehende Zielnotiz", notizen.lesen(zielId))
+            assertEquals("Synthetischer OCR-Text", OcrHintergrundDienst.ocrLesen(ziel, zielId))
+            assertArrayEquals(pdf, FamilienArchivDaten.entschluesseln(quelle, quellId))
+        } finally {
+            quelle.close()
+            ziel.close()
+        }
+    }
+
     @Test fun dateiauswahlWartetAuchNachNeuerstellungAufArchivFreigabe() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val activity = instrumentation.startActivitySync(android.content.Intent(instrumentation.targetContext, MainActivity::class.java)

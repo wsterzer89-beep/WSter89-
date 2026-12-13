@@ -37,7 +37,8 @@ internal class SicherungOberflaeche(
     private val meldung: (String) -> Unit,
     private val button: (String, () -> Unit) -> android.widget.Button,
     private val aktualisieren: () -> Unit,
-    private val geraetewechsel: (() -> Unit)? = null
+    private val geraetewechsel: (() -> Unit)? = null,
+    private val schluesselTransport: GeraetewechselOberflaeche? = null
 ) {
     private val daten = ArchivSicherung(app)
     private val prefs = ArchivEinstellungen(app, "eigene_sicherung_v1")
@@ -48,6 +49,8 @@ internal class SicherungOberflaeche(
     private var automaticRetryAt = 0L
     private var wiederherstellungsUri: Uri? = null
     private var schluesselDialog: AlertDialog? = null
+    private var schluesselExport: String? = null
+    private var schluesselDatei: Pair<Int, Uri>? = null
 
     fun vorgemerkteWiederherstellung(): String? = wiederherstellungsUri?.toString()
 
@@ -93,29 +96,38 @@ internal class SicherungOberflaeche(
             }, MANUELL)
         } }
         aktion(app.getString(R.string.backup_automatic)) { automatischeEinstellungen() }
-        aktion(app.getString(R.string.backup_restore_archive)) {
-            if (FamilienGeraeteVertrauen(app).bestaetigtePeers().isNotEmpty()) {
-                meldung("Wiederherstellung ist nur ohne gekoppelte Familiengeräte möglich. Dadurch erhalten vorhandene Freigaben keinen Zugriff auf importierte Unterlagen.")
-            } else {
-                app.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "*/*"
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }, WIEDERHERSTELLEN)
-            }
-        }
+        aktion(app.getString(R.string.backup_restore_archive)) { wiederherstellungWaehlen() }
         aktion(app.getString(R.string.backup_manage_key)) { mitSchluessel {} }
         geraetewechsel?.let { aktion(app.getString(R.string.qr_move), it) }
         fenster.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         anzeigen(fenster)
     }
 
+    fun wiederherstellungWaehlen() {
+        if (!entsperrt() || lauf != null) return
+        if (FamilienGeraeteVertrauen(app).bestaetigtePeers().isNotEmpty()) {
+            meldung(app.getString(R.string.qr_family_blocked))
+            return
+        }
+        app.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }, WIEDERHERSTELLEN)
+    }
+
     private fun mitSchluessel(danach: () -> Unit) {
+        val transport = schluesselTransport
+        if (transport == null) schluesselAnzeigen(danach)
+        else transport.authentifizieren { schluesselAnzeigen(danach) }
+    }
+
+    private fun schluesselAnzeigen(danach: () -> Unit) {
         val vorhanden = prefs.lesen("schluessel")
-        val code = vorhanden ?: SicherungFormat.neuerSchluessel()
+        val code = vorhanden ?: Sicherungsschluessel.neu()
         val fenster = AlertDialog.Builder(app).setTitle(app.getString(R.string.backup_recovery_key))
             .setMessage("$code\n\n" + app.getString(R.string.backup_key_instructions))
-            .setNeutralButton(app.getString(R.string.backup_copy_key), null)
+            .setNeutralButton(app.getString(R.string.qr_key_options), null)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(if (vorhanden == null) app.getString(R.string.backup_saved_separately) else app.getString(R.string.home_next)) { _, _ ->
                 if (!entsperrt()) return@setPositiveButton
@@ -126,14 +138,36 @@ internal class SicherungOberflaeche(
         anzeigen(fenster)
         fenster.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
             if (!entsperrt()) return@setOnClickListener
-            val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)
-            val clip = android.content.ClipData.newPlainText(app.getString(R.string.backup_recovery_key), code)
-            clip.description.extras = android.os.PersistableBundle().apply {
-                putBoolean("android.content.extra.IS_SENSITIVE", true)
-            }
-            clipboard.setPrimaryClip(clip)
-            if (android.os.Build.VERSION.SDK_INT < 33) meldung(app.getString(R.string.backup_key_copied))
+            val transport = schluesselTransport ?: return@setOnClickListener
+            val optionen = intArrayOf(R.string.backup_copy_key, R.string.qr_key_show, R.string.qr_key_save)
+            dialog(AlertDialog.Builder(app).setTitle(R.string.qr_key_options)
+                .setItems(optionen.map(app::getString).toTypedArray()) { _, i ->
+                    transport.authentifizieren {
+                        when (i) {
+                            0 -> schluesselKopieren(code)
+                            1 -> transport.schluesselQrAnzeigen(code)
+                            2 -> {
+                                schluesselExport = Sicherungsschluessel.qr(code)
+                                app.startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                                    addCategory(Intent.CATEGORY_OPENABLE)
+                                    type = "application/octet-stream"
+                                    putExtra(Intent.EXTRA_TITLE, "DokumentenPilot.dpkey")
+                                }, SCHLUESSEL_SCHREIBEN)
+                            }
+                        }
+                    }
+                })
         }
+    }
+
+    private fun schluesselKopieren(code: String) {
+        val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)
+        val clip = android.content.ClipData.newPlainText(app.getString(R.string.backup_recovery_key), code)
+        clip.description.extras = android.os.PersistableBundle().apply {
+            putBoolean("android.content.extra.IS_SENSITIVE", true)
+        }
+        clipboard.setPrimaryClip(clip)
+        if (android.os.Build.VERSION.SDK_INT < 33) meldung(app.getString(R.string.backup_key_copied))
     }
 
     private fun automatischeEinstellungen() {
@@ -181,6 +215,14 @@ internal class SicherungOberflaeche(
     }
 
     fun ergebnis(code: Int, result: Int, intent: Intent?): Boolean {
+        if (code == SCHLUESSEL_SCHREIBEN || code == SCHLUESSEL_LESEN) {
+            val uri = intent?.data
+            if (result == Activity.RESULT_OK && uri?.scheme == "content") {
+                schluesselDatei = code to uri
+                fortsetzen()
+            } else if (code == SCHLUESSEL_SCHREIBEN) schluesselExport = null
+            return true
+        }
         if (code !in MANUELL..WIEDERHERSTELLEN) return false
         if (result == Activity.RESULT_OK) {
             val uri = intent?.data
@@ -197,6 +239,40 @@ internal class SicherungOberflaeche(
 
     fun fortsetzen() {
         if (!entsperrt() || lauf != null) return
+        schluesselDatei?.let { (aktion, uri) ->
+            schluesselDatei = null
+            val export = schluesselExport
+            schluesselExport = null
+            if (aktion == SCHLUESSEL_SCHREIBEN) {
+                if (export == null) return
+                arbeiten(app.getString(R.string.qr_key_save), { pruefen ->
+                    pruefen(0, 0)
+                    checkNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(export.toByteArray(Charsets.US_ASCII)) }
+                }, { app.getString(R.string.qr_key_invalid) }) { meldung(app.getString(R.string.qr_key_saved)) }
+            } else {
+                val backup = wiederherstellungsUri ?: return
+                val alt = schluesselDialog
+                alt?.dismiss()
+                wiederherstellungsUri = backup
+                arbeiten(app.getString(R.string.qr_key_open), { pruefen ->
+                    pruefen(0, 0)
+                    val text = checkNotNull(resolver.openInputStream(uri)).buffered().use { ein ->
+                        buildString {
+                            repeat(81) {
+                                val zeichen = ein.read()
+                                if (zeichen < 0) return@buildString
+                                append(zeichen.toChar())
+                            }
+                        }
+                    }
+                    checkNotNull(Sicherungsschluessel.ausQr(text.trim()))
+                }, {
+                    wiederherstellungsUri = null
+                    app.getString(R.string.qr_key_invalid)
+                }) { schluesselEingeben(backup, it) }
+            }
+            return
+        }
         val wiederherstellung = wiederherstellungsUri
         if (wiederherstellung != null) {
             // Activity results can arrive before onResume or before archive authentication completes.
@@ -301,7 +377,7 @@ internal class SicherungOberflaeche(
                         override fun write(b: Int) { out.write(b); groesse++ }
                         override fun write(b: ByteArray, off: Int, len: Int) { out.write(b, off, len); groesse += len }
                     }
-                    daten.sichern(zaehler, code, statusPruefen)
+                    daten.sichern(zaehler, code, pruefen = statusPruefen)
                 }
                 val kontrolle = MessageDigest.getInstance("SHA-256")
                 DigestInputStream(checkNotNull(resolver.openInputStream(ziel)), kontrolle).use { ein ->
@@ -321,9 +397,10 @@ internal class SicherungOberflaeche(
         }) { meldung(app.getString(R.string.backup_written)) }
     }
 
-    private fun schluesselEingeben(uri: Uri) {
+    private fun schluesselEingeben(uri: Uri, vorausgefuellt: String? = null) {
         val feld = EditText(app).apply {
             hint = app.getString(R.string.backup_recovery_key)
+            setText(vorausgefuellt)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setSingleLine()
             importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
@@ -350,7 +427,29 @@ internal class SicherungOberflaeche(
                 }
             }, ::wiederherstellungsfehler, ::vorschau)
         }
-        val builder = AlertDialog.Builder(app).setTitle(app.getString(R.string.backup_restore_archive)).setView(feld)
+        val transport = schluesselTransport
+        val inhalt = LinearLayout(app).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(feld)
+            if (transport != null) {
+                addView(button(app.getString(R.string.qr_key_scan)) {
+                    transport.codeScannen(R.string.qr_key_scan) { qr ->
+                        val code = Sicherungsschluessel.ausQr(qr)
+                        if (code == null) meldung(app.getString(R.string.qr_key_invalid))
+                        else if (schluesselDialog?.isShowing == true) feld.setText(code)
+                        else schluesselEingeben(uri, code)
+                    }
+                })
+                addView(button(app.getString(R.string.qr_key_open)) {
+                    app.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }, SCHLUESSEL_LESEN)
+                })
+            }
+        }
+        val builder = AlertDialog.Builder(app).setTitle(app.getString(R.string.backup_restore_archive)).setView(inhalt)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(app.getString(R.string.backup_check_file), null)
         if (prefs.vorhanden("schluessel")) {
@@ -474,6 +573,8 @@ internal class SicherungOberflaeche(
     fun unterbrechen() { lauf?.set(true) }
 
     companion object {
+        private const val SCHLUESSEL_SCHREIBEN = 6913
+        private const val SCHLUESSEL_LESEN = 6914
         private const val MANUELL = 6910
         private const val AUTOMATISCH = 6911
         private const val WIEDERHERSTELLEN = 6912

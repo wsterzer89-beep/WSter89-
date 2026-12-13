@@ -1447,6 +1447,23 @@ class MainActivity : Activity() {
         externenImportFortsetzen()
         sicherung.fortsetzen()
         geraetewechsel.zurueck()
+        geraetewechselErsteinrichtung()
+    }
+
+    private fun geraetewechselErsteinrichtung() {
+        if (DemoProfil.aktiv || !entsperrt || dokumente.isNotEmpty() || !startseiteAktiv) return
+        val prefs = getSharedPreferences("geraetewechsel_einrichtung", MODE_PRIVATE)
+        if (prefs.getBoolean("gezeigt", false)) return
+        val paket = packageManager.getPackageInfo(packageName, 0)
+        if (!prefs.edit().putBoolean("gezeigt", true).commit() || paket.firstInstallTime != paket.lastUpdateTime) return
+        AlertDialog.Builder(this).setTitle(R.string.qr_setup)
+            .setItems(arrayOf(getString(R.string.qr_setup_empty), getString(R.string.qr_setup_move),
+                getString(R.string.backup_restore_archive))) { _, index ->
+                when (index) {
+                    1 -> geraetewechsel.authentifizieren { geraetewechsel.empfangStarten() }
+                    2 -> sicherung.wiederherstellungWaehlen()
+                }
+            }.setNegativeButton(android.R.string.cancel, null).sitzungDialogAnzeigen()
     }
 
     private fun dp(wert: Int): Int {
@@ -1818,7 +1835,24 @@ class MainActivity : Activity() {
     private val geraetewechsel by lazy {
         GeraetewechselOberflaeche(this,
             { entsperrt && appImVordergrund && !isDestroyed && !isFinishing && !DemoProfil.aktiv },
-            { it.sitzungDialogAnzeigen() })
+            { it.sitzungDialogAnzeigen() },
+            { sprache ->
+                archivExternVeraendert.set(true)
+                anmeldungErfolgreich()
+                if (sprache != null && sprache != gespeicherteSprache()) {
+                    spracheSpeichern(sprache)
+                    // Apply after the user leaves the result screen; never interrupt the commit.
+                    window.decorView.post {
+                        androidSpracheSetzen(sprache)
+                        if (Build.VERSION.SDK_INT < 33) recreate()
+                    }
+                }
+            },
+            {
+                if (Build.VERSION.SDK_INT >= 33)
+                    getSystemService(LocaleManager::class.java).applicationLocales[0]?.language ?: "auto"
+                else gespeicherteSprache()
+            })
     }
 
     private val sicherung by lazy {
@@ -1826,7 +1860,7 @@ class MainActivity : Activity() {
             { entsperrt && appImVordergrund && !isDestroyed && !isFinishing && !DemoProfil.aktiv &&
                 !archivVorbereitung && externerImport?.aktiv != true },
             { dialog -> dialog.sitzungDialogAnzeigen() }, ::meldung, ::dunkelblauerButton,
-            { anmeldungErfolgreich() }, { geraetewechsel.menue() })
+            { anmeldungErfolgreich() }, { geraetewechsel.menue() }, geraetewechsel)
     }
 
     private fun einstellungenAnzeigen() {

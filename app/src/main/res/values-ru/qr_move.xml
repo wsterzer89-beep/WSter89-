@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="qr_move">Перенос на другое устройство</string>
-    <string name="qr_prototype">Проверка соединения в частной сети Wi-Fi. Передаются только тестовые данные.</string>
+    <string name="qr_prototype">Перенесите архив через частную сеть Wi-Fi. Старый архив сохранится.</string>
     <string name="qr_old">Старый телефон</string>
     <string name="qr_new">Новый телефон</string>
     <string name="qr_scan">Отсканируйте QR-код старого телефона</string>
@@ -10,7 +10,25 @@
     <string name="qr_show">Отсканируйте код новым телефоном. Код действует две минуты.</string>
     <string name="qr_compare">Код сравнения: %1$s\nПодтвердите, только если на обоих телефонах один и тот же код.</string>
     <string name="qr_confirm">Подтвердить соединение</string>
-    <string name="qr_transfer">Ожидание подтверждения и передача тестовых данных…</string>
-    <string name="qr_success">Проверка соединения успешна. Все тестовые данные проверены.</string>
-    <string name="qr_failed">Проверка соединения не удалась. Проверьте частную сеть Wi-Fi и начните заново на обоих телефонах с новым QR-кодом.</string>
+    <string name="qr_transfer">Ожидание подтверждения…</string>
+    <string name="qr_success">Архив перенесён. При необходимости заново подключите семейные устройства. Старый телефон может оставаться подключённым.</string>
+    <string name="qr_failed">Перенос прерван. Проверьте Wi-Fi, свободное место и результат импорта перед созданием нового QR-кода.</string>
+    <string name="qr_family_blocked">Сначала удалите подтверждённые семейные связи на новом устройстве, чтобы защитить новые документы.</string>
+    <string name="qr_low_battery">Зарядите телефон перед переносом архива.</string>
+    <string name="qr_low_space">На целевом устройстве недостаточно места.</string>
+    <string name="qr_prepare">Устройства подключены. Подготовка архива…</string>
+    <string name="qr_verify">Ожидание проверки и подтверждения на целевом устройстве…</string>
+    <string name="qr_progress">%1$d / %2$d документов · %3$s · %4$d %%</string>
+    <string name="qr_preview">Новые: %1$d документов, %2$d папок. Уже есть: %3$d документов. Дополнения OCR: %4$d. Существующие названия, заметки и привязки сохранятся.</string>
+    <string name="qr_setup">Настройка архива</string>
+    <string name="qr_setup_empty">Создать новый архив</string>
+    <string name="qr_setup_move">Перенести архив со старого телефона</string>
+    <string name="qr_key_options">Параметры ключа</string>
+    <string name="qr_key_show">Показать ключ как QR-код</string>
+    <string name="qr_key_save">Сохранить файл ключа</string>
+    <string name="qr_key_saved">Файл ключа сохранён.</string>
+    <string name="qr_key_open">Выбрать файл ключа</string>
+    <string name="qr_key_scan">Сканировать QR-код ключа</string>
+    <string name="qr_key_invalid">Не удалось прочитать ключ. Проверьте тип и содержимое.</string>
+    <string name="qr_key_warning">Этот QR-код содержит секретный ключ восстановления. Храните его отдельно от резервной копии.</string>
 </resources>

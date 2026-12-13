@@ -10,7 +10,7 @@ import javax.crypto.spec.SecretKeySpec
 import javax.net.ssl.SSLContext
 
 internal object GeraetewechselProtokoll {
-    private const val VERSION = "DPQR1"
+    private const val VERSION = "DPQR2"
     const val GUELTIG_MS = 120_000L
     const val BYTES = 1024 * 1024
     private const val BLOCK = 16 * 1024
@@ -57,7 +57,8 @@ internal object GeraetewechselProtokoll {
     fun austausch(
         ein: DataInputStream, aus: DataOutputStream, einladung: Einladung,
         autorisierung: Autorisierung?, bestaetigen: (String) -> Boolean,
-        aktiv: () -> Unit, fortschritt: (Int) -> Unit
+        aktiv: () -> Unit, fortschritt: (Int) -> Unit,
+        daten: ((Boolean, DataInputStream, DataOutputStream) -> Unit)? = null
     ) {
         val quelle = autorisierung != null
         check(autorisierung?.offen() != false)
@@ -91,10 +92,12 @@ internal object GeraetewechselProtokoll {
                 check(autorisierung.verbrauchen(zugestimmt, peer))
                 aus.writeByte(1)
                 aus.flush()
-                schreiben(aus, ein, aktiv, fortschritt)
+                if (daten == null) schreiben(aus, ein, aktiv, fortschritt)
+                else daten(true, ein, aus)
             } else {
                 check(ein.readUnsignedByte() == 1)
-                empfangen(ein, aus, aktiv, fortschritt)
+                if (daten == null) empfangen(ein, aus, aktiv, fortschritt)
+                else daten(false, ein, aus)
             }
         } finally {
             geheimnis.fill(0)

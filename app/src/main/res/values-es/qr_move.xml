@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="qr_move">Cambiar de dispositivo</string>
-    <string name="qr_prototype">Prueba de conexión en una red Wi-Fi privada. Solo se transfieren datos de prueba.</string>
+    <string name="qr_prototype">Transfiere tu archivo por Wi-Fi privada. El archivo antiguo se conserva.</string>
     <string name="qr_old">Teléfono anterior</string>
     <string name="qr_new">Teléfono nuevo</string>
     <string name="qr_scan">Escanear el código QR del teléfono anterior</string>
@@ -10,7 +10,25 @@
     <string name="qr_show">Escanea el código con el teléfono nuevo. Caduca en dos minutos.</string>
     <string name="qr_compare">Código de comparación: %1$s\nConfirma solo si ambos teléfonos muestran el mismo código.</string>
     <string name="qr_confirm">Confirmar conexión</string>
-    <string name="qr_transfer">Esperando confirmación y transfiriendo datos de prueba…</string>
-    <string name="qr_success">Prueba de conexión correcta. Se verificaron todos los datos de prueba.</string>
-    <string name="qr_failed">Falló la prueba de conexión. Comprueba la red Wi-Fi privada y vuelve a empezar en ambos teléfonos con un nuevo código QR.</string>
+    <string name="qr_transfer">Esperando la confirmación…</string>
+    <string name="qr_success">Archivo transferido. Vuelve a vincular los dispositivos familiares si es necesario. El teléfono anterior puede seguir vinculado.</string>
+    <string name="qr_failed">Transferencia interrumpida. Comprueba el Wi-Fi, el espacio libre y si se importó el archivo antes de usar otro QR.</string>
+    <string name="qr_family_blocked">Elimina primero las vinculaciones familiares confirmadas del destino para proteger los documentos nuevos.</string>
+    <string name="qr_low_battery">Carga el teléfono antes de transferir el archivo.</string>
+    <string name="qr_low_space">No hay suficiente espacio libre en el dispositivo de destino.</string>
+    <string name="qr_prepare">Dispositivos conectados. Preparando el archivo…</string>
+    <string name="qr_verify">Esperando la verificación y aprobación en el destino…</string>
+    <string name="qr_progress">%1$d / %2$d documentos · %3$s · %4$d %%</string>
+    <string name="qr_preview">Nuevos: %1$d documentos, %2$d carpetas. Existentes: %3$d documentos. Textos OCR previstos: %4$d. Se conservan títulos, notas y asignaciones existentes.</string>
+    <string name="qr_setup">Configurar el archivo</string>
+    <string name="qr_setup_empty">Crear un archivo nuevo</string>
+    <string name="qr_setup_move">Importar el archivo del teléfono anterior</string>
+    <string name="qr_key_options">Opciones de la clave</string>
+    <string name="qr_key_show">Mostrar clave como código QR</string>
+    <string name="qr_key_save">Guardar archivo de clave</string>
+    <string name="qr_key_saved">Archivo de clave guardado.</string>
+    <string name="qr_key_open">Seleccionar archivo de clave</string>
+    <string name="qr_key_scan">Escanear código QR de la clave</string>
+    <string name="qr_key_invalid">No se pudo leer la clave. Comprueba el tipo y el contenido.</string>
+    <string name="qr_key_warning">Este QR contiene la clave secreta de recuperación. Guárdala separada de la copia.</string>
 </resources>

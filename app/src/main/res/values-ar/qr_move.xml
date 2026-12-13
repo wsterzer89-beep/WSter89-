@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="qr_move">الانتقال إلى جهاز جديد</string>
-    <string name="qr_prototype">اختبار اتصال عبر شبكة Wi-Fi خاصة. تُنقل بيانات اختبار فقط.</string>
+    <string name="qr_prototype">انقل أرشيفك عبر شبكة Wi-Fi خاصة. سيبقى الأرشيف القديم محفوظًا.</string>
     <string name="qr_old">الهاتف القديم</string>
     <string name="qr_new">الهاتف الجديد</string>
     <string name="qr_scan">امسح رمز QR للهاتف القديم</string>
@@ -10,7 +10,25 @@
     <string name="qr_show">امسح الرمز بالهاتف الجديد. تنتهي صلاحيته بعد دقيقتين.</string>
     <string name="qr_compare">رمز المقارنة: %1$s\nأكّد فقط إذا عرض الهاتفان الرمز نفسه.</string>
     <string name="qr_confirm">تأكيد الاتصال</string>
-    <string name="qr_transfer">جارٍ انتظار التأكيد ونقل بيانات الاختبار…</string>
-    <string name="qr_success">نجح اختبار الاتصال. تم التحقق من جميع بيانات الاختبار.</string>
-    <string name="qr_failed">فشل اختبار الاتصال. تحقق من شبكة Wi-Fi الخاصة وابدأ مجددًا على الهاتفين برمز QR جديد.</string>
+    <string name="qr_transfer">جارٍ انتظار التأكيد…</string>
+    <string name="qr_success">تم نقل الأرشيف. أعد إقران أجهزة العائلة عند الحاجة. قد يظل الهاتف القديم مقترنًا.</string>
+    <string name="qr_failed">انقطع النقل. تحقق من Wi-Fi والمساحة الحرة ومن حالة الاستيراد قبل إنشاء رمز QR جديد.</string>
+    <string name="qr_family_blocked">أزل أولًا عمليات الاقتران العائلية المؤكدة على الجهاز الوجهة لحماية المستندات الجديدة.</string>
+    <string name="qr_low_battery">اشحن الهاتف قبل نقل الأرشيف.</string>
+    <string name="qr_low_space">المساحة الحرة على الجهاز الوجهة غير كافية.</string>
+    <string name="qr_prepare">تم توصيل الجهازين. جارٍ إعداد الأرشيف…</string>
+    <string name="qr_verify">بانتظار التحقق والموافقة على الجهاز الوجهة…</string>
+    <string name="qr_progress">%1$d / %2$d مستندات · %3$s · %4$d%%</string>
+    <string name="qr_preview">الجديد: %1$d مستندات، %2$d مجلدات. الموجود: %3$d مستندات. إضافات OCR المخططة: %4$d. تبقى العناوين والملاحظات والتعيينات الحالية.</string>
+    <string name="qr_setup">إعداد الأرشيف</string>
+    <string name="qr_setup_empty">إنشاء أرشيف جديد</string>
+    <string name="qr_setup_move">استيراد الأرشيف من الهاتف القديم</string>
+    <string name="qr_key_options">خيارات المفتاح</string>
+    <string name="qr_key_show">عرض المفتاح كرمز QR</string>
+    <string name="qr_key_save">حفظ ملف المفتاح</string>
+    <string name="qr_key_saved">تم حفظ ملف المفتاح.</string>
+    <string name="qr_key_open">اختيار ملف المفتاح</string>
+    <string name="qr_key_scan">مسح رمز QR للمفتاح</string>
+    <string name="qr_key_invalid">تعذّرت قراءة المفتاح. تحقق من نوعه ومحتواه.</string>
+    <string name="qr_key_warning">يحتوي رمز QR هذا على مفتاح الاسترداد السري. احتفظ به منفصلًا عن النسخة الاحتياطية.</string>
 </resources>

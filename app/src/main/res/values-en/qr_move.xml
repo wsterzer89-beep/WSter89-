@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="qr_move">Move to a new device</string>
-    <string name="qr_prototype">Connection test on private Wi-Fi. Only test data is transferred.</string>
+    <string name="qr_prototype">Transfer your archive directly over private Wi-Fi. The old archive stays on your device.</string>
     <string name="qr_old">Old phone</string>
     <string name="qr_new">New phone</string>
     <string name="qr_scan">Scan the old phone’s QR code</string>
@@ -10,7 +10,25 @@
     <string name="qr_show">Scan this code with the new phone. It expires in two minutes.</string>
     <string name="qr_compare">Comparison code: %1$s\nConfirm only if both phones show the same code.</string>
     <string name="qr_confirm">Confirm connection</string>
-    <string name="qr_transfer">Waiting for confirmation and transferring test data…</string>
-    <string name="qr_success">Connection test successful. All test data was verified.</string>
-    <string name="qr_failed">Connection test failed. Check private Wi-Fi and start again on both phones with a new QR code.</string>
+    <string name="qr_transfer">Waiting for confirmation…</string>
+    <string name="qr_success">Archive transferred. Pair family devices again if needed. The old phone may still be paired.</string>
+    <string name="qr_failed">Transfer interrupted. Check Wi-Fi and free storage. Check whether the destination already imported the archive before starting with a new QR code.</string>
+    <string name="qr_family_blocked">Remove confirmed family pairings on the destination first so existing shares cannot include new documents.</string>
+    <string name="qr_low_battery">Charge the phone before transferring the archive.</string>
+    <string name="qr_low_space">The destination has too little free storage.</string>
+    <string name="qr_prepare">Devices connected. Preparing archive…</string>
+    <string name="qr_verify">Waiting for verification and approval on the destination…</string>
+    <string name="qr_progress">%1$d / %2$d documents · %3$s · %4$d%%</string>
+    <string name="qr_preview">New: %1$d documents, %2$d folders. Already present: %3$d documents. Planned OCR additions: %4$d. Existing titles, notes and assignments are kept.</string>
+    <string name="qr_setup">Set up your archive</string>
+    <string name="qr_setup_empty">Create a new archive</string>
+    <string name="qr_setup_move">Import archive from the old phone</string>
+    <string name="qr_key_options">Key options</string>
+    <string name="qr_key_show">Show key as QR code</string>
+    <string name="qr_key_save">Save key file</string>
+    <string name="qr_key_saved">Key file saved.</string>
+    <string name="qr_key_open">Choose key file</string>
+    <string name="qr_key_scan">Scan key QR code</string>
+    <string name="qr_key_invalid">The key could not be read. Check its type and contents.</string>
+    <string name="qr_key_warning">This QR code contains the confidential recovery key. Keep it separate from the backup.</string>
 </resources>

@@ -30,7 +30,7 @@ internal class ArchivSicherung(
     data class Plan(
         val ablage: File, val neu: List<Neu>, val duplikate: Int, val vorher: List<Pair<String, String>>,
         val neueMappen: List<UnterlagenMappe>, val eigeneKategorien: List<String>,
-        val ocrEinstellungen: JSONObject?
+        val ocrEinstellungen: JSONObject?, val ocrErgaenzungen: Set<String>, val sprache: String?
     ) : AutoCloseable {
         override fun close() { ablage.deleteRecursively() }
     }
@@ -77,13 +77,25 @@ internal class ArchivSicherung(
         check(editor.commit())
     }
 
-    fun sichern(aus: OutputStream, code: String, pruefen: (Int, Int) -> Unit) {
+    fun transferPlatzbedarf(): Long = index().sumOf { (id, _) ->
+        require(FamilienArchivAustausch.gueltig(id))
+        val pdf = File(ordner(), id)
+        check(pdf.isFile && pdf.length() <= SicherungFormat.MAX_PDF + ArchivKryptografie.DATEI_OVERHEAD)
+        pdf.length() + OcrHintergrundDienst.ocrDatei(context, id).length()
+    }
+
+    fun sichern(aus: OutputStream, code: String, sprache: String? = null,
+                pruefen: (Int, Int) -> Unit) {
         val stand = index()
         require(stand.size <= MAX_DOKUMENTE)
         val zuordnungen = kategorien.alleLesen()
         val notizStand = notizen.alleLesen()
         val eigeneKategorien = FamilienArchivDaten.kategorien(context)
         val mappenStand = mappen.laden()
+        val ocrRevision = OcrIndexBestand.revision
+        val dateiStand = if (sprache != null) stand.map { (id, _) ->
+            File(ordner(), id).let { it.length() to it.lastModified() }
+        } else emptyList()
         val meta = JSONObject().put("kategorien", JSONArray(eigeneKategorien))
             .put("ocrEinstellungen", ocrEinstellungen())
             .put("mappen", JSONArray(mappen.kodieren(mappenStand)))
@@ -94,6 +106,10 @@ internal class ArchivSicherung(
                         .put("notiz", notizStand[id] ?: JSONObject.NULL))
                 }
             })
+        if (sprache != null) {
+            require(sprache in SPRACHEN)
+            meta.put("transferSprache", sprache)
+        }
         val schreiber = SicherungFormat.Schreiber(aus, code)
         val metaBytes = meta.toString().toByteArray()
         try { schreiber.schreiben(SicherungFormat.METADATEN, metaBytes) } finally { metaBytes.fill(0) }
@@ -110,6 +126,11 @@ internal class ArchivSicherung(
         check(index() == stand && kategorien.alleLesen() == zuordnungen &&
             notizen.alleLesen() == notizStand && mappen.laden() == mappenStand &&
             FamilienArchivDaten.kategorien(context) == eigeneKategorien)
+        if (sprache != null) {
+            check(ocrRevision == OcrIndexBestand.revision && stand.map { (id, _) ->
+                File(ordner(), id).let { it.length() to it.lastModified() }
+            } == dateiStand)
+        }
         pruefen(stand.size, stand.size)
         schreiber.beenden()
     }
@@ -132,7 +153,8 @@ internal class ArchivSicherung(
         fortschritt(n, n)
     }
 
-    fun vorbereiten(ein: InputStream, code: String, pruefen: (Int, Int) -> Unit): Plan {
+    fun vorbereiten(ein: InputStream, code: String, geraetewechsel: Boolean = false,
+                    empfangen: ((Int, Int) -> Unit)? = null, pruefen: (Int, Int) -> Unit): Plan {
         check(FamilienGeraeteVertrauen(context).bestaetigtePeers().isEmpty())
         val vorher = index()
         val leser = SicherungFormat.Leser(ein, code)
@@ -147,10 +169,13 @@ internal class ArchivSicherung(
             FamilienArchivAustausch.gueltig(it.id) && it.titel.isNotBlank() &&
                 it.titel.none { zeichen -> zeichen == '\n' || zeichen == '\r' }
         })
+        empfangen?.invoke(0, quelle.size)
         val kategorienListe = meta.getJSONArray("kategorien").texte()
         require(kategorienListe.none { it.isBlank() || '\n' in it || '\r' in it })
         val mappenListe = mappen.lesen(meta.getJSONArray("mappen").toString())
         val ocrStand = meta.optJSONObject("ocrEinstellungen")?.also(::ocrPruefen)
+        val sprache = if (geraetewechsel && vorher.isEmpty())
+            meta.optString("transferSprache").takeIf { it in SPRACHEN } else null
         val ablage = File(context.cacheDir, "sicherung-import-${UUID.randomUUID()}")
         check(ablage.mkdir())
         try {
@@ -165,6 +190,8 @@ internal class ArchivSicherung(
                 val pdf = eigenesPdf(id, zielKey)
                 try { hashes.putIfAbsent(DokumentDuplikate.sha256(pdf), id) } finally { pdf.fill(0) }
             }
+            val vorhandeneIds = vorher.map { it.first }.toHashSet()
+            val ergaenzungen = mutableSetOf<String>()
             val idMap = mutableMapOf<String, String>()
             val neu = mutableListOf<Neu>()
             quelle.forEachIndexed { i, doc ->
@@ -175,8 +202,13 @@ internal class ArchivSicherung(
                     require(ExternerImport.format(pdf) == ExternerImport.Format.PDF)
                     val hash = DokumentDuplikate.sha256(pdf)
                     val vorhanden = hashes[hash]
-                    if (vorhanden != null) idMap[doc.id] = vorhanden
-                    else {
+                    if (vorhanden != null) {
+                        idMap[doc.id] = vorhanden
+                        if (geraetewechsel && ocr.isNotEmpty() && vorhanden in vorhandeneIds &&
+                            !ocrDateienVorhanden(vorhanden) && ergaenzungen.add(vorhanden)) {
+                            ablegen(File(ablage, "$vorhanden.ocr"), ArchivKryptografie.verschluesseln(ocr, zielKey))
+                        }
+                    } else {
                         val id = "${UUID.randomUUID()}.dp"
                         idMap[doc.id] = id
                         ablegen(File(ablage, id), ArchivKryptografie.verschluesseln(pdf, zielKey))
@@ -187,6 +219,7 @@ internal class ArchivSicherung(
                     pdf.fill(0)
                     ocr.fill(0)
                 }
+                empfangen?.invoke(i + 1, quelle.size)
             }
             leser.lesen(SicherungFormat.ENDE)
             pruefen(vorher.size + quelle.size, vorher.size + quelle.size)
@@ -201,14 +234,23 @@ internal class ArchivSicherung(
             val schonDa = mappen.laden().map { it.copy(id = "") }.toHashSet()
             return Plan(ablage, neu, quelle.size - neu.size, vorher,
                 neueMappen.filter { it.copy(id = "") !in schonDa }, kategorienListe,
-                ocrStand)
+                ocrStand, ergaenzungen, sprache)
         } catch (e: Exception) {
             ablage.deleteRecursively()
             throw e
         }
     }
 
+    private fun ocrDateienVorhanden(id: String): Boolean {
+        val datei = OcrHintergrundDienst.ocrDatei(context, id)
+        return listOf("", ".bak", ".new").any { File(datei.path + it).exists() }
+    }
+
     fun uebernehmen(plan: Plan, fortschritt: ((Int, Int) -> Unit)? = null, erlaubt: () -> Unit) = synchronized(sperre) {
+        synchronized(OcrIndexBestand) { uebernehmenGesperrt(plan, fortschritt, erlaubt) }
+    }
+
+    private fun uebernehmenGesperrt(plan: Plan, fortschritt: ((Int, Int) -> Unit)?, erlaubt: () -> Unit) {
         erlaubt()
         check(FamilienGeraeteVertrauen(context).bestaetigtePeers().isEmpty())
         check(plan.vorher == index())
@@ -217,7 +259,9 @@ internal class ArchivSicherung(
         val ids = plan.neu.map { it.id }
         check(ids.none { File(ordner(), it).exists() || OcrHintergrundDienst.ocrDatei(context, it).exists() })
         val ocrUebernehmen = plan.vorher.isEmpty() && bisherigeMappen.isEmpty() && plan.ocrEinstellungen != null
-        val daten = JSONObject().put("mappen", mappen.kodieren(bisherigeMappen))
+        val ergaenzungen = plan.ocrErgaenzungen.filterNot(::ocrDateienVorhanden)
+        val daten = JSONObject().put("ocrErgaenzungen", JSONArray(ergaenzungen))
+            .put("mappen", mappen.kodieren(bisherigeMappen))
             .put("ocrEinstellungen", if (ocrUebernehmen) ocrEinstellungen() else JSONObject.NULL)
             .put("kategorien", alteKategorien ?: JSONObject.NULL).put("neu", JSONArray(ids))
             .put("index", JSONArray(plan.vorher.map { JSONArray(listOf(it.first, it.second)) }))
@@ -243,6 +287,10 @@ internal class ArchivSicherung(
                 if (neu.ocr) check(File(plan.ablage, "${neu.id}.ocr")
                     .renameTo(OcrHintergrundDienst.ocrDatei(context, neu.id)))
             }
+            ergaenzungen.forEach { id ->
+                erlaubt()
+                check(File(plan.ablage, "$id.ocr").renameTo(OcrHintergrundDienst.ocrDatei(context, id)))
+            }
             fortschritt?.invoke(plan.neu.size, plan.neu.size + 1)
             check(kategorien.mehrereSpeichern(plan.neu.associate { it.id to it.quelle.kategorie }))
             check(notizen.mehrereSpeichern(plan.neu.associate { it.id to it.quelle.notiz }))
@@ -267,6 +315,9 @@ internal class ArchivSicherung(
         val daten = try { JSONObject(klar.toString(Charsets.UTF_8)) } finally { klar.fill(0) }
         val ids = daten.getJSONArray("neu").texte()
         require(ids.all { FamilienArchivAustausch.gueltig(it) })
+        val ergaenzungen = daten.optJSONArray("ocrErgaenzungen")?.texte().orEmpty()
+        require(ergaenzungen.all { FamilienArchivAustausch.gueltig(it) })
+        ergaenzungen.forEach { AtomicFile(OcrHintergrundDienst.ocrDatei(context, it)).delete() }
         val eintraege = daten.getJSONArray("index")
         // Free the space held by the failed import before replaying the old metadata.
         ids.forEach {
@@ -300,6 +351,7 @@ internal class ArchivSicherung(
 
     companion object {
         private val sperre = Any()
+        private val SPRACHEN = setOf("auto", "de", "en", "ar", "es", "fr", "pl", "ru", "tr", "uk")
         private const val MAX_DOKUMENTE = 20_000
     }
 }

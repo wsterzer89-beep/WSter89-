@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="qr_move">Gerätewechsel</string>
-    <string name="qr_prototype">Verbindungstest im privaten WLAN. Es werden nur Testdaten übertragen.</string>
+    <string name="qr_prototype">Übertrage dein Archiv direkt im privaten WLAN. Das alte Archiv bleibt erhalten.</string>
     <string name="qr_old">Altes Handy</string>
     <string name="qr_new">Neues Handy</string>
     <string name="qr_scan">QR-Code des alten Handys scannen</string>
@@ -10,7 +10,25 @@
     <string name="qr_show">Scanne den Code mit dem neuen Handy. Der Code gilt zwei Minuten.</string>
     <string name="qr_compare">Vergleichscode: %1$s\nBestätige nur, wenn beide Handys denselben Code zeigen.</string>
     <string name="qr_confirm">Verbindung bestätigen</string>
-    <string name="qr_transfer">Bestätigung abwarten und Testdaten übertragen …</string>
-    <string name="qr_success">Verbindungstest erfolgreich. Die Testdaten wurden vollständig geprüft.</string>
-    <string name="qr_failed">Verbindungstest fehlgeschlagen. Prüfe das private WLAN und starte auf beiden Handys mit einem neuen QR-Code.</string>
+    <string name="qr_transfer">Bestätigung wird abgewartet …</string>
+    <string name="qr_success">Archiv vollständig übertragen. Familiengeräte bei Bedarf neu koppeln. Das alte Handy kann weiterhin gekoppelt sein.</string>
+    <string name="qr_failed">Gerätewechsel unterbrochen. Prüfe WLAN und freien Speicher. Prüfe am Ziel, ob das Archiv bereits übernommen wurde, bevor du mit einem neuen QR-Code beginnst.</string>
+    <string name="qr_family_blocked">Entferne zuerst bestätigte Familienkopplungen auf dem Zielgerät, damit bestehende Freigaben keine neuen Dokumente erfassen.</string>
+    <string name="qr_low_battery">Lade das Handy vor dem Gerätewechsel auf.</string>
+    <string name="qr_low_space">Auf dem Zielgerät ist zu wenig Speicher frei.</string>
+    <string name="qr_prepare">Geräte verbunden. Archiv wird vorbereitet …</string>
+    <string name="qr_verify">Archivprüfung und Freigabe am Ziel abwarten …</string>
+    <string name="qr_progress">%1$d / %2$d Dokumente · %3$s · %4$d %%</string>
+    <string name="qr_preview">Neu: %1$d Dokumente, %2$d Mappen. Bereits vorhanden: %3$d Dokumente. Vorgesehene OCR-Ergänzungen: %4$d. Bestehende Titel, Notizen und Zuordnungen bleiben erhalten.</string>
+    <string name="qr_setup">Archiv einrichten</string>
+    <string name="qr_setup_empty">Neues Archiv erstellen</string>
+    <string name="qr_setup_move">Archiv vom bisherigen Handy übernehmen</string>
+    <string name="qr_key_options">Schlüsseloptionen</string>
+    <string name="qr_key_show">Schlüssel als QR-Code anzeigen</string>
+    <string name="qr_key_save">Schlüsseldatei speichern</string>
+    <string name="qr_key_saved">Schlüsseldatei gespeichert.</string>
+    <string name="qr_key_open">Schlüsseldatei auswählen</string>
+    <string name="qr_key_scan">Schlüssel-QR-Code scannen</string>
+    <string name="qr_key_invalid">Der Schlüssel konnte nicht gelesen werden. Prüfe Typ und Inhalt.</string>
+    <string name="qr_key_warning">Dieser QR-Code enthält den vertraulichen Wiederherstellungsschlüssel. Bewahre ihn getrennt von der Sicherung auf.</string>
 </resources>

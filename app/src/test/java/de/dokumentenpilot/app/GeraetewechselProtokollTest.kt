@@ -16,7 +16,7 @@ class GeraetewechselProtokollTest {
 
     @Test fun qrValidiertVersionUndPrivatenEndpunkt() {
         assertEquals(qr, GeraetewechselProtokoll.lesen(qr.qr()))
-        assertNull(GeraetewechselProtokoll.lesen(qr.qr().replace("DPQR1", "DPQR2")))
+        assertNull(GeraetewechselProtokoll.lesen(qr.qr().replace("DPQR2", "DPQR1")))
         assertNull(GeraetewechselProtokoll.lesen(qr.qr().replace("192.168.10.3", "8.8.8.8")))
     }
 

@@ -14,7 +14,8 @@ internal object SicherungFormat {
     enum class Problem { SCHLUESSELFORMAT, DATEIFORMAT, ERSTER_NACHWEIS, INTEGRITAET }
     class Fehler(val problem: Problem, cause: Throwable? = null) : IllegalArgumentException(null, cause)
 
-    private val kennung = "DPBACK01".toByteArray(Charsets.US_ASCII)
+    private fun kennung(version: Int) = "DPBACK0$version".toByteArray(Charsets.US_ASCII)
+    private const val KENNUNGSLAENGE = 8
     private val zufall = SecureRandom()
     const val ENDE = 0
     const val METADATEN = 1
@@ -34,16 +35,10 @@ internal object SicherungFormat {
         try { Base64.getUrlEncoder().withoutPadding().encodeToString(it) } finally { it.fill(0) }
     }
 
-    private fun schluessel(wert: String): SecretKeySpec {
-        val bytes = try {
-            Base64.getUrlDecoder().decode(wert.trim())
-        } catch (e: IllegalArgumentException) {
-            throw Fehler(Problem.SCHLUESSELFORMAT, e)
-        }
-        return try {
-            if (bytes.size != 32) throw Fehler(Problem.SCHLUESSELFORMAT)
-            SecretKeySpec(bytes, "AES")
-        } finally { bytes.fill(0) }
+    private fun schluessel(wert: String, version: Int, kopf: ByteArray): SecretKeySpec = try {
+        Sicherungsschluessel.ableiten(wert, version, kopf.copyOfRange(KENNUNGSLAENGE, kopf.size))
+    } catch (e: IllegalArgumentException) {
+        throw Fehler(Problem.SCHLUESSELFORMAT, e)
     }
 
     private fun aad(kopf: ByteArray, nummer: Int, typ: Int): ByteArray =
@@ -51,8 +46,9 @@ internal object SicherungFormat {
 
     class Schreiber(ausgabe: OutputStream, code: String) {
         private val aus = DataOutputStream(ausgabe)
-        private val key = schluessel(code)
-        private val kopf = kennung + ByteArray(16).also(zufall::nextBytes)
+        private val version = Sicherungsschluessel.version(code)
+        private val kopf = kennung(version) + ByteArray(16).also(zufall::nextBytes)
+        private val key = schluessel(code, version, kopf)
         private var nummer = 0
         private var fertig = false
         init { aus.write(kopf) }
@@ -74,12 +70,15 @@ internal object SicherungFormat {
 
     class Leser(eingabe: InputStream, code: String) {
         private val ein = DataInputStream(eingabe)
-        private val key = schluessel(code)
-        private val kopf = ByteArray(kennung.size + 16).also(ein::readFully)
+        private val kopf = ByteArray(KENNUNGSLAENGE + 16).also(ein::readFully)
+        private val key: SecretKeySpec
         private var nummer = 0
         private var fertig = false
         init {
-            if (!kopf.copyOf(kennung.size).contentEquals(kennung)) throw Fehler(Problem.DATEIFORMAT)
+            val version = (1..2).firstOrNull {
+                kopf.copyOf(KENNUNGSLAENGE).contentEquals(kennung(it))
+            } ?: throw Fehler(Problem.DATEIFORMAT)
+            key = schluessel(code, version, kopf)
         }
 
         fun lesen(erwartet: Int): ByteArray {

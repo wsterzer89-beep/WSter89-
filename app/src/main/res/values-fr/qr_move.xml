@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="qr_move">Changer d’appareil</string>
-    <string name="qr_prototype">Test de connexion sur un Wi-Fi privé. Seules des données de test sont transférées.</string>
+    <string name="qr_prototype">Transfère tes archives par Wi-Fi privé. Les anciennes archives sont conservées.</string>
     <string name="qr_old">Ancien téléphone</string>
     <string name="qr_new">Nouveau téléphone</string>
     <string name="qr_scan">Scanner le code QR de l’ancien téléphone</string>
@@ -10,7 +10,25 @@
     <string name="qr_show">Scanne ce code avec le nouveau téléphone. Il expire dans deux minutes.</string>
     <string name="qr_compare">Code de comparaison : %1$s\nConfirme uniquement si les deux téléphones affichent le même code.</string>
     <string name="qr_confirm">Confirmer la connexion</string>
-    <string name="qr_transfer">Attente de la confirmation et transfert des données de test…</string>
-    <string name="qr_success">Test de connexion réussi. Toutes les données de test ont été vérifiées.</string>
-    <string name="qr_failed">Échec du test de connexion. Vérifie le Wi-Fi privé et recommence sur les deux téléphones avec un nouveau code QR.</string>
+    <string name="qr_transfer">Attente de confirmation…</string>
+    <string name="qr_success">Archives transférées. Associe à nouveau les appareils familiaux si nécessaire. L’ancien téléphone peut rester associé.</string>
+    <string name="qr_failed">Transfert interrompu. Vérifie le Wi-Fi, l’espace libre et si les archives ont été importées avant de générer un nouveau code.</string>
+    <string name="qr_family_blocked">Supprime d’abord les associations familiales confirmées sur l’appareil cible pour protéger les nouveaux documents.</string>
+    <string name="qr_low_battery">Recharge le téléphone avant le transfert.</string>
+    <string name="qr_low_space">Espace libre insuffisant sur l’appareil cible.</string>
+    <string name="qr_prepare">Appareils connectés. Préparation des archives…</string>
+    <string name="qr_verify">Attente de la vérification et de la validation sur l’appareil cible…</string>
+    <string name="qr_progress">%1$d / %2$d documents · %3$s · %4$d %%</string>
+    <string name="qr_preview">Nouveaux : %1$d documents, %2$d dossiers. Déjà présents : %3$d documents. Ajouts OCR prévus : %4$d. Les titres, notes et associations existants sont conservés.</string>
+    <string name="qr_setup">Configurer les archives</string>
+    <string name="qr_setup_empty">Créer de nouvelles archives</string>
+    <string name="qr_setup_move">Importer les archives de l’ancien téléphone</string>
+    <string name="qr_key_options">Options de la clé</string>
+    <string name="qr_key_show">Afficher la clé en code QR</string>
+    <string name="qr_key_save">Enregistrer le fichier de clé</string>
+    <string name="qr_key_saved">Fichier de clé enregistré.</string>
+    <string name="qr_key_open">Choisir le fichier de clé</string>
+    <string name="qr_key_scan">Scanner le code QR de la clé</string>
+    <string name="qr_key_invalid">Impossible de lire la clé. Vérifie son type et son contenu.</string>
+    <string name="qr_key_warning">Ce code QR contient la clé de récupération confidentielle. Conserve-la séparément de la sauvegarde.</string>
 </resources>
