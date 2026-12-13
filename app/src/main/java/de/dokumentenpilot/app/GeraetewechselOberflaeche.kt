@@ -372,9 +372,9 @@ internal class GeraetewechselOberflaeche(
                     einladung, erlaubnis, { code ->
                         app.runOnUiThread { dialogZeigen(s, R.string.qr_compare, code = code) }
                         s.bestaetigung.get(120, TimeUnit.SECONDS)
-                    }, ::aktiv, {}, { quelle, ein, aus ->
+                    }, ::aktiv) { quelle, ein, aus ->
                         archivAustauschen(s, quelle, ein, aus, sprache, ::aktiv)
-                    })
+                    }
             }.isSuccess
             app.runOnUiThread {
                 if (sitzung === s) {
@@ -403,6 +403,16 @@ internal class GeraetewechselOberflaeche(
         }
         aktiv()
         status(R.string.qr_prepare)
+        var erledigt = 0
+        var insgesamt = 0
+        var zuletzt = 0L
+        fun bytesFortschritt(bytes: Long) {
+            val jetzt = SystemClock.elapsedRealtime()
+            if (insgesamt > 0 && jetzt - zuletzt >= 300) {
+                zuletzt = jetzt
+                fortschritt(erledigt, insgesamt, bytes)
+            }
+        }
         if (quelle) {
             aus.writeLong(archiv.transferPlatzbedarf())
             aus.flush()
@@ -410,9 +420,11 @@ internal class GeraetewechselOberflaeche(
             val schluessel = SicherungFormat.neuerSchluessel()
             aus.writeUTF(schluessel)
             aus.flush()
-            val strom = GeraetewechselDaten.Ausgabe(aus) { aktiv() }
+            val strom = GeraetewechselDaten.Ausgabe(aus) { bytes -> aktiv(); bytesFortschritt(bytes) }
             archiv.sichern(strom, schluessel, sprache) { n, gesamt ->
                 aktiv()
+                erledigt = n
+                insgesamt = gesamt
                 fortschritt(n, gesamt, strom.bytes)
             }
             strom.abschliessen()
@@ -431,11 +443,14 @@ internal class GeraetewechselOberflaeche(
             // The producer sends a fixed-size URL-safe Base64 key within the pinned TLS session.
             val schluessel = ein.readUTF()
             require(schluessel.length == 43 && schluessel.matches(Regex("[A-Za-z0-9_-]{43}")))
-            val strom = GeraetewechselDaten.Eingabe(ein) {
+            val strom = GeraetewechselDaten.Eingabe(ein) { bytes ->
                 aktiv()
                 check(app.cacheDir.usableSpace >= RESERVE)
+                bytesFortschritt(bytes)
             }
             archiv.vorbereiten(strom, schluessel, geraetewechsel = true, empfangen = { n, gesamt ->
+                erledigt = n
+                insgesamt = gesamt
                 fortschritt(n, gesamt, strom.bytes)
             }) { _, _ -> aktiv() }.use { plan ->
                 aktiv()

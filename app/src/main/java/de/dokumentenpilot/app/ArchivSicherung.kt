@@ -174,7 +174,7 @@ internal class ArchivSicherung(
         require(kategorienListe.none { it.isBlank() || '\n' in it || '\r' in it })
         val mappenListe = mappen.lesen(meta.getJSONArray("mappen").toString())
         val ocrStand = meta.optJSONObject("ocrEinstellungen")?.also(::ocrPruefen)
-        val sprache = if (geraetewechsel && vorher.isEmpty())
+        val sprache = if (geraetewechsel && vorher.isEmpty() && mappen.laden().isEmpty())
             meta.optString("transferSprache").takeIf { it in SPRACHEN } else null
         val ablage = File(context.cacheDir, "sicherung-import-${UUID.randomUUID()}")
         check(ablage.mkdir())
@@ -260,7 +260,11 @@ internal class ArchivSicherung(
         check(ids.none { File(ordner(), it).exists() || OcrHintergrundDienst.ocrDatei(context, it).exists() })
         val ocrUebernehmen = plan.vorher.isEmpty() && bisherigeMappen.isEmpty() && plan.ocrEinstellungen != null
         val ergaenzungen = plan.ocrErgaenzungen.filterNot(::ocrDateienVorhanden)
-        val daten = JSONObject().put("ocrErgaenzungen", JSONArray(ergaenzungen))
+        val ocrHashes = JSONObject()
+        ergaenzungen.forEach { id ->
+            ocrHashes.put(id, verschluesselterHash(File(plan.ablage, "$id.ocr")))
+        }
+        val daten = JSONObject().put("ocrErgaenzungen", ocrHashes)
             .put("mappen", mappen.kodieren(bisherigeMappen))
             .put("ocrEinstellungen", if (ocrUebernehmen) ocrEinstellungen() else JSONObject.NULL)
             .put("kategorien", alteKategorien ?: JSONObject.NULL).put("neu", JSONArray(ids))
@@ -315,9 +319,14 @@ internal class ArchivSicherung(
         val daten = try { JSONObject(klar.toString(Charsets.UTF_8)) } finally { klar.fill(0) }
         val ids = daten.getJSONArray("neu").texte()
         require(ids.all { FamilienArchivAustausch.gueltig(it) })
-        val ergaenzungen = daten.optJSONArray("ocrErgaenzungen")?.texte().orEmpty()
-        require(ergaenzungen.all { FamilienArchivAustausch.gueltig(it) })
-        ergaenzungen.forEach { AtomicFile(OcrHintergrundDienst.ocrDatei(context, it)).delete() }
+        daten.optJSONObject("ocrErgaenzungen")?.let { ergaenzungen ->
+            for (id in ergaenzungen.keys()) {
+                require(FamilienArchivAustausch.gueltig(id))
+                val datei = OcrHintergrundDienst.ocrDatei(context, id)
+                if (datei.isFile && verschluesselterHash(datei) == ergaenzungen.getString(id))
+                    AtomicFile(datei).delete()
+            }
+        }
         val eintraege = daten.getJSONArray("index")
         // Free the space held by the failed import before replaying the old metadata.
         ids.forEach {
@@ -343,6 +352,19 @@ internal class ArchivSicherung(
             it.isDirectory && it.name.matches(Regex("sicherung-import-[0-9a-f-]{36}")) &&
                 System.currentTimeMillis() - it.lastModified() >= 24 * 60 * 60 * 1000L
         }?.forEach { it.deleteRecursively() }
+    }
+
+    private fun verschluesselterHash(datei: File): String {
+        val hash = java.security.MessageDigest.getInstance("SHA-256")
+        datei.inputStream().use { ein ->
+            val puffer = ByteArray(64 * 1024)
+            while (true) {
+                val n = ein.read(puffer)
+                if (n < 0) break
+                hash.update(puffer, 0, n)
+            }
+        }
+        return java.util.Base64.getEncoder().encodeToString(hash.digest())
     }
 
     private fun ablegen(datei: File, daten: ByteArray) {

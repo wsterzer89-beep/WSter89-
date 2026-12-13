@@ -4,8 +4,6 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.io.DataInputStream
 import java.io.DataOutputStream
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.Executors
@@ -76,16 +74,16 @@ class GeraetewechselProtokollTest {
     private fun austausch(socket: Socket, e: GeraetewechselProtokoll.Einladung,
                           a: GeraetewechselProtokoll.Autorisierung?, ok: Boolean, codes: MutableCollection<String>) {
         GeraetewechselProtokoll.austausch(DataInputStream(socket.inputStream), DataOutputStream(socket.outputStream),
-            e, a, { codes.add(it); ok }, {}, {})
-    }
-
-    @Test fun abbruchUndBeschaedigteDatenErhaltenKeineQuittung() {
-        for (eingabe in listOf(ByteArray(0), ByteArray(GeraetewechselProtokoll.BYTES + 32))) {
-            val aus = ByteArrayOutputStream()
-            assertTrue(runCatching {
-                GeraetewechselProtokoll.empfangen(DataInputStream(ByteArrayInputStream(eingabe)), DataOutputStream(aus), {}, {})
-            }.isFailure)
-            assertEquals(0, aus.size())
-        }
+            e, a, { codes.add(it); ok }, {}) { quelle, ein, aus ->
+                if (quelle) {
+                    aus.writeInt(4711)
+                    aus.flush()
+                    check(ein.readUnsignedByte() == 1)
+                } else {
+                    check(ein.readInt() == 4711)
+                    aus.writeByte(1)
+                    aus.flush()
+                }
+            }
     }
 }

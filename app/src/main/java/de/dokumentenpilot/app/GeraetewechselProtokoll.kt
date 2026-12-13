@@ -12,8 +12,6 @@ import javax.net.ssl.SSLContext
 internal object GeraetewechselProtokoll {
     private const val VERSION = "DPQR2"
     const val GUELTIG_MS = 120_000L
-    const val BYTES = 1024 * 1024
-    private const val BLOCK = 16 * 1024
     private val zufall = SecureRandom()
 
     data class Einladung(val id: String, val transport: FamilienTestEinladungFormat.Einladung) {
@@ -57,8 +55,7 @@ internal object GeraetewechselProtokoll {
     fun austausch(
         ein: DataInputStream, aus: DataOutputStream, einladung: Einladung,
         autorisierung: Autorisierung?, bestaetigen: (String) -> Boolean,
-        aktiv: () -> Unit, fortschritt: (Int) -> Unit,
-        daten: ((Boolean, DataInputStream, DataOutputStream) -> Unit)? = null
+        aktiv: () -> Unit, daten: (Boolean, DataInputStream, DataOutputStream) -> Unit
     ) {
         val quelle = autorisierung != null
         check(autorisierung?.offen() != false)
@@ -92,46 +89,13 @@ internal object GeraetewechselProtokoll {
                 check(autorisierung.verbrauchen(zugestimmt, peer))
                 aus.writeByte(1)
                 aus.flush()
-                if (daten == null) schreiben(aus, ein, aktiv, fortschritt)
-                else daten(true, ein, aus)
+                daten(true, ein, aus)
             } else {
                 check(ein.readUnsignedByte() == 1)
-                if (daten == null) empfangen(ein, aus, aktiv, fortschritt)
-                else daten(false, ein, aus)
+                daten(false, ein, aus)
             }
         } finally {
             geheimnis.fill(0)
         }
-    }
-
-    private fun testblock(index: Int) = ByteArray(BLOCK) { ((it * 31 + index) and 255).toByte() }
-    private fun schreiben(aus: DataOutputStream, ein: DataInputStream, aktiv: () -> Unit, fortschritt: (Int) -> Unit) {
-        val hash = MessageDigest.getInstance("SHA-256")
-        repeat(BYTES / BLOCK) { index ->
-            aktiv()
-            val daten = testblock(index)
-            aus.write(daten)
-            hash.update(daten)
-            fortschritt((index + 1) * BLOCK)
-        }
-        aus.write(hash.digest())
-        aus.flush()
-        check(ein.readUnsignedByte() == 1)
-    }
-
-    internal fun empfangen(ein: DataInputStream, aus: DataOutputStream, aktiv: () -> Unit, fortschritt: (Int) -> Unit) {
-        val hash = MessageDigest.getInstance("SHA-256")
-        val daten = ByteArray(BLOCK)
-        repeat(BYTES / BLOCK) { index ->
-            aktiv()
-            ein.readFully(daten)
-            check(MessageDigest.isEqual(daten, testblock(index)))
-            hash.update(daten)
-            fortschritt((index + 1) * BLOCK)
-        }
-        check(MessageDigest.isEqual(ByteArray(32).also(ein::readFully), hash.digest()))
-        aktiv()
-        aus.writeByte(1)
-        aus.flush()
     }
 }
