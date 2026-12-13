@@ -39,8 +39,10 @@ internal object FamilienTestProtokoll {
             val lizenzAktiv = lizenz?.let { it(input, output, fingerprint) ?: return false } ?: { true }
             phase("TRUST")
             if ((if (weitereAufnahme) vertrauen?.aufnahmeStatus(fingerprint) else vertrauen?.status(fingerprint)) == FamilienGeraeteVertrauen.Status.ABGELEHNT) return false
-            phase("CONFIRM")
-            if (!bestaetigen(lokaleIdentitaet.fingerprint, fingerprint) || input.readUnsignedByte() != OK || !sitzung.bestaetigen()) return false
+            phase("CONFIRM-LOCAL")
+            if (!bestaetigen(lokaleIdentitaet.fingerprint, fingerprint)) return false
+            phase("CONFIRM-REMOTE")
+            if (input.readUnsignedByte() != OK || !sitzung.bestaetigen()) return false
             if (!erlaubt(fingerprint)) return false
             output.writeByte(OK)
             output.flush()
@@ -64,6 +66,7 @@ internal object FamilienTestProtokoll {
                 else vertrauen?.bestaetigen(fingerprint)) == false) return false
             output.writeByte(OK)
             output.flush()
+            phase("FINISH")
             if (!archivAustauschen(input, output, fingerprint, true, archiv, vertrauen, { aktiv() && lizenzAktiv() }) { peer.soTimeout = it }) return false
             return aktiv() &&
                 vertrauen?.status(fingerprint) != FamilienGeraeteVertrauen.Status.ABGELEHNT
@@ -97,8 +100,9 @@ internal object FamilienTestProtokoll {
             val lizenzAktiv = lizenz?.let { it(input, output, fingerprint) ?: return null } ?: { true }
             phase("TRUST")
             if ((if (weitereAufnahme) vertrauen?.aufnahmeStatus(fingerprint) else vertrauen?.status(fingerprint)) == FamilienGeraeteVertrauen.Status.ABGELEHNT) return null
-            phase("CONFIRM")
+            phase("CONFIRM-LOCAL")
             if (!bestaetigen(lokaleIdentitaet.fingerprint, fingerprint)) return null
+            phase("CONFIRM-REMOTE")
             output.writeByte(OK)
             output.flush()
             if (input.readUnsignedByte() != OK) return null
@@ -125,6 +129,7 @@ internal object FamilienTestProtokoll {
             phase("SAVE")
             if ((if (weitereAufnahme) vertrauen?.weiteresGeraetBestaetigen(fingerprint)
                 else vertrauen?.bestaetigen(fingerprint)) == false) return null
+            phase("FINISH")
             if (!archivAustauschen(input, output, fingerprint, false, archiv, vertrauen, { aktiv() && lizenzAktiv() }) { peer.soTimeout = it }) return null
             return (if (liste.isEmpty()) text else text + "\n\nFreigegebene Testdokumente:\n" + liste.joinToString("\n")).takeIf { aktiv() && vertrauen?.status(fingerprint) != FamilienGeraeteVertrauen.Status.ABGELEHNT }
         } finally { peer.close() }
