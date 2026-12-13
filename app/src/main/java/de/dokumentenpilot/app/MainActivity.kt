@@ -291,18 +291,45 @@ class MainActivity : Activity() {
         familienPilot = null
     }
 
-    private fun familienAktivierungAnzeigen() {
+    private fun familienAktivierungAnzeigen(code: String? = null) {
         val antwort = familienAktivierung ?: return
         val pilot = familienPilot ?: return
-        if (!entsperrt || !appImVordergrund || antwort.isDone) return
+        if (!entsperrt || !appImVordergrund || antwort.isDone || familienDialog?.isShowing == true) return
         if (!pilot.aktiv()) { familienAbbrechen(); meldung("Einladung abgelaufen oder WLAN gewechselt. Bitte neu erstellen."); return }
-        familienDialog = AlertDialog.Builder(this)
-            .setTitle("Testverbindung aktivieren")
-            .setMessage("Der Link wurde vorbereitet. Aktiviere jetzt die Verbindung und bleibe in DokumentenPilot. Erst danach soll das andere Gerät die Einladung annehmen.")
-            .setPositiveButton("Aktivieren") { _, _ -> antwort.complete(entsperrt && appImVordergrund && pilot.aktiv()) }
+        val builder = AlertDialog.Builder(this)
+            .setTitle(R.string.family_create_invite)
+            .setMessage(R.string.family_pair_keep_open)
+            .setPositiveButton(R.string.family_pair_activate) { _, _ ->
+                antwort.complete(entsperrt && appImVordergrund && pilot.aktiv())
+            }
             .setNegativeButton(android.R.string.cancel) { _, _ -> antwort.complete(false) }
             .setOnDismissListener { antwort.complete(false) }
-            .sitzungDialogAnzeigen()
+        if (code != null) {
+            val kopieren = Button(this).apply {
+                setText(R.string.family_pair_copy)
+                setOnClickListener {
+                    val clip = android.content.ClipData.newPlainText(getString(R.string.family_create_invite), FamilienTestLink.erstellen(code))
+                    clip.description.extras = android.os.PersistableBundle().apply {
+                        putBoolean("android.content.extra.IS_SENSITIVE", true)
+                    }
+                    getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
+                }
+            }
+            builder.setView(kopieren)
+            builder.setNeutralButton(R.string.family_pair_share, null)
+        }
+        familienDialog = builder.sitzungDialogAnzeigen().apply {
+            if (code != null) getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                familienTeilen = true
+                try { startActivity(FamilienTestLink.teilen(code)) }
+                catch (_: Exception) { familienTeilen = false }
+            }
+        }
+    }
+
+    private fun familienKopplungsfehler(pilot: FamilienTestPilot, fehler: Throwable?): String {
+        val grund = if (fehler == null) "" else " / " + fehler.javaClass.simpleName
+        return getString(R.string.family_pair_failed, pilot.kopplungsphase + grund)
     }
 
     private fun familienBestaetigen(pilot: FamilienTestPilot, lokal: String, partner: String): Boolean {
@@ -375,13 +402,14 @@ class MainActivity : Activity() {
         familienPilot = pilot
         Thread {
             val vorschauen = mutableListOf<android.graphics.Bitmap>()
-            val ergebnis = runCatching {
+            val austausch = runCatching {
                 pilot.wlanUeberwachen(getSystemService(android.net.ConnectivityManager::class.java))
                 pilot.beitreten(code, pdfEmpfangen = { _, bytes ->
                     familienPdfRendern(bytes, vorschauen)
                 }, weitereAufnahme = weitereAufnahme
                 ) { lokal, partner -> familienBestaetigen(pilot, lokal, partner) }
-            }.getOrNull()
+            }
+            val ergebnis = austausch.getOrNull()
             runOnUiThread {
                 if (familienPilot === pilot) {
                     familienAbbrechen()
@@ -390,7 +418,7 @@ class MainActivity : Activity() {
                         familienPdfAnzeigen(vorschauen)
                         return@runOnUiThread
                     }
-                    if (entsperrt && appImVordergrund) meldung(if (ergebnis != null) "Einladung angenommen. Beide Geräte haben zugestimmt. Testdokument empfangen. Die Geräteidentität ist lokal gespeichert; die Sitzung ist beendet.\n\n$ergebnis" else "Testaustausch nicht abgeschlossen. Eine lokale Bestätigung kann bereits gespeichert sein. Prüfe das WLAN und erstelle bei Bedarf eine neue Einladung.")
+                    if (entsperrt && appImVordergrund) meldung(if (ergebnis != null) "Einladung angenommen. Beide Geräte haben zugestimmt. Testdokument empfangen. Die Geräteidentität ist lokal gespeichert; die Sitzung ist beendet.\n\n$ergebnis" else familienKopplungsfehler(pilot, austausch.exceptionOrNull()))
                 }
                 vorschauen.forEach { it.recycle() }
                 vorschauen.clear()
@@ -952,7 +980,7 @@ class MainActivity : Activity() {
         val dialog = AlertDialog.Builder(this)
             .setTitle("Familieneinladung erhalten")
             .setMessage("Nur im selben WLAN. Bei weiteren Familiengeräten auf beiden Seiten die Aufnahme bestätigen.")
-            .setPositiveButton("Archiv verbinden") { _, _ -> familienBeitreten(code) }
+            .setPositiveButton("Archiv verbinden") { _, _ -> familienBeitreten(code, weitereAufnahme = FamilienGeraeteVertrauen(this).bestaetigtePeers().isNotEmpty()) }
             .setNeutralButton("Weiteres Gerät aufnehmen") { _, _ ->
                 familienBeitreten(code, weitereAufnahme = true)
             }
@@ -4668,14 +4696,12 @@ class MainActivity : Activity() {
         familienAktivierung = aktivierung
         Thread {
             val vorschauen = mutableListOf<android.graphics.Bitmap>()
-            val erfolg = runCatching {
+            val austausch = runCatching {
                 pilot.wlanUeberwachen(cm)
                 pilot.einladen(adresse, { code ->
                     runOnUiThread {
                         if (familienPilot === pilot && pilot.aktiv() && entsperrt && appImVordergrund) {
-                            familienTeilen = true
-                            try { startActivity(FamilienTestLink.teilen(code)) }
-                            catch (_: Exception) { familienAbbrechen() }
+                            familienAktivierungAnzeigen(code)
                         } else pilot.close()
                     }
                 }, aktivieren = {
@@ -4683,7 +4709,8 @@ class MainActivity : Activity() {
                     catch (_: Exception) { false }
                 }, pdfEmpfangen = { _, bytes -> familienPdfRendern(bytes, vorschauen) }, weitereAufnahme = weitereAufnahme
                 ) { lokal, partner -> familienBestaetigen(pilot, lokal, partner) }
-            }.getOrDefault(false)
+            }
+            val erfolg = austausch.getOrDefault(false)
             runOnUiThread {
                 if (familienPilot === pilot) {
                     familienAbbrechen()
@@ -4692,7 +4719,7 @@ class MainActivity : Activity() {
                         familienPdfAnzeigen(vorschauen)
                         return@runOnUiThread
                     }
-                    if (entsperrt && appImVordergrund) meldung(if (erfolg) "Beide Geräte haben zugestimmt. Testdokument gesendet und Empfang vom Partner bestätigt. Die Geräteidentität ist lokal gespeichert; die Sitzung ist beendet." else "Testaustausch nicht abgeschlossen. Prüfe den Kopplungsstatus in Meine Familie.")
+                    if (entsperrt && appImVordergrund) meldung(if (erfolg) "Beide Geräte haben zugestimmt. Testdokument gesendet und Empfang vom Partner bestätigt. Die Geräteidentität ist lokal gespeichert; die Sitzung ist beendet." else familienKopplungsfehler(pilot, austausch.exceptionOrNull()))
                 }
                 vorschauen.forEach { it.recycle() }
                 vorschauen.clear()

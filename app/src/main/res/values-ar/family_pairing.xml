@@ -1,0 +1,7 @@
+<resources>
+    <string name="family_pair_copy">نسخ الدعوة</string>
+    <string name="family_pair_share">مشاركة الدعوة</string>
+    <string name="family_pair_activate">تفعيل</string>
+    <string name="family_pair_keep_open">انسخ الدعوة أو شاركها. فعّل الاتصال واترك DokumentenPilot مفتوحًا على هذا الجهاز. ثم اقبل الدعوة على الجهاز الآخر.</string>
+    <string name="family_pair_failed">لم يكتمل الاقتران (%1$s). أنشئ دعوة جديدة للمحاولة مرة أخرى.</string>
+</resources>

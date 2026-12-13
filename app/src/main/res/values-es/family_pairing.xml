@@ -1,0 +1,7 @@
+<resources>
+    <string name="family_pair_copy">Copiar invitación</string>
+    <string name="family_pair_share">Compartir invitación</string>
+    <string name="family_pair_activate">Activar</string>
+    <string name="family_pair_keep_open">Copia o comparte la invitación. Activa la conexión y mantén DokumentenPilot abierto en este dispositivo. Acepta la invitación en el otro dispositivo.</string>
+    <string name="family_pair_failed">El emparejamiento no se completó (%1$s). Crea una invitación nueva para volver a intentarlo.</string>
+</resources>

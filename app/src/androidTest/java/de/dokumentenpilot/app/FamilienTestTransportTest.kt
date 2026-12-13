@@ -52,6 +52,9 @@ class FamilienTestTransportTest {
     @Test fun ungueltigerTestaustauschSpeichertKeineNeueKopplung() =
         vertrauensTransfer(false, false, neu = true, ids = setOf("ungueltig"))
 
+    @Test fun erneuteEinladungErgaenztEinseitigeAltbestaetigung() =
+        vertrauensTransfer(false, false, neu = true, altbestaetigung = true)
+
     @Test fun nurFreigegebeneKennungenEmpfangen() = vertrauensTransfer(false, false, ids = setOf("demo-1"))
 
     @Test fun beideTestinhalteEmpfangen() = vertrauensTransfer(false, false, ids = setOf("demo-1", "demo-2"))
@@ -78,7 +81,7 @@ class FamilienTestTransportTest {
     @Test fun pdfEinreichungImPartnerArchiv() =
         vertrauensTransfer(false, false, archivtest = true, archivEinreichen = true)
 
-    private fun vertrauensTransfer(widerrufen: Boolean, fremd: Boolean, neu: Boolean = false, zustimmung: Boolean = true, ids: Set<String> = emptySet(), rueckIds: Set<String> = emptySet(), weitereAufnahme: Boolean = false, archivtest: Boolean = false, archivUmbenennen: Boolean = false, archivVerschieben: Boolean = false, archivLoeschen: Boolean = false, archivEinreichen: Boolean = false) {
+    private fun vertrauensTransfer(widerrufen: Boolean, fremd: Boolean, neu: Boolean = false, zustimmung: Boolean = true, ids: Set<String> = emptySet(), rueckIds: Set<String> = emptySet(), weitereAufnahme: Boolean = false, archivtest: Boolean = false, archivUmbenennen: Boolean = false, archivVerschieben: Boolean = false, archivLoeschen: Boolean = false, archivEinreichen: Boolean = false, altbestaetigung: Boolean = false) {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val prefs = context.getSharedPreferences("familien_geraete_vertrauen_instrumentation", android.content.Context.MODE_PRIVATE)
         assertTrue("Isolierte Testeinstellungen konnten nicht geleert werden", prefs.edit().clear().commit())
@@ -88,6 +91,7 @@ class FamilienTestTransportTest {
         val receiverPrefs = context.getSharedPreferences("familien_geraete_empfaenger_instrumentation", android.content.Context.MODE_PRIVATE)
         assertTrue(receiverPrefs.edit().clear().commit())
         val receiverTrust = FamilienGeraeteVertrauen.nurTest(receiverPrefs)
+        if (altbestaetigung) assertTrue(receiverTrust.bestaetigen(senderKey.fingerprint))
         if (!neu) assertTrue(trust.bestaetigen(if (fremd) FamilienGeraeteIdentitaet.nurTransporttest().fingerprint else receiverKey.fingerprint))
         if (widerrufen) assertTrue(trust.widerrufen())
         val ip = java.util.Collections.list(NetworkInterface.getNetworkInterfaces())

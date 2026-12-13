@@ -1,0 +1,7 @@
+<resources>
+    <string name="family_pair_copy">Einladung kopieren</string>
+    <string name="family_pair_share">Einladung teilen</string>
+    <string name="family_pair_activate">Aktivieren</string>
+    <string name="family_pair_keep_open">Kopiere oder teile die Einladung. Aktiviere die Verbindung und lass DokumentenPilot auf diesem Gerät offen. Nimm dann die Einladung auf dem anderen Gerät an.</string>
+    <string name="family_pair_failed">Die Kopplung wurde nicht abgeschlossen (%1$s). Erstelle für einen erneuten Versuch eine neue Einladung.</string>
+</resources>

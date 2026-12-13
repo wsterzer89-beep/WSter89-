@@ -1,0 +1,7 @@
+<resources>
+    <string name="family_pair_copy">Copier l’invitation</string>
+    <string name="family_pair_share">Partager l’invitation</string>
+    <string name="family_pair_activate">Activer</string>
+    <string name="family_pair_keep_open">Copiez ou partagez l’invitation. Activez la connexion et laissez DokumentenPilot ouvert sur cet appareil. Acceptez ensuite l’invitation sur l’autre appareil.</string>
+    <string name="family_pair_failed">L’association a échoué (%1$s). Créez une nouvelle invitation pour réessayer.</string>
+</resources>

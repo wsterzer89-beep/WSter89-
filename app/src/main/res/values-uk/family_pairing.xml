@@ -1,0 +1,7 @@
+<resources>
+    <string name="family_pair_copy">Копіювати запрошення</string>
+    <string name="family_pair_share">Поділитися запрошенням</string>
+    <string name="family_pair_activate">Активувати</string>
+    <string name="family_pair_keep_open">Скопіюйте запрошення або поділіться ним. Активуйте з’єднання та залиште DokumentenPilot відкритим на цьому пристрої. Потім прийміть запрошення на іншому пристрої.</string>
+    <string name="family_pair_failed">Сполучення не завершилося (%1$s). Створіть нове запрошення, щоб повторити спробу.</string>
+</resources>

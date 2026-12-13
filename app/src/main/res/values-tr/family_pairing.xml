@@ -1,0 +1,7 @@
+<resources>
+    <string name="family_pair_copy">Daveti kopyala</string>
+    <string name="family_pair_share">Daveti paylaş</string>
+    <string name="family_pair_activate">Etkinleştir</string>
+    <string name="family_pair_keep_open">Daveti kopyalayın veya paylaşın. Bağlantıyı etkinleştirin ve DokumentenPilot uygulamasını bu cihazda açık tutun. Ardından diğer cihazda daveti kabul edin.</string>
+    <string name="family_pair_failed">Eşleştirme tamamlanmadı (%1$s). Tekrar denemek için yeni bir davet oluşturun.</string>
+</resources>

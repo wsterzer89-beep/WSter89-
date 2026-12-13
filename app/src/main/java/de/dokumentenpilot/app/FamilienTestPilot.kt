@@ -7,6 +7,8 @@ import java.util.Base64
 /** Worker-thread controller for synthetic pilot only. Close on UI cancellation or lock. */
 internal class FamilienTestPilot(context: android.content.Context, private val listenerDauerMinuten: Long = 10) : AutoCloseable {
     private val app = context.applicationContext
+    @Volatile var kopplungsphase = "WLAN"
+        private set
     @Volatile private var bindung: FamilienTestWlan.Bindung? = null
     private fun wlan(): FamilienTestWlan.Bindung = checkNotNull(bindung).also { it.pruefen() }
     private val freigaben = FamilienGeraeteFreigaben(context)
@@ -28,6 +30,7 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
             check(!DemoProfil.aktiv && FamilienLizenz.erlaubt(app))
             val netz = wlan()
             check(adresse == netz.ip)
+            kopplungsphase = "TLS-CERT"
             val identitaet = scope.registrieren(FamilienTestIdentitaet.erstellen())
             val server = scope.registrieren(FamilienTestServer(identitaet, netz))
             val token = sitzung.einladungsToken() ?: return false
@@ -36,13 +39,15 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
                     adresse, server.port, Base64.getUrlEncoder().withoutPadding().encodeToString(token),
                     identitaet.fingerprint))
             } finally { token.fill(0) }
+            kopplungsphase = "INVITE"
             anzeigen(code)
             if (!aktivieren() || !aktiv()) return false
             while (aktiv()) {
-                val peer = try { server.annehmen(scope) } catch (_: SocketTimeoutException) { continue }
+                kopplungsphase = "WAIT-TCP"
+                val peer = try { server.annehmen(scope) { kopplungsphase = "TLS" } } catch (_: SocketTimeoutException) { continue }
                 netz.pruefen()
                 server.close()
-                return FamilienTestProtokoll.senden(peer, sitzung, ::aktiv, vertrauen, freigegebeneIds = { fingerprint -> freigaben.sichtbareTestdokumente(fingerprint).map { it.id }.toSet() }, pdfEmpfangen = pdfEmpfangen, weitereAufnahme = weitereAufnahme, archiv = archiv, lizenz = FamilienLizenz.fuerVerbindung(app)) { lokal, partner -> aktiv() && bestaetigen(lokal, partner) && aktiv() }
+                return FamilienTestProtokoll.senden(peer, sitzung, ::aktiv, vertrauen, freigegebeneIds = { fingerprint -> freigaben.sichtbareTestdokumente(fingerprint).map { it.id }.toSet() }, pdfEmpfangen = pdfEmpfangen, weitereAufnahme = weitereAufnahme, archiv = archiv, lizenz = FamilienLizenz.fuerVerbindung(app), phase = { kopplungsphase = it }) { lokal, partner -> aktiv() && bestaetigen(lokal, partner) && aktiv() }
             }
             return false
         } finally { close() }
@@ -53,8 +58,9 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
             check(!DemoProfil.aktiv && FamilienLizenz.erlaubt(app))
             val einladung = FamilienTestEinladungFormat.lesen(code) ?: return null
             if (!scope.aktiv()) return null
-            val peer = FamilienTestVerbindung.verbinden(einladung, scope, wlan())
-            return FamilienTestProtokoll.empfangen(peer, einladung, ::aktiv, vertrauen, pdfEmpfangen = pdfEmpfangen, freigegebeneIds = { fingerprint -> freigaben.sichtbareTestdokumente(fingerprint).map { it.id }.toSet() }, weitereAufnahme = weitereAufnahme, archiv = archiv, lizenz = FamilienLizenz.fuerVerbindung(app)) { lokal, partner -> aktiv() && bestaetigen(lokal, partner) && aktiv() }
+            val netz = wlan()
+            val peer = FamilienTestVerbindung.verbinden(einladung, scope, netz) { kopplungsphase = it }
+            return FamilienTestProtokoll.empfangen(peer, einladung, ::aktiv, vertrauen, pdfEmpfangen = pdfEmpfangen, freigegebeneIds = { fingerprint -> freigaben.sichtbareTestdokumente(fingerprint).map { it.id }.toSet() }, weitereAufnahme = weitereAufnahme, archiv = archiv, lizenz = FamilienLizenz.fuerVerbindung(app), phase = { kopplungsphase = it }) { lokal, partner -> aktiv() && bestaetigen(lokal, partner) && aktiv() }
                 ?.takeIf { aktiv() }
         } finally { close() }
     }

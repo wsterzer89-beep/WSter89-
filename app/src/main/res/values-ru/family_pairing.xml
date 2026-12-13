@@ -1,0 +1,7 @@
+<resources>
+    <string name="family_pair_copy">Копировать приглашение</string>
+    <string name="family_pair_share">Поделиться приглашением</string>
+    <string name="family_pair_activate">Активировать</string>
+    <string name="family_pair_keep_open">Скопируйте приглашение или поделитесь им. Активируйте подключение и оставьте DokumentenPilot открытым на этом устройстве. Затем примите приглашение на другом устройстве.</string>
+    <string name="family_pair_failed">Сопряжение не завершилось (%1$s). Чтобы повторить попытку, создайте новое приглашение.</string>
+</resources>
