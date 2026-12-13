@@ -4,4 +4,6 @@
     <string name="family_pair_activate">Aktywuj</string>
     <string name="family_pair_keep_open">Skopiuj lub udostępnij zaproszenie. Aktywuj połączenie i pozostaw DokumentenPilot otwarty na tym urządzeniu. Następnie zaakceptuj zaproszenie na drugim urządzeniu.</string>
     <string name="family_pair_failed">Parowanie nie zostało zakończone (%1$s). Aby spróbować ponownie, utwórz nowe zaproszenie.</string>
+    <string name="family_pair_listening">Zaproszenie oczekuje na połączenie (WAIT-TCP).</string>
+    <string name="family_pair_status">Zaproszenie (%1$s)</string>
 </resources>

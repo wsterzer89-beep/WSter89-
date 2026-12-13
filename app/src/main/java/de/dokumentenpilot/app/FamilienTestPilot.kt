@@ -25,7 +25,11 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
         scope.registrieren(AutoCloseable { sitzung.beenden() })
     }
 
-    fun einladen(adresse: String, anzeigen: (String) -> Unit, aktivieren: () -> Boolean = { true }, pdfEmpfangen: ((String, ByteArray) -> Unit)? = null, weitereAufnahme: Boolean = false, archiv: FamilienArchivAustausch? = null, bestaetigen: (String, String) -> Boolean): Boolean {
+    fun einladen(adresse: String, anzeigen: (String) -> Unit, aktivieren: () -> Boolean = { true }, pdfEmpfangen: ((String, ByteArray) -> Unit)? = null, weitereAufnahme: Boolean = false, archiv: FamilienArchivAustausch? = null, status: (String) -> Unit = {}, bestaetigen: (String, String) -> Boolean): Boolean {
+        fun stand(phase: String) {
+            kopplungsphase = phase
+            status(phase)
+        }
         try {
             check(!DemoProfil.aktiv && FamilienLizenz.erlaubt(app))
             val netz = wlan()
@@ -41,14 +45,31 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
             } finally { token.fill(0) }
             kopplungsphase = "INVITE"
             anzeigen(code)
-            if (!aktivieren() || !aktiv()) return false
+            if (!aktivieren()) {
+                stand("INVITE-NOT-ACTIVATED")
+                return false
+            }
+            if (!aktiv()) {
+                stand("LISTENER-UNAVAILABLE")
+                return false
+            }
+            stand("WAIT-TCP")
             while (aktiv()) {
-                kopplungsphase = "WAIT-TCP"
-                val peer = try { server.annehmen(scope) { kopplungsphase = "TLS" } } catch (_: SocketTimeoutException) { continue }
+                var eingehend = false
+                val peer = try {
+                    server.annehmen(scope) {
+                        eingehend = true
+                        stand("TLS")
+                    }
+                } catch (e: SocketTimeoutException) {
+                    if (eingehend) throw e
+                    continue
+                }
                 netz.pruefen()
                 server.close()
-                return FamilienTestProtokoll.senden(peer, sitzung, ::aktiv, vertrauen, freigegebeneIds = { fingerprint -> freigaben.sichtbareTestdokumente(fingerprint).map { it.id }.toSet() }, pdfEmpfangen = pdfEmpfangen, weitereAufnahme = weitereAufnahme, archiv = archiv, lizenz = FamilienLizenz.fuerVerbindung(app), phase = { kopplungsphase = it }) { lokal, partner -> aktiv() && bestaetigen(lokal, partner) && aktiv() }
+                return FamilienTestProtokoll.senden(peer, sitzung, ::aktiv, vertrauen, freigegebeneIds = { fingerprint -> freigaben.sichtbareTestdokumente(fingerprint).map { it.id }.toSet() }, pdfEmpfangen = pdfEmpfangen, weitereAufnahme = weitereAufnahme, archiv = archiv, lizenz = FamilienLizenz.fuerVerbindung(app), phase = ::stand) { lokal, partner -> aktiv() && bestaetigen(lokal, partner) && aktiv() }
             }
+            stand("LISTENER-STOPPED")
             return false
         } finally { close() }
     }

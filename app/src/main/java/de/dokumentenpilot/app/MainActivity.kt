@@ -244,6 +244,16 @@ class MainActivity : Activity() {
     @Volatile private var familienEmpfangPeer: String? = null
     private var familienSeite = false
     private var familienStatusAnzeige: TextView? = null
+    private var einladungsAnzeige: TextView? = null
+    private var einladungsStatus: String? = null
+
+    private fun einladungsStatusSetzen(status: String) {
+        einladungsStatus = status
+        einladungsAnzeige?.apply {
+            text = status
+            visibility = View.VISIBLE
+        }
+    }
     private val familienLetzteVerbindung by lazy { getSharedPreferences("familien_letzte_verbindung", MODE_PRIVATE) }
     private var familienAktuellesArchiv: String? = null
     private var familienSuchtext = ""
@@ -273,7 +283,10 @@ class MainActivity : Activity() {
     private var familienDialog: AlertDialog? = null
     private var familienArchivAntwort: java.util.concurrent.CompletableFuture<FamilienArchivAustausch.Anfrage?>? = null
 
-    private fun familienAbbrechen() {
+    private fun familienAbbrechen(grund: String = "CANCELLED") {
+        if (familienAktivierung != null) {
+            einladungsStatusSetzen(getString(R.string.family_pair_failed, grund))
+        }
         familienVerbindungsversuch++
         familienVerbindet = false
         familienUebernahmeBeenden()
@@ -328,7 +341,11 @@ class MainActivity : Activity() {
     }
 
     private fun familienKopplungsfehler(pilot: FamilienTestPilot, fehler: Throwable?): String {
-        val grund = if (fehler == null) "" else " / " + fehler.javaClass.simpleName
+        val ursachen = generateSequence(fehler) { it.cause }.take(8).toList()
+        val netzfehler = listOf("ECONNREFUSED", "ETIMEDOUT", "EHOSTUNREACH", "ENETUNREACH", "EACCES")
+            .firstOrNull { code -> ursachen.any { code in it.message.orEmpty() } }
+        val grund = if (fehler == null) "" else " / " + fehler.javaClass.simpleName +
+            (netzfehler?.let { " / $it" } ?: "")
         return getString(R.string.family_pair_failed, pilot.kopplungsphase + grund)
     }
 
@@ -1185,7 +1202,7 @@ class MainActivity : Activity() {
         familienArchivNavigation = null
         familienZuletzt.clear()
         familienEmpfangBeenden()
-        if (!familienTeilen) familienAbbrechen()
+        if (!familienTeilen) familienAbbrechen("APP-BACKGROUND")
 
         if (entsperrt) {
             val minuten = AppSperre.anmeldung(this).minuten
@@ -1303,7 +1320,7 @@ class MainActivity : Activity() {
         familienSuchtext = ""
         familienZuletzt.clear()
         familienEmpfangBeenden()
-        familienAbbrechen()
+        familienAbbrechen("APP-LOCKED")
         familienExport?.fill(0)
         familienExport = null
         ausstehendesErgebnis = null
@@ -2226,6 +2243,13 @@ class MainActivity : Activity() {
         }
         inhalt.addView(status)
         familienStatusAnzeige = status
+        einladungsAnzeige = TextView(this).apply {
+            setTextColor(sekundaerTextfarbe)
+            text = einladungsStatus.orEmpty()
+            visibility = if (einladungsStatus == null) View.GONE else View.VISIBLE
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            setPadding(dp(4), 0, dp(4), dp(14))
+        }.also { inhalt.addView(it) }
         fun karte(symbol: String, titel: String, info: String, oeffnen: () -> Unit) {
             val karte = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -4694,6 +4718,7 @@ class MainActivity : Activity() {
         familienPilot = pilot
         val aktivierung = java.util.concurrent.CompletableFuture<Boolean>()
         familienAktivierung = aktivierung
+        einladungsStatusSetzen(getString(R.string.family_pair_status, "INVITE"))
         Thread {
             val vorschauen = mutableListOf<android.graphics.Bitmap>()
             val austausch = runCatching {
@@ -4707,13 +4732,23 @@ class MainActivity : Activity() {
                 }, aktivieren = {
                     try { aktivierung.get(90, java.util.concurrent.TimeUnit.SECONDS) }
                     catch (_: Exception) { false }
-                }, pdfEmpfangen = { _, bytes -> familienPdfRendern(bytes, vorschauen) }, weitereAufnahme = weitereAufnahme
+                }, pdfEmpfangen = { _, bytes -> familienPdfRendern(bytes, vorschauen) }, weitereAufnahme = weitereAufnahme, status = { phase ->
+                    runOnUiThread {
+                        if (familienPilot === pilot) {
+                            einladungsStatusSetzen(if (phase == "WAIT-TCP") getString(R.string.family_pair_listening)
+                                else getString(R.string.family_pair_status, phase))
+                        }
+                    }
+                }
                 ) { lokal, partner -> familienBestaetigen(pilot, lokal, partner) }
             }
             val erfolg = austausch.getOrDefault(false)
             runOnUiThread {
                 if (familienPilot === pilot) {
+                    familienAktivierung = null
                     familienAbbrechen()
+                    einladungsStatusSetzen(if (erfolg) getString(R.string.family_pair_status, "OK")
+                        else familienKopplungsfehler(pilot, austausch.exceptionOrNull()))
                     if (erfolg && entsperrt && appImVordergrund) familienTestAnzeigen()
                     if (entsperrt && appImVordergrund && erfolg && vorschauen.isNotEmpty()) {
                         familienPdfAnzeigen(vorschauen)

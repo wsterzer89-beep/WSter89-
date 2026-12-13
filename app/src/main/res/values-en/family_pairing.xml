@@ -4,4 +4,6 @@
     <string name="family_pair_activate">Activate</string>
     <string name="family_pair_keep_open">Copy or share the invitation. Activate the connection and keep DokumentenPilot open on this device. Then accept the invitation on the other device.</string>
     <string name="family_pair_failed">Pairing did not finish (%1$s). Create a new invitation to try again.</string>
+    <string name="family_pair_listening">Invitation is listening for a connection (WAIT-TCP).</string>
+    <string name="family_pair_status">Invitation (%1$s)</string>
 </resources>
