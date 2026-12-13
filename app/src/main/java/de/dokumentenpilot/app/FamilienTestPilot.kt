@@ -23,7 +23,7 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
         scope.registrieren(AutoCloseable { sitzung.beenden() })
     }
 
-    fun einladen(adresse: String, anzeigen: (String) -> Unit, aktivieren: () -> Boolean = { true }, pdfEmpfangen: ((String, ByteArray) -> Unit)? = null, weitereAufnahme: Boolean = false, archiv: FamilienArchivAustausch? = null, bestaetigen: (String, String) -> Boolean): Boolean {
+    fun einladen(adresse: String, anzeigen: (String) -> Unit, aktivieren: () -> Boolean = { true }, pdfEmpfangen: ((String, ByteArray) -> Unit)? = null, weitereAufnahme: Boolean = false, archiv: FamilienArchivAustausch? = null, erneutAufnehmen: ((String) -> Boolean)? = null, bestaetigen: (String, String) -> Boolean): Boolean {
         try {
             check(!DemoProfil.aktiv && FamilienLizenz.erlaubt(app))
             val netz = wlan()
@@ -42,19 +42,19 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
                 val peer = try { server.annehmen(scope) } catch (_: SocketTimeoutException) { continue }
                 netz.pruefen()
                 server.close()
-                return FamilienTestProtokoll.senden(peer, sitzung, ::aktiv, vertrauen, freigegebeneIds = { fingerprint -> freigaben.sichtbareTestdokumente(fingerprint).map { it.id }.toSet() }, pdfEmpfangen = pdfEmpfangen, weitereAufnahme = weitereAufnahme, archiv = archiv, lizenz = FamilienLizenz.fuerVerbindung(app)) { lokal, partner -> aktiv() && bestaetigen(lokal, partner) && aktiv() }
+                return FamilienTestProtokoll.senden(peer, sitzung, ::aktiv, vertrauen, freigegebeneIds = { fingerprint -> freigaben.sichtbareTestdokumente(fingerprint).map { it.id }.toSet() }, pdfEmpfangen = pdfEmpfangen, weitereAufnahme = weitereAufnahme, archiv = archiv, lizenz = FamilienLizenz.fuerVerbindung(app), erneutAufnehmen = erneutAufnehmen) { lokal, partner -> aktiv() && bestaetigen(lokal, partner) && aktiv() }
             }
             return false
         } finally { close() }
     }
 
-    fun beitreten(code: String, pdfEmpfangen: ((String, ByteArray) -> Unit)? = null, weitereAufnahme: Boolean = false, archiv: FamilienArchivAustausch? = null, bestaetigen: (String, String) -> Boolean): String? {
+    fun beitreten(code: String, pdfEmpfangen: ((String, ByteArray) -> Unit)? = null, weitereAufnahme: Boolean = false, archiv: FamilienArchivAustausch? = null, erneutAufnehmen: ((String) -> Boolean)? = null, bestaetigen: (String, String) -> Boolean): String? {
         try {
             check(!DemoProfil.aktiv && FamilienLizenz.erlaubt(app))
             val einladung = FamilienTestEinladungFormat.lesen(code) ?: return null
             if (!scope.aktiv()) return null
             val peer = FamilienTestVerbindung.verbinden(einladung, scope, wlan())
-            return FamilienTestProtokoll.empfangen(peer, einladung, ::aktiv, vertrauen, pdfEmpfangen = pdfEmpfangen, freigegebeneIds = { fingerprint -> freigaben.sichtbareTestdokumente(fingerprint).map { it.id }.toSet() }, weitereAufnahme = weitereAufnahme, archiv = archiv, lizenz = FamilienLizenz.fuerVerbindung(app)) { lokal, partner -> aktiv() && bestaetigen(lokal, partner) && aktiv() }
+            return FamilienTestProtokoll.empfangen(peer, einladung, ::aktiv, vertrauen, pdfEmpfangen = pdfEmpfangen, freigegebeneIds = { fingerprint -> freigaben.sichtbareTestdokumente(fingerprint).map { it.id }.toSet() }, weitereAufnahme = weitereAufnahme, archiv = archiv, lizenz = FamilienLizenz.fuerVerbindung(app), erneutAufnehmen = erneutAufnehmen) { lokal, partner -> aktiv() && bestaetigen(lokal, partner) && aktiv() }
                 ?.takeIf { aktiv() }
         } finally { close() }
     }

@@ -1,0 +1,4 @@
+<resources>
+    <string name="family_pair_reconnect">Volver a emparejar</string>
+    <string name="family_pair_reconnect_warning">El dispositivo o la instalación estaba bloqueado. Confirma solo si deseas volver a emparejarlo. Los permisos anteriores siguen revocados.</string>
+</resources>

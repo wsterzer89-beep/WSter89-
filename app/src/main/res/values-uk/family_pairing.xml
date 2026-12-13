@@ -1,0 +1,4 @@
+<resources>
+    <string name="family_pair_reconnect">Сполучити повторно</string>
+    <string name="family_pair_reconnect_warning">Пристрій або встановлену програму було заблоковано. Підтвердьте повторне сполучення. Попередні дозволи залишаться відкликаними.</string>
+</resources>

@@ -1,0 +1,4 @@
+<resources>
+    <string name="family_pair_reconnect">Associer de nouveau</string>
+    <string name="family_pair_reconnect_warning">Cet appareil ou cette installation était bloqué. Confirmez uniquement pour l’associer de nouveau. Les anciennes autorisations restent révoquées.</string>
+</resources>

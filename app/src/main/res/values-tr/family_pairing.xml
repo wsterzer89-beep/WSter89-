@@ -1,0 +1,4 @@
+<resources>
+    <string name="family_pair_reconnect">Yeniden eşleştir</string>
+    <string name="family_pair_reconnect_warning">Bu cihaz veya kurulum engellenmişti. Yalnızca yeniden eşleştirmek istiyorsanız onaylayın. Önceki paylaşım izinleri iptal edilmiş olarak kalır.</string>
+</resources>

@@ -2,6 +2,7 @@ name: Android Update Smoke
 on:
   push:
     branches:
+      - feature/play-store-release
       - feature/familien-geraetetest
       - feature/familienbereich-test
   workflow_dispatch:

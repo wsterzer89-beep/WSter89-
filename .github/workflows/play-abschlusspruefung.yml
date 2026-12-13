@@ -1,0 +1,43 @@
+name: DokumentenPilot Play Abschlussprüfung
+on:
+  push:
+    branches: [feature/play-store-release]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Release-Lint und native 16-KB-Kompatibilität ohne AAB
+        run: |
+          test -d "$ANDROID_HOME/platforms/android-36" || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36'
+          gradle :app:testDebugUnitTest :app:lintRelease :app:mergeReleaseNativeLibs -PdpLiveAds=false -PdpTestAds=false --no-daemon
+          python3 -m zipfile -c "$RUNNER_TEMP/native-libs.zip" app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/
+          python3 tools/pruefe-16k-bundle.py "$RUNNER_TEMP/native-libs.zip" | tee "$RUNNER_TEMP/16-KB-Pruefung.txt"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Synthetische Lizenzserver-Tests
+        run: |
+          python3 -m pip install -r tools/plus-verifier/requirements.txt
+          python3 -m unittest discover -s tools/plus-verifier -v
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Play-Abschluss-Pruefberichte
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/reports/lint-results-release.html
+            ${{ runner.temp }}/16-KB-Pruefung.txt

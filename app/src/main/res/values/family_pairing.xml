@@ -1,0 +1,4 @@
+<resources>
+    <string name="family_pair_reconnect">Gerät erneut koppeln</string>
+    <string name="family_pair_reconnect_warning">Dieses Gerät oder die Installation war gesperrt. Bestätige nur, wenn du dieses Gerät erneut koppeln möchtest. Frühere Freigaben werden nicht reaktiviert.</string>
+</resources>

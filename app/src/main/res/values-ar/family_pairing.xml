@@ -1,0 +1,4 @@
+<resources>
+    <string name="family_pair_reconnect">إعادة اقتران الجهاز</string>
+    <string name="family_pair_reconnect_warning">كان الجهاز أو التطبيق محظورًا. أكّد فقط إذا أردت إعادة اقتران هذا الجهاز. تبقى أذونات المشاركة السابقة ملغاة.</string>
+</resources>

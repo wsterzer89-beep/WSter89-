@@ -1,0 +1,4 @@
+<resources>
+    <string name="family_pair_reconnect">Sparuj ponownie</string>
+    <string name="family_pair_reconnect_warning">Urządzenie lub instalacja były zablokowane. Potwierdź tylko, jeśli chcesz sparować urządzenie ponownie. Poprzednie uprawnienia pozostają cofnięte.</string>
+</resources>

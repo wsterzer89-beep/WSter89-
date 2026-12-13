@@ -8,6 +8,12 @@ internal class FamilienGeraeteFreigaben(context: Context) {
     private val vertrauen = FamilienGeraeteVertrauen(context)
     private val ids = setOf("demo-1", "demo-2")
 
+    fun entfernen(peer: String): Boolean {
+        val editor = prefs.edit()
+        prefs.all.keys.filter { it.startsWith("$peer:") }.forEach { editor.remove(it) }
+        return editor.commit()
+    }
+
     fun speichern(peer: String, id: String, freigegeben: Boolean): Boolean {
         if (id !in ids || vertrauen.status(peer) != FamilienGeraeteVertrauen.Status.BESTAETIGT) return false
         return runCatching {

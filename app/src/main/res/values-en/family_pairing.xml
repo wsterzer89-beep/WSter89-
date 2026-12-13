@@ -1,0 +1,4 @@
+<resources>
+    <string name="family_pair_reconnect">Pair device again</string>
+    <string name="family_pair_reconnect_warning">This device or installation was blocked. Confirm only if you want to pair it again. Previous sharing permissions stay revoked.</string>
+</resources>

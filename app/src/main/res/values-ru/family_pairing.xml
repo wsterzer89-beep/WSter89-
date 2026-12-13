@@ -1,0 +1,4 @@
+<resources>
+    <string name="family_pair_reconnect">Сопрячь повторно</string>
+    <string name="family_pair_reconnect_warning">Устройство или установка были заблокированы. Подтвердите повторное сопряжение. Прежние разрешения останутся отозванными.</string>
+</resources>

@@ -30,6 +30,8 @@ internal class FamilienHintergrundRechte(
 
     fun erlaubt(peer: String) = dauer(peer) != FamilienFreigabedauer.AUS
 
+    fun entfernen(peer: String): Boolean = prefs.edit().remove(peer).commit()
+
     fun speichern(peer: String, dauer: FamilienFreigabedauer): Boolean =
         vertrauen.status(peer) == FamilienGeraeteVertrauen.Status.BESTAETIGT &&
             prefs.edit().putString(peer, dauer.name).commit()

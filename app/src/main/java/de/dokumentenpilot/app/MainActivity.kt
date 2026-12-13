@@ -304,15 +304,27 @@ class MainActivity : Activity() {
             .sitzungDialogAnzeigen()
     }
 
+    private fun familienAltfreigabenEntfernen(peer: String): Boolean {
+        FamilienHintergrundDienst.geraetBeenden(peer)
+        FamilienHintergrundDienst.sitzungenBeenden(setOf(peer))
+        FamilienWlanEndpunkte.entfernen(peer)
+        return FamilienSynchronbestand(this).entfernen(peer) &&
+            FamilienArchivFreigaben(this).entfernen(peer) &&
+            FamilienHintergrundRechte(this).entfernen(peer) &&
+            FamilienGeraeteFreigaben(this).entfernen(peer) &&
+            familienLetzteVerbindung.edit().remove(peer).commit()
+    }
+
     private fun familienBestaetigen(pilot: FamilienTestPilot, lokal: String, partner: String): Boolean {
         val antwort = java.util.concurrent.CompletableFuture<Boolean>()
         runOnUiThread {
             if (!entsperrt || !appImVordergrund || familienPilot !== pilot || !pilot.aktiv()) {
                 antwort.complete(false)
             } else {
+                val erneut = FamilienGeraeteVertrauen(this).erneutKoppelbar(partner)
                 familienDialog = AlertDialog.Builder(this)
-                    .setTitle("Testverbindung bestätigen")
-                    .setMessage("Vergleiche beide vollständigen Fingerabdrücke persönlich oder über einen bereits vertrauenswürdigen Kanal. Dein Fingerabdruck muss auf dem anderen Handy als Partner erscheinen und umgekehrt.\n\nDieses Gerät:\n${lokal.chunked(8).joinToString(" ")}\n\nPartnergerät:\n${partner.chunked(8).joinToString(" ")}\n\nNur bei Übereinstimmung bestätigen. Der Archivzugriff ist nur verfügbar, wenn beide Seiten ihn für diese Sitzung ausdrücklich aktivieren.")
+                    .setTitle(if (erneut) getString(R.string.family_pair_reconnect) else "Testverbindung bestätigen")
+                    .setMessage((if (erneut) getString(R.string.family_pair_reconnect_warning) + "\n\n" else "") + "Vergleiche beide vollständigen Fingerabdrücke persönlich oder über einen bereits vertrauenswürdigen Kanal. Dein Fingerabdruck muss auf dem anderen Handy als Partner erscheinen und umgekehrt.\n\nDieses Gerät:\n${lokal.chunked(8).joinToString(" ")}\n\nPartnergerät:\n${partner.chunked(8).joinToString(" ")}\n\nNur bei Übereinstimmung bestätigen. Der Archivzugriff ist nur verfügbar, wenn beide Seiten ihn für diese Sitzung ausdrücklich aktivieren.")
                     .setPositiveButton("Bestätigen") { _, _ -> antwort.complete(entsperrt && appImVordergrund && pilot.aktiv()) }
                     .setNegativeButton(android.R.string.cancel) { _, _ -> antwort.complete(false) }
                     .setOnDismissListener { antwort.complete(false) }
@@ -380,7 +392,8 @@ class MainActivity : Activity() {
                 pilot.beitreten(code, pdfEmpfangen = { _, bytes ->
                     familienPdfRendern(bytes, vorschauen)
                 }, weitereAufnahme = weitereAufnahme,
-                    archiv = if (mitArchiv && familienArchivTestVerfuegbar) familienArchivAustausch(pilot) { lokalesDokument = it } else null
+                    archiv = if (mitArchiv && familienArchivTestVerfuegbar) familienArchivAustausch(pilot) { lokalesDokument = it } else null,
+                    erneutAufnehmen = ::familienAltfreigabenEntfernen
                 ) { lokal, partner -> familienBestaetigen(pilot, lokal, partner) }
             }.getOrNull()
             runOnUiThread {
@@ -4609,7 +4622,7 @@ class MainActivity : Activity() {
         if (!entsperrt || !appImVordergrund) return
         AlertDialog.Builder(this)
             .setTitle("Alle Familiengeräte dauerhaft sperren?")
-            .setMessage("Die WLAN-Testverbindung wird beendet. Weitere Geräteverbindungen werden in dieser Installation gesperrt. Lokale Testprofile und das Archiv bleiben unverändert. Eine erneute Freigabe ist derzeit nicht vorgesehen.")
+            .setMessage("Die WLAN-Testverbindung wird beendet. Weitere Geräteverbindungen werden in dieser Installation gesperrt. Lokale Testprofile und das Archiv bleiben unverändert. Eine erneute Kopplung erfordert eine neue Einladung und eine Bestätigung auf beiden Geräten.")
             .setPositiveButton("Dauerhaft sperren") { _, _ ->
                 if (entsperrt && appImVordergrund) {
                     familienAbbrechen()
@@ -4668,7 +4681,8 @@ class MainActivity : Activity() {
                     try { aktivierung.get(90, java.util.concurrent.TimeUnit.SECONDS) }
                     catch (_: Exception) { false }
                 }, pdfEmpfangen = { _, bytes -> familienPdfRendern(bytes, vorschauen) }, weitereAufnahme = weitereAufnahme,
-                    archiv = if (mitArchiv && familienArchivTestVerfuegbar) familienArchivAustausch(pilot) { lokalesDokument = it } else null
+                    archiv = if (mitArchiv && familienArchivTestVerfuegbar) familienArchivAustausch(pilot) { lokalesDokument = it } else null,
+                    erneutAufnehmen = ::familienAltfreigabenEntfernen
                 ) { lokal, partner -> familienBestaetigen(pilot, lokal, partner) }
             }.getOrDefault(false)
             runOnUiThread {
