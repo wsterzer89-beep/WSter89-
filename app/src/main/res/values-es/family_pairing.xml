@@ -6,4 +6,8 @@
     <string name="family_pair_failed">El emparejamiento no se completó (%1$s). Crea una invitación nueva para volver a intentarlo.</string>
     <string name="family_pair_listening">La invitación está esperando una conexión (WAIT-TCP).</string>
     <string name="family_pair_status">Invitación (%1$s)</string>
+    <string name="family_pair_show_qr">Mostrar código QR familiar</string>
+    <string name="family_pair_scan_qr">Escanear código QR familiar</string>
+    <string name="family_pair_scan_hint">Escanea este código en DokumentenPilot en el segundo móvil. Mantén abierta esta ventana hasta la confirmación.</string>
+    <string name="family_pair_invalid_qr">Este código QR no contiene una invitación familiar válida.</string>
 </resources>

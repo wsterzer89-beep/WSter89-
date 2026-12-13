@@ -6,4 +6,8 @@
     <string name="family_pair_failed">Parowanie nie zostało zakończone (%1$s). Aby spróbować ponownie, utwórz nowe zaproszenie.</string>
     <string name="family_pair_listening">Zaproszenie oczekuje na połączenie (WAIT-TCP).</string>
     <string name="family_pair_status">Zaproszenie (%1$s)</string>
+    <string name="family_pair_show_qr">Pokaż rodzinny kod QR</string>
+    <string name="family_pair_scan_qr">Skanuj rodzinny kod QR</string>
+    <string name="family_pair_scan_hint">Zeskanuj ten kod w DokumentenPilot na drugim telefonie. Pozostaw to okno otwarte do potwierdzenia.</string>
+    <string name="family_pair_invalid_qr">Ten kod QR nie zawiera prawidłowego zaproszenia rodzinnego.</string>
 </resources>

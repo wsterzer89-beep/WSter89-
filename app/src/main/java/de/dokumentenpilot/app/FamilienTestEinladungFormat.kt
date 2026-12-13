@@ -13,6 +13,11 @@ internal object FamilienTestEinladungFormat {
         return "DPF1|${e.host}|${e.port}|${e.token}|${e.fingerprint}"
     }
 
+    fun qrMatrix(code: String, seite: Int): com.google.zxing.common.BitMatrix {
+        require(lesen(code) != null)
+        return com.google.zxing.qrcode.QRCodeWriter().encode(code, com.google.zxing.BarcodeFormat.QR_CODE, seite, seite)
+    }
+
     fun lesen(text: String): Einladung? {
         if (text.length > 160) return null
         val teile = text.split('|')

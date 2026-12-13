@@ -6,4 +6,8 @@
     <string name="family_pair_failed">L’association a échoué (%1$s). Créez une nouvelle invitation pour réessayer.</string>
     <string name="family_pair_listening">L’invitation attend une connexion (WAIT-TCP).</string>
     <string name="family_pair_status">Invitation (%1$s)</string>
+    <string name="family_pair_show_qr">Afficher le QR code familial</string>
+    <string name="family_pair_scan_qr">Scanner le QR code familial</string>
+    <string name="family_pair_scan_hint">Scannez ce code dans DokumentenPilot sur le deuxième téléphone. Laissez cette fenêtre ouverte jusqu’à la confirmation.</string>
+    <string name="family_pair_invalid_qr">Ce QR code ne contient pas d’invitation familiale valide.</string>
 </resources>

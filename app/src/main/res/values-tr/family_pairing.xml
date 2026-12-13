@@ -6,4 +6,8 @@
     <string name="family_pair_failed">Eşleştirme tamamlanmadı (%1$s). Tekrar denemek için yeni bir davet oluşturun.</string>
     <string name="family_pair_listening">Davet bağlantı bekliyor (WAIT-TCP).</string>
     <string name="family_pair_status">Davet (%1$s)</string>
+    <string name="family_pair_show_qr">Aile QR kodunu göster</string>
+    <string name="family_pair_scan_qr">Aile QR kodunu tara</string>
+    <string name="family_pair_scan_hint">Bu kodu ikinci telefondaki DokumentenPilot uygulamasında tarayın. Onaylanana kadar bu pencereyi açık tutun.</string>
+    <string name="family_pair_invalid_qr">Bu QR kodu geçerli bir aile daveti içermiyor.</string>
 </resources>

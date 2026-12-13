@@ -6,4 +6,8 @@
     <string name="family_pair_failed">لم يكتمل الاقتران (%1$s). أنشئ دعوة جديدة للمحاولة مرة أخرى.</string>
     <string name="family_pair_listening">الدعوة تنتظر الاتصال (WAIT-TCP).</string>
     <string name="family_pair_status">الدعوة (%1$s)</string>
+    <string name="family_pair_show_qr">عرض رمز QR للعائلة</string>
+    <string name="family_pair_scan_qr">مسح رمز QR للعائلة</string>
+    <string name="family_pair_scan_hint">امسح هذا الرمز في DokumentenPilot على الهاتف الثاني. اترك النافذة مفتوحة حتى التأكيد.</string>
+    <string name="family_pair_invalid_qr">لا يتضمن رمز QR هذا دعوة عائلية صالحة.</string>
 </resources>

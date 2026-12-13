@@ -6,4 +6,8 @@
     <string name="family_pair_failed">Сполучення не завершилося (%1$s). Створіть нове запрошення, щоб повторити спробу.</string>
     <string name="family_pair_listening">Запрошення очікує на з’єднання (WAIT-TCP).</string>
     <string name="family_pair_status">Запрошення (%1$s)</string>
+    <string name="family_pair_show_qr">Показати сімейний QR-код</string>
+    <string name="family_pair_scan_qr">Сканувати сімейний QR-код</string>
+    <string name="family_pair_scan_hint">Відскануйте цей код у DokumentenPilot на другому телефоні. Залиште це вікно відкритим до підтвердження.</string>
+    <string name="family_pair_invalid_qr">Цей QR-код не містить дійсного сімейного запрошення.</string>
 </resources>

@@ -340,6 +340,44 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun familienEinladungsQrAnzeigen(code: String, pilot: FamilienTestPilot) {
+        val matrix = FamilienTestEinladungFormat.qrMatrix(code, 600)
+        val pixel = IntArray(600 * 600) { if (matrix[it % 600, it / 600]) android.graphics.Color.BLACK else android.graphics.Color.WHITE }
+        val bitmap = android.graphics.Bitmap.createBitmap(pixel, 600, 600, android.graphics.Bitmap.Config.ARGB_8888)
+        val bild = android.widget.ImageView(this).apply {
+            adjustViewBounds = true
+            maxHeight = dp(280)
+            contentDescription = getString(R.string.family_pair_show_qr)
+            setImageBitmap(bitmap)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.family_pair_show_qr)
+            .setMessage(R.string.family_pair_scan_hint)
+            .setView(bild)
+            .setNegativeButton(android.R.string.cancel) { _, _ ->
+                if (familienPilot === pilot) familienAbbrechen()
+            }
+            .setOnCancelListener { if (familienPilot === pilot) familienAbbrechen() }
+            .create()
+        dialog.setOnDismissListener {
+            bild.setImageDrawable(null)
+            bitmap.recycle()
+        }
+        familienDialog = dialog.familienSicherAnzeigen()
+    }
+
+    private fun familienEinladungsQrScannen() {
+        geraetewechsel.codeScannen(R.string.family_pair_scan_qr) { code ->
+            if (!entsperrt || !appImVordergrund) return@codeScannen
+            if (FamilienTestEinladungFormat.lesen(code) == null) {
+                meldung(getString(R.string.family_pair_invalid_qr))
+            } else {
+                familienLinkAusstehend = code
+                familienLinkAnzeigen()
+            }
+        }
+    }
+
     private fun familienKopplungsfehler(pilot: FamilienTestPilot, fehler: Throwable?): String {
         val ursachen = generateSequence(fehler) { it.cause }.take(8).toList()
         val netzfehler = listOf("ECONNREFUSED", "ETIMEDOUT", "EHOSTUNREACH", "ENETUNREACH", "EACCES")
@@ -355,6 +393,7 @@ class MainActivity : Activity() {
             if (!entsperrt || !appImVordergrund || familienPilot !== pilot || !pilot.aktiv()) {
                 antwort.complete(false)
             } else {
+                familienDialog?.dismiss()
                 familienDialog = AlertDialog.Builder(this)
                     .setTitle("Testverbindung bestätigen")
                     .setMessage("Vergleiche beide vollständigen Fingerabdrücke persönlich oder über einen bereits vertrauenswürdigen Kanal. Dein Fingerabdruck muss auf dem anderen Handy als Partner erscheinen und umgekehrt.\n\nDieses Gerät:\n${lokal.chunked(8).joinToString(" ")}\n\nPartnergerät:\n${partner.chunked(8).joinToString(" ")}\n\nNur bei Übereinstimmung bestätigen. Der Archivzugriff ist nur verfügbar, wenn beide Seiten ihn für diese Sitzung ausdrücklich aktivieren.")
@@ -2293,9 +2332,18 @@ class MainActivity : Activity() {
         karte("+", getString(R.string.family_add_member), getString(R.string.family_add_member_info)) {
             val weitere = FamilienGeraeteVertrauen(this).bestaetigtePeers().isNotEmpty()
             AlertDialog.Builder(this).setTitle(getString(R.string.family_add_member))
-                .setItems(arrayOf(getString(R.string.family_create_invite), getString(R.string.family_paste_invite))) { _, i ->
-                    if (i == 0) familienEinladen(weitereAufnahme = weitere)
-                    else familienLinkEingeben()
+                .setItems(arrayOf(
+                    getString(R.string.family_pair_show_qr),
+                    getString(R.string.family_pair_scan_qr),
+                    getString(R.string.family_create_invite),
+                    getString(R.string.family_paste_invite)
+                )) { _, i ->
+                    when (i) {
+                        0 -> familienEinladen(weitereAufnahme = weitere, qr = true)
+                        1 -> familienEinladungsQrScannen()
+                        2 -> familienEinladen(weitereAufnahme = weitere)
+                        3 -> familienLinkEingeben()
+                    }
                 }.setNegativeButton(android.R.string.cancel, null).sitzungDialogAnzeigen()
         }
         karte("⚙", getString(R.string.family_security), getString(R.string.family_security_info)) {
@@ -4694,7 +4742,7 @@ class MainActivity : Activity() {
             .setNegativeButton(android.R.string.cancel, null).sitzungDialogAnzeigen()
     }
 
-    private fun familienEinladen(weitereAufnahme: Boolean = false) {
+    private fun familienEinladen(weitereAufnahme: Boolean = false, qr: Boolean = false) {
         if (DemoProfil.aktiv) return
         if (!entsperrt || !appImVordergrund) return
         if (!familienArchivTestVerfuegbar) return
@@ -4726,7 +4774,14 @@ class MainActivity : Activity() {
                 pilot.einladen(adresse, { code ->
                     runOnUiThread {
                         if (familienPilot === pilot && pilot.aktiv() && entsperrt && appImVordergrund) {
-                            familienAktivierungAnzeigen(code)
+                            if (qr) {
+                                try {
+                                    familienEinladungsQrAnzeigen(code, pilot)
+                                    aktivierung.complete(true)
+                                } catch (_: Exception) {
+                                    aktivierung.complete(false)
+                                }
+                            } else familienAktivierungAnzeigen(code)
                         } else pilot.close()
                     }
                 }, aktivieren = {

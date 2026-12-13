@@ -6,4 +6,8 @@
     <string name="family_pair_failed">Pairing did not finish (%1$s). Create a new invitation to try again.</string>
     <string name="family_pair_listening">Invitation is listening for a connection (WAIT-TCP).</string>
     <string name="family_pair_status">Invitation (%1$s)</string>
+    <string name="family_pair_show_qr">Show family QR code</string>
+    <string name="family_pair_scan_qr">Scan family QR code</string>
+    <string name="family_pair_scan_hint">Scan this code in DokumentenPilot on the second phone. Keep this window open until confirmation.</string>
+    <string name="family_pair_invalid_qr">This QR code does not contain a valid family invitation.</string>
 </resources>
