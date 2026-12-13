@@ -167,11 +167,11 @@ class AnmeldungEmailPraxisTest {
                 } }
                 fun oeffnen() {
                     warte("family security settings") { sichtbareAnsicht {
-                        it is android.widget.TextView && it.text.toString().endsWith("Einstellungen und Sicherheit") &&
+                        it is android.widget.TextView && it.text.toString().endsWith(activity.getString(R.string.family_security)) &&
                             (it.parent as? android.view.View)?.performClick() == true
                     } }
                     warte("background access menu item") { sichtbareAnsicht {
-                        if (it !is android.widget.TextView || it.text.toString() != "Hintergrundzugriff") false
+                        if (it !is android.widget.TextView || it.text.toString() != activity.getString(R.string.family_background_access)) false
                         else (it.parent as? android.widget.ListView)?.let { liste ->
                             val position = liste.getPositionForView(it)
                             position >= 0 && liste.performItemClick(it, position, liste.getItemIdAtPosition(position))
@@ -180,16 +180,19 @@ class AnmeldungEmailPraxisTest {
                 }
                 fun pruefen() {
                     warte("three disabled switches and disabled stop button") { sichtbareAnsicht { ansicht ->
-                        if (ansicht !is android.widget.Button || ansicht.text != "Alle Hintergrundzugriffe beenden" ||
+                        if (ansicht !is android.widget.Button || ansicht.text != activity.getString(R.string.family_stop_background) ||
                             ansicht.isEnabled) false else {
                             val inhalt = fensterInhalte().toList()
                             val schalter = inhalt.filterIsInstance<android.widget.Switch>().filter {
-                                it.contentDescription?.startsWith("Hintergrundzugriff für Synthetisches Familienmitglied") == true
+                                (1..3).any { member ->
+                                    it.contentDescription == activity.getString(R.string.family_background_for,
+                                        "Synthetisches Familienmitglied $member")
+                                }
                             }
                             schalter.size == 3 && schalter.none { it.isChecked } &&
                                 inhalt.filterIsInstance<android.widget.Button>().map { it.text.toString() }
-                                    .containsAll(listOf("Zugriffsdauer · 60 Minuten (1 Stunde)", "Zugriffsdauer · 4 Stunden",
-                                        "Zugriffsdauer · 30 Minuten")) &&
+                                    .containsAll(listOf(R.string.family_duration_hour, R.string.family_duration_four, R.string.ocr_background_30)
+                                        .map { activity.getString(R.string.family_access_duration, activity.getString(it)) }) &&
                                 inhalt.filterIsInstance<android.widget.TextView>().none { text ->
                                     peers.any { it in text.text }
                                 }
@@ -249,8 +252,10 @@ class AnmeldungEmailPraxisTest {
                     MainActivity::class.java.getDeclaredMethod("familienGeteiltAnzeigen")
                         .apply { isAccessible = true }.invoke(activity)
                 }
+                val count = activity.resources.getQuantityString(R.plurals.archive_document_count, 1, 1)
+                val counts = activity.getString(R.string.family_catalog_counts, count, 1, 1)
                 warte("offline counts before a successful connection") { sichtbareAnsicht {
-                    it is android.widget.TextView && it.text.contains("Dokumente 1 · Kategorien 1 · Mappen 1")
+                    it is android.widget.TextView && it.text.contains(counts)
                 } }
                 assertTrue(sichtbareAnsicht { it is android.widget.TextView && it.text.toString() == name })
                 assertFalse(sichtbareAnsicht { it is android.widget.TextView && it.text.contains(titel) })
@@ -260,7 +265,7 @@ class AnmeldungEmailPraxisTest {
                             .any { it.text.toString() == name }
                     } == true
                 warte("direct archive action without mode dialog") { sichtbareAnsicht {
-                    if (it !is android.widget.Button || it.text.toString() != "Archiv öffnen" || !zumTestPeer(it)) false
+                    if (it !is android.widget.Button || it.text.toString() != activity.getString(R.string.family_open_archive) || !zumTestPeer(it)) false
                     else {
                         it.performClick()
                         assertTrue(fensterInhalte().filterIsInstance<android.widget.TextView>()
@@ -272,7 +277,7 @@ class AnmeldungEmailPraxisTest {
                     it is android.widget.TextView && it.text.toString() == "Archiv mit Löschanfragen und Einreichen öffnen"
                 })
                 warte("cached catalogue remains available during the connection attempt") { sichtbareAnsicht {
-                    it is android.widget.Button && it.text.toString() == "Letzten Bestand ansehen" && zumTestPeer(it) && it.performClick()
+                    it is android.widget.Button && it.text.toString() == activity.getString(R.string.family_view_last_snapshot) && zumTestPeer(it) && it.performClick()
                 } }
                 warte("cached title remains in its details") { sichtbareAnsicht {
                     it is android.widget.TextView && it.text.contains(titel)
