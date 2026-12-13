@@ -32,6 +32,32 @@ class GeraetewechselArchivFormatTest {
         }
     }
 
+    @Test fun qrBildSchluesseldateiUndTastaturOeffnenDieselbeSicherung() {
+        for (schluessel in listOf(SicherungFormat.neuerSchluessel(), Sicherungsschluessel.neu())) {
+            val qr = Sicherungsschluessel.qr(schluessel)
+            val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(qr, com.google.zxing.BarcodeFormat.QR_CODE, 240, 240)
+            val pixel = IntArray(240 * 240) { if (matrix[it % 240, it / 240]) 0xff000000.toInt() else -1 }
+            val bild = com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(
+                com.google.zxing.RGBLuminanceSource(240, 240, pixel)))
+            val gelesen = com.google.zxing.qrcode.QRCodeReader().decode(bild).text
+            val datei = (qr + "\n").byteInputStream()
+            val pruefling = ByteArrayOutputStream().apply {
+                SicherungFormat.Schreiber(this, schluessel).apply {
+                    schreiben(SicherungFormat.METADATEN, byteArrayOf(42))
+                    beenden()
+                }
+            }.toByteArray()
+            val tastatur = if (Sicherungsschluessel.version(schluessel) == 2)
+                schluessel.lowercase().replace("-", " ") else schluessel
+            for (key in listOf(tastatur, Sicherungsschluessel.ausQr(gelesen), Sicherungsschluessel.ausDatei(datei))) {
+                val leser = SicherungFormat.Leser(pruefling.inputStream(), checkNotNull(key))
+                assertArrayEquals(byteArrayOf(42), leser.lesen(SicherungFormat.METADATEN))
+                assertEquals(0, leser.lesen(SicherungFormat.ENDE).size)
+            }
+        }
+        assertNull(Sicherungsschluessel.ausDatei(("DPKEY1|" + "A".repeat(4_000)).byteInputStream()))
+    }
+
     @Test fun gerahmterArchivstromAkzeptiertNurVollstaendigeDaten() {
         val key = SicherungFormat.neuerSchluessel()
         val inhalt = ByteArray(150_000) { (it % 256).toByte() }

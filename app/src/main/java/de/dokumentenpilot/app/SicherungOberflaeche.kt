@@ -267,16 +267,9 @@ internal class SicherungOberflaeche(
                 wiederherstellungsUri = backup
                 arbeiten(app.getString(R.string.qr_key_open), { pruefen ->
                     pruefen(0, 0)
-                    val text = checkNotNull(resolver.openInputStream(uri)).buffered().use { ein ->
-                        buildString {
-                            repeat(81) {
-                                val zeichen = ein.read()
-                                if (zeichen < 0) return@buildString
-                                append(zeichen.toChar())
-                            }
-                        }
+                    checkNotNull(resolver.openInputStream(uri)).buffered().use { ein ->
+                        checkNotNull(Sicherungsschluessel.ausDatei(ein))
                     }
-                    checkNotNull(Sicherungsschluessel.ausQr(text.trim()))
                 }, {
                     wiederherstellungsUri = null
                     app.getString(R.string.qr_key_invalid)

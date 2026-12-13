@@ -112,6 +112,18 @@ class ArchivSicherungTest {
                 }
             }
             assertFalse(OcrHintergrundDienst.ocrDatei(ziel, zielId).exists())
+            // Error bypasses the in-process exception handler after writing the journal.
+            vorbereiten().use { plan ->
+                var schritte = 0
+                assertThrows(SimuliertesProzessende::class.java) {
+                    restore.uebernehmen(plan) { if (++schritte == 3) throw SimuliertesProzessende() }
+                }
+            }
+            assertTrue(File(ziel.filesDir, "sicherung-rollback.gcm").exists())
+            assertTrue(OcrHintergrundDienst.ocrDatei(ziel, zielId).exists())
+            ArchivSicherung(ziel).rollback()
+            assertFalse(OcrHintergrundDienst.ocrDatei(ziel, zielId).exists())
+            assertEquals(listOf(zielId to "Zielname"), FamilienArchivDaten.indexLesen(ziel))
             vorbereiten().use { restore.uebernehmen(it) {} }
             assertEquals(listOf(zielId to "Zielname"), FamilienArchivDaten.indexLesen(ziel))
             assertEquals("Bestehende Zielnotiz", notizen.lesen(zielId))
@@ -363,6 +375,8 @@ class ArchivSicherungTest {
             ziel.close()
         }
     }
+
+    private class SimuliertesProzessende : Error()
 
     private class TestArchiv(private val app: Context) : ContextWrapper(app), AutoCloseable {
         private val id = "sicherung-test-${UUID.randomUUID()}"

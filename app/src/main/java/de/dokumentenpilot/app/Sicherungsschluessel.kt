@@ -86,6 +86,18 @@ internal object Sicherungsschluessel {
     fun ausQr(qr: String): String? = if (qr.length <= 80 && qr.startsWith(QR_PREFIX))
         runCatching { geprueft(qr.removePrefix(QR_PREFIX)) }.getOrNull() else null
 
+    fun ausDatei(ein: java.io.InputStream): String? {
+        val text = buildString {
+            repeat(81) {
+                val zeichen = ein.read()
+                if (zeichen < 0) return@buildString
+                append(zeichen.toChar())
+            }
+        }
+        if (text.length > 80) return null
+        return ausQr(text.trim())
+    }
+
     private fun geprueft(code: String): String {
         val v = version(code)
         ableiten(code, v, ByteArray(16))
