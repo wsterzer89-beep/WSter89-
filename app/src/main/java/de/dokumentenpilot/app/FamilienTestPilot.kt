@@ -14,8 +14,10 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
             field = wert
         }
 
-    fun diagnose(rolle: String, fehler: Throwable?, zusammenfassung: String): String = listOf(
-        "DokumentenPilot ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+    fun diagnose(rolle: String, fehler: Throwable?, zusammenfassung: String): String {
+        val paket = app.packageManager.getPackageInfo(app.packageName, 0)
+        return listOf(
+        "DokumentenPilot ${paket.versionName} (${paket.longVersionCode})",
         "Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})",
         "Role: $rolle",
         "Family protocol: ${FamilienTestProtokoll.VERSION + if (FamilienLizenzBuild.geraetetestErlaubt(app)) 0 else 1}",
@@ -24,7 +26,8 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
         "Steps: " + (listOf("WLAN") + kopplungsschritte).joinToString(" > "),
         "Failure: $kopplungsphase / ${fehler?.javaClass?.simpleName ?: "protocol declined or cancelled"}",
         zusammenfassung
-    ).joinToString("\n")
+        ).joinToString("\n")
+    }
 
     @Volatile private var bindung: FamilienTestWlan.Bindung? = null
     private fun wlan(): FamilienTestWlan.Bindung = checkNotNull(bindung).also { it.pruefen() }

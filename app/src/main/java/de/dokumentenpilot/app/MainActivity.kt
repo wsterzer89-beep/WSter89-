@@ -404,8 +404,8 @@ class MainActivity : Activity() {
         FamilienHintergrundDienst.geraetBeenden(peer)
         FamilienHintergrundDienst.sitzungenBeenden(setOf(peer))
         FamilienWlanEndpunkte.entfernen(peer)
-        FamilienSynchronbestand(this).entfernen(peer)
-        return FamilienArchivFreigaben(this).entfernen(peer) &&
+        return FamilienSynchronbestand(this).entfernen(peer) &&
+            FamilienArchivFreigaben(this).entfernen(peer) &&
             FamilienHintergrundRechte(this).entfernen(peer) &&
             FamilienGeraeteFreigaben(this).entfernen(peer) &&
             familienLetzteVerbindung.edit().remove(peer).commit()
