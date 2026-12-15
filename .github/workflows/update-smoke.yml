@@ -73,13 +73,25 @@ jobs:
             grep -F '50/50 Soll-Zuordnungen' "$RUNNER_TEMP/assembly-stability-metrics.log"
             adb shell pm grant de.dokumentenpilot.app android.permission.POST_NOTIFICATIONS
             adb shell locksettings set-pin 482619
-            for test in rotationErhaeltSucheUndBeachtetHintergrundsperre automatischeGeraeteanmeldungUndRueckkehrAusAndererApp geteiltePdfKannOhneTextGespeichertUndAlsDuplikatGesteuertWerden zentralesImportmenueZeigtNurVierDokumentquellen mappenChecklisteGruppiertNachweiseUndSpeichertEindeutigeTreffer textlosesKamerafotoWirdUeberActivityResultVerschluesseltAbgelegt hochgeladenesSchreibenWartetAufAnalyseUndVerknuepftBeleg scannerErgebnisWirdVorEntsperrungGesichertUndUeberstehtActivityNeuerstellung archivSucheZeigtFortschrittUndNurAktuelleTiteltreffer renteninformationenInBeidenAssistentenAusVerschluesseltemArchiv hintergrundMenueZeigtDreiGetrennteSchalterUndDauern scanErgaenztAnforderungUndChecklistenpunktOhneDoppelteAblage kategorieloeschenErhaeltDokumentUndMappeBisZurVollstaendigenBestaetigung ausgehendeFreigabenZeigenEindeutigeDokumenteUndBehaltenDenSuchzustand familienarchivOeffnetDirektUndZeigtOfflineZusammenfassung; do adb shell am force-stop de.dokumentenpilot.app; adb shell input keyevent KEYCODE_HOME; adb shell am instrument -w -e class "de.dokumentenpilot.app.AnmeldungEmailPraxisTest#$test" -e anmeldungPraxis verify de.dokumentenpilot.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/anmeldung-$test.log"; done
+            for test in rotationErhaeltSucheUndBeachtetHintergrundsperre zeitgesteuerteSperreNachRotation automatischeGeraeteanmeldungUndRueckkehrAusAndererApp geteiltePdfKannOhneTextGespeichertUndAlsDuplikatGesteuertWerden zentralesImportmenueZeigtNurVierDokumentquellen mappenChecklisteGruppiertNachweiseUndSpeichertEindeutigeTreffer textlosesKamerafotoWirdUeberActivityResultVerschluesseltAbgelegt hochgeladenesSchreibenWartetAufAnalyseUndVerknuepftBeleg scannerErgebnisWirdVorEntsperrungGesichertUndUeberstehtActivityNeuerstellung archivSucheZeigtFortschrittUndNurAktuelleTiteltreffer renteninformationenInBeidenAssistentenAusVerschluesseltemArchiv hintergrundMenueZeigtDreiGetrennteSchalterUndDauern scanErgaenztAnforderungUndChecklistenpunktOhneDoppelteAblage kategorieloeschenErhaeltDokumentUndMappeBisZurVollstaendigenBestaetigung ausgehendeFreigabenZeigenEindeutigeDokumenteUndBehaltenDenSuchzustand familienarchivOeffnetDirektUndZeigtOfflineZusammenfassung; do
+              adb shell am force-stop de.dokumentenpilot.app
+              adb shell input keyevent KEYCODE_HOME
+              adb shell am instrument -w -e class "de.dokumentenpilot.app.AnmeldungEmailPraxisTest#$test" -e anmeldungPraxis verify de.dokumentenpilot.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/anmeldung-$test.log"
+              grep -F "OK (1 test)" "$RUNNER_TEMP/anmeldung-$test.log"
+            done
+            adb shell am force-stop de.dokumentenpilot.app
+            adb shell am instrument -w -e class "de.dokumentenpilot.app.AnmeldungEmailPraxisTest#prozessverlustVorbereiten" -e anmeldungPraxis verify de.dokumentenpilot.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/anmeldung-process-before.log"
+            grep -F "OK (1 test)" "$RUNNER_TEMP/anmeldung-process-before.log"
+            old_pid=$(sed -nE 's/.*DP_PROCESS_BEFORE=([0-9]+).*/\1/p' "$RUNNER_TEMP/anmeldung-process-before.log")
+            test -n "$old_pid"
+            adb shell am force-stop de.dokumentenpilot.app
+            adb shell am instrument -w -e class "de.dokumentenpilot.app.AnmeldungEmailPraxisTest#prozessverlustBleibtGesperrt" -e anmeldungPraxis verify -e alterProzess "$old_pid" de.dokumentenpilot.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/anmeldung-process-after.log"
+            grep -F "OK (1 test)" "$RUNNER_TEMP/anmeldung-process-after.log"
             adb shell settings put global stay_on_while_plugged_in 0
             adb shell settings put secure lock_screen_lock_after_timeout 0
             adb shell am instrument -w -e class de.dokumentenpilot.app.OcrHintergrundPraxisTest -e ocrBackground verify de.dokumentenpilot.app.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/ocr-background-test.log"
             grep -F 'OK (1 test)' "$RUNNER_TEMP/ocr-background-test.log"
             adb logcat -d -s DokumentenPilotOCR:I DokumentenPilotImport:I | tee "$RUNNER_TEMP/ocr-benchmark.log"
-            test "$(grep -lF 'OK (1 test)' "$RUNNER_TEMP"/anmeldung-*.log | wc -l)" -eq 14
       - name: Summarize synthetic emulator network capture
         if: always()
         run: |

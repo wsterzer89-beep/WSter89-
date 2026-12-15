@@ -18,6 +18,73 @@ class AnmeldungEmailPraxisTest {
     private val context = instrumentation.targetContext
 
     @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
+    @Test fun zeitgesteuerteSperreNachRotation() {
+        pruefgeraet()
+        val vorher = AppSperre.anmeldung(context)
+        val start = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val activity = instrumentation.startActivitySync(start)
+        try {
+            warte("credential before timeout test") { credentialSichtbar() }
+            pinEingeben()
+            warte("archive visible") { hatText(activity, R.string.home_archive_total, true) }
+            assertTrue(AppSperre.speichern(context, vorher.copy(automatisch = false, minuten = 1)))
+            shell("input keyevent KEYCODE_HOME")
+            SystemClock.sleep(1_000)
+            shell("am start -n ${context.packageName}/.MainActivity")
+            warte("archive available before timeout") { hatText(activity, R.string.home_archive_total, true) }
+            instrumentation.runOnMainSync {
+                activity.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            }
+            warte("landscape without recreation before timeout") {
+                var ready = false
+                instrumentation.runOnMainSync {
+                    ready = !activity.isDestroyed && activity.resources.configuration.orientation ==
+                        android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                }
+                ready
+            }
+            shell("input keyevent KEYCODE_HOME")
+            SystemClock.sleep(62_000)
+            shell("am start -n ${context.packageName}/.MainActivity")
+            warte("locked after timeout") { !hatText(activity, R.string.home_archive_total, true) }
+            assertFalse(credentialSichtbar())
+        } finally {
+            instrumentation.runOnMainSync { activity.finish() }
+            AppSperre.speichern(context, vorher)
+        }
+    }
+
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
+    @Test fun prozessverlustVorbereiten() {
+        pruefgeraet()
+        val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        warte("credential before process loss") { credentialSichtbar() }
+        pinEingeben()
+        warte("archive unlocked before process loss") { hatText(activity, R.string.home_archive_total, true) }
+        assertTrue(AppSperre.speichern(context, AppSperre.Anmeldung(automatisch = false)))
+        println("DP_PROCESS_BEFORE=${android.os.Process.myPid()}")
+    }
+
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
+    @Test fun prozessverlustBleibtGesperrt() {
+        val args = InstrumentationRegistry.getArguments()
+        assumeTrue(args.getString("anmeldungPraxis") == "verify")
+        val altePid = checkNotNull(args.getString("alterProzess")).toInt()
+        assertTrue(altePid != android.os.Process.myPid())
+        assertFalse(AppSperre.anmeldung(context).automatisch)
+        val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            assertFalse(hatText(activity, R.string.home_archive_total, true))
+            assertFalse(credentialSichtbar())
+        } finally {
+            instrumentation.runOnMainSync { activity.finish() }
+            AppSperre.speichern(context, AppSperre.Anmeldung())
+        }
+    }
+
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
     @Test fun rotationErhaeltSucheUndBeachtetHintergrundsperre() {
         pruefgeraet()
         val vorher = AppSperre.anmeldung(context)
