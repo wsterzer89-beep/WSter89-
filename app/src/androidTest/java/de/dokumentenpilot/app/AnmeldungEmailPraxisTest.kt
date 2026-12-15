@@ -18,6 +18,60 @@ class AnmeldungEmailPraxisTest {
     private val context = instrumentation.targetContext
 
     @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
+    @Test fun rotationErhaeltSucheUndBeachtetHintergrundsperre() {
+        pruefgeraet()
+        val vorher = AppSperre.anmeldung(context)
+        val start = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val activity = instrumentation.startActivitySync(start)
+        try {
+            warte("credential dialog before rotation test") { credentialSichtbar() }
+            pinEingeben()
+            warte("archive visible") { hatText(activity, R.string.home_archive_total, true) }
+            // An immediate lock on leaving the app must distinguish rotation from backgrounding.
+            assertTrue(AppSperre.speichern(context, vorher.copy(automatisch = false, minuten = 0)))
+            val suchtext = "Synthetische Suche bei Rotation"
+            fun eingabe() = inhalt(activity.window.decorView).filterIsInstance<android.widget.EditText>().firstOrNull()
+            instrumentation.runOnMainSync { checkNotNull(eingabe()).setText(suchtext) }
+
+            fun drehen(ausrichtung: Int, erwartet: Int) {
+                instrumentation.runOnMainSync { activity.requestedOrientation = ausrichtung }
+                warte("actual orientation change without activity recreation") {
+                    var gedreht = false
+                    instrumentation.runOnMainSync {
+                        gedreht = !activity.isDestroyed && activity.resources.configuration.orientation == erwartet
+                    }
+                    gedreht
+                }
+            }
+
+            val hoch = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            val quer = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            val portrait = android.content.res.Configuration.ORIENTATION_PORTRAIT
+            val landscape = android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            repeat(2) {
+                drehen(quer, landscape)
+                instrumentation.runOnMainSync { assertTrue(eingabe()?.text.toString() == suchtext) }
+                drehen(hoch, portrait)
+                instrumentation.runOnMainSync { assertTrue(eingabe()?.text.toString() == suchtext) }
+            }
+            assertFalse(credentialSichtbar())
+
+            shell("input keyevent KEYCODE_HOME")
+            warte("background must remove the archive view") {
+                !hatText(activity, R.string.home_archive_total, true)
+            }
+            context.startActivity(start)
+            drehen(quer, landscape)
+            drehen(hoch, portrait)
+            assertFalse(hatText(activity, R.string.home_archive_total, true))
+            instrumentation.runOnMainSync { assertTrue(eingabe() == null) }
+        } finally {
+            instrumentation.runOnMainSync { activity.finish() }
+            AppSperre.speichern(context, vorher)
+        }
+    }
+
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
     @Test fun archivSucheZeigtFortschrittUndNurAktuelleTiteltreffer() {
         pruefgeraet()
         val katalog = FamilienArchivDaten.indexLesen(context)
