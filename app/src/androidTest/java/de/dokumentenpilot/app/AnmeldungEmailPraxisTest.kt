@@ -63,7 +63,9 @@ class AnmeldungEmailPraxisTest {
         pinEingeben()
         warte("archive unlocked before process loss") { hatText(activity, R.string.home_archive_total, true) }
         assertTrue(AppSperre.speichern(context, AppSperre.Anmeldung(automatisch = false)))
-        println("DP_PROCESS_BEFORE=${android.os.Process.myPid()}")
+        instrumentation.sendStatus(2, android.os.Bundle().apply {
+            putString("stream", "\nDP_PROCESS_BEFORE=${android.os.Process.myPid()}\n")
+        })
     }
 
     @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
