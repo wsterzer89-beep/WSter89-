@@ -12,6 +12,50 @@ class FamilienArchivAustauschTest {
     private val eintrag = FamilienArchivAustausch.Eintrag(id, "Synthetische Probe", true, false)
     private val pdf = "%PDF-1.4\nSynthetische Probe".toByteArray()
 
+    @Test fun nichtLesbarerKatalogWirdNichtAlsLeererBestandGesendet() {
+        val protokoll = FamilienArchivAustausch({ null }, { _, _, _ -> error("Keine Entschlüsselung") },
+            { _, _ -> false }, { _, _, _, _ -> null }, { _, _, _ -> })
+        val ausgang = ByteArrayOutputStream()
+        assertFalse(protokoll.senden("peer", eingang {}, DataOutputStream(ausgang), { true }, {}))
+        assertEquals(0, ausgang.size())
+    }
+
+    @Test fun kopieOhnePdfIstFehlerUndUebergibtKeinenInhalt() {
+        assertFalse(kopieAusProtokoll(0, ByteArray(0)))
+    }
+
+    @Test fun kopieUeberGroessenlimitWirdVorInhaltsuebernahmeAbgelehnt() {
+        assertFalse(kopieAusProtokoll(FamilienArchivAustausch.MAX_PDF + 1, ByteArray(0)))
+    }
+
+    @Test fun abgeschnitteneKopieWirdNichtUebernommen() {
+        assertFalse(kopieAusProtokoll(256 * 1024, pdf))
+    }
+
+    private fun kopieAusProtokoll(groesse: Int, inhalt: ByteArray): Boolean {
+        val protokoll = FamilienArchivAustausch({ emptyList() }, { _, _, _ -> false }, { _, _ -> false },
+            { _, angebote, _, _ -> FamilienArchivAustausch.Anfrage(angebote.single().id,
+                kopie = FamilienArchivAustausch.Kopie.UEBERNEHMEN) },
+            { _, _, _ -> error("Keine Vorschau") },
+            kopieEmpfangen = { _, _, _, _ -> error("Unvollständige Kopie") })
+        val eingang = eingang {
+            writeInt(1)
+            writeUTF(id)
+            writeUTF(eintrag.titel)
+            writeBoolean(true)
+            writeBoolean(false)
+            writeBoolean(false)
+            writeByte(0)
+            writeBoolean(false)
+            writeByte(1)
+            writeByte(0)
+            writeInt(groesse)
+            write(inhalt)
+        }
+        return protokoll.empfangen("peer", eingang, DataOutputStream(ByteArrayOutputStream()),
+            { true }, metadaten = false, erweiterungen = true) {}
+    }
+
     @Test fun unbekannteIdErreichtEntschluesselungNicht() {
         val protokoll = FamilienArchivAustausch({ listOf(eintrag) },
             { _, _, _ -> error("Fremde ID") }, { _, _ -> false }, { _, _, _, _ -> null }, { _, _, _ -> })
@@ -433,7 +477,7 @@ class FamilienArchivAustauschTest {
         return DataInputStream(ByteArrayInputStream(bytes.toByteArray()))
     }
     @Test fun uebernahmeMeldetEchteBytesUndVerarbeitetNurVollstaendigePdfs() {
-        val grossePdf = ByteArray(2 * 1024 * 1024)
+        val grossePdf = ByteArray(FamilienArchivAustausch.MAX_PDF)
         pdf.copyInto(grossePdf)
         for (vollstaendig in listOf(true, false)) {
             val fortschritt = mutableListOf<Int>()

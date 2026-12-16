@@ -284,10 +284,10 @@ class FamilienHintergrundDienst : Service() {
                     val schreiben = FamilienArchivSchreiben(this, owner, ::erlaubt)
                     val archiv = FamilienArchivAustausch(
                         katalog = { peer ->
-                            if (!erlaubt(peer)) emptyList() else freigaben.lesen(owner, peer)?.let {
+                            if (!erlaubt(peer)) null else freigaben.lesen(owner, peer)?.let {
                                 FamilienArchivDaten.neuesAngebot(peer, katalog(), FamilienArchivDaten.kategorien(this), it,
                                     bearbeiten = true, loeschen = false)
-                            }.orEmpty()
+                            }
                         },
                         lesen = { peer, id, liefern -> zugriff(peer, id).ansehen(peer, id, liefern) },
                         darfAnsehen = { peer, id -> zugriff(peer, id).darfAnsehen(peer, id) },

@@ -2370,8 +2370,8 @@ class MainActivity : Activity() {
                 aktuellerAbgleich = null
                 verbindungsstatus.getValue(laufenderPeer).text = getString(R.string.family_refresh_interrupted)
             }
-            familienPartnerarchivOeffnen(peer, verbindungsstatus.getValue(peer), laufend) {
-                anzeigen(peer)
+            familienPartnerarchivOeffnen(peer, verbindungsstatus.getValue(peer), laufend) { verbunden ->
+                anzeigen(peer, oeffnen = !verbunden)
                 layout.post { synchronisieren() }
             }
         }
@@ -2685,7 +2685,7 @@ class MainActivity : Activity() {
 
     private fun familienPartnerarchivOeffnen(
         peer: String, status: TextView, laufend: android.widget.ProgressBar,
-        nurSynchronisieren: Boolean = false, danach: () -> Unit = {}
+        nurSynchronisieren: Boolean = false, danach: (Boolean) -> Unit = {}
     ) {
         if (DemoProfil.aktiv) return
         if (!familienArchivTestVerfuegbar || !entsperrt || !appImVordergrund || familienPilot != null || familienVerbindet) return
@@ -2710,12 +2710,14 @@ class MainActivity : Activity() {
             val pilot = FamilienTestPilot(this)
             familienPilot = pilot
             var lokalesDokument: String? = null
+            var authentifiziert = false
             Thread {
                 val wlan = runCatching { FamilienTestWlan.erfassen(cm) }.isSuccess
                 val verbunden = wlan && runCatching {
                     pilot.wlanUeberwachen(cm)
                     pilot.archivOeffnen(getSystemService(android.net.nsd.NsdManager::class.java), peer,
                         familienArchivAustausch(pilot, wiederverbinden = true, nurSynchronisieren = nurSynchronisieren) { lokalesDokument = it }, bearbeiten = !nurSynchronisieren) { geraet, hintergrund ->
+                        authentifiziert = true
                         familienLetzteVerbindung.edit().putLong(geraet, System.currentTimeMillis()).apply {
                             if (!nurSynchronisieren) putString("letztes_archiv", geraet)
                         }.apply()
@@ -2739,7 +2741,7 @@ class MainActivity : Activity() {
                         return@runOnUiThread
                     }
                     if (uebernahmeUnterbrochen) meldung("Dokument konnte nicht vollständig übernommen werden. Versuche es erneut.")
-                    if (!verbunden && !nurSynchronisieren && nummer < 2) {
+                    if (!verbunden && !authentifiziert && !nurSynchronisieren && nummer < 2) {
                         laufend.visibility = View.VISIBLE
                         status.text = getString(R.string.family_reconnecting_member, name)
                         sperrHandler.postDelayed({
@@ -2753,10 +2755,11 @@ class MainActivity : Activity() {
                     familienSuchtext = ""
                     status.text = when {
                         verbunden -> if (nurSynchronisieren) "Aktualisiert · Verbindung beendet" else "Archiv geschlossen"
+                        authentifiziert -> getString(R.string.family_archive_unavailable)
                         !wlan -> "WLAN nicht verfügbar"
                         else -> "$name derzeit nicht erreichbar · Letzter bekannter Bestand bleibt verfügbar, solange gültig"
                     }
-                    danach()
+                    danach(verbunden || authentifiziert)
                     lokalesDokument?.let {
                         familienEmpfangBeenden()
                         familienSeite = false
@@ -2842,7 +2845,7 @@ class MainActivity : Activity() {
             katalog = { peer ->
                 val regeln = store.lesen(owner, peer)
                 val (eintraege, kategorien) = katalog()
-                if (regeln == null) emptyList()
+                if (regeln == null) null
                 else FamilienArchivDaten.neuesAngebot(peer, eintraege, kategorien, regeln, bearbeiten = true)
             },
             lesen = { peer, id, weitergeben -> zugriff(peer, id).ansehen(peer, id, weitergeben) },
