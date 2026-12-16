@@ -148,7 +148,7 @@ internal object DemoProfil {
             check(FamilienSynchronbestand(context).speichern(peer, freigegeben.map {
                 FamilienArchivAustausch.Eintrag(it.id, it.titel, true, false,
                     quellKategorie = it.kategorie, mappen = listOf("Beispiel-Freigaben"))
-            }, emptyList()))
+            }))
         }
     }
 

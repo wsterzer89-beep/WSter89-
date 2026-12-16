@@ -23,11 +23,12 @@ class FamilienSynchronbestandAndroidTest {
         val archiv = FamilienArchivAustausch(
             katalog = { emptyList() }, lesen = { _, _, _ -> false }, darfAnsehen = { _, _ -> false },
             auswaehlen = { _, _, _, _ -> null }, empfangen = { _, _, _ -> error("Keine Inhaltsübernahme") },
-            katalogEmpfangen = { id, eintraege, kategorien -> assertTrue(bestand.speichern(id, eintraege, kategorien)) }
+            katalogEmpfangen = { id, eintraege, _ -> assertTrue(bestand.speichern(id, eintraege)) }
         )
         try {
-            assertTrue(bestand.speichern(peer, listOf(doc), listOf("Test")))
-            assertEquals(listOf(doc), FamilienSynchronbestand(context, trust).lesen(peer)?.dokumente)
+            assertTrue(bestand.speichern(peer, listOf(doc)))
+            val metadaten = FamilienSynchronbestand.Dokument(doc.titel, doc.quellKategorie, doc.mappen)
+            assertEquals(listOf(metadaten), FamilienSynchronbestand(context, trust).lesen(peer)?.dokumente)
             assertNull(bestand.lesen(zweiter))
             val werte = context.getSharedPreferences("familien_synchronbestand_v1", 0).all
             assertTrue(werte.values.any { it.toString().startsWith("gcm:v1:") })
@@ -35,10 +36,10 @@ class FamilienSynchronbestandAndroidTest {
             val ausgabe = java.io.DataOutputStream(java.io.ByteArrayOutputStream())
             val teilweise = java.io.DataInputStream(byteArrayOf(0, 0, 0, 1).inputStream())
             assertTrue(runCatching { archiv.empfangen(peer, teilweise, ausgabe, { true }, metadaten = true) {} }.isFailure)
-            assertEquals(listOf(doc), bestand.lesen(peer)?.dokumente)
+            assertEquals(listOf(metadaten), bestand.lesen(peer)?.dokumente)
             val leer = java.io.DataInputStream(byteArrayOf(0, 0, 0, 0, 0).inputStream())
             assertTrue(archiv.empfangen(peer, leer, ausgabe, { true }, metadaten = true) {})
-            assertEquals(emptyList<FamilienArchivAustausch.Eintrag>(), bestand.lesen(peer)?.dokumente)
+            assertEquals(emptyList<FamilienSynchronbestand.Dokument>(), bestand.lesen(peer)?.dokumente)
             assertTrue(trust.geraetWiderrufen(peer))
             assertNull(bestand.lesen(peer))
         } finally {

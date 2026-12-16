@@ -1245,6 +1245,7 @@ class MainActivity : Activity() {
     override fun onStop() {
         geraetewechsel.beenden()
         super.onStop()
+        if (familienGeteiltSeite) familienDialog?.dismiss()
         sicherung.unterbrechen()
         archivSucheAbbrechen()
         if (::archivSuchAnzeige.isInitialized && archivSuchAnzeige.visibility == View.VISIBLE) {
@@ -2432,7 +2433,7 @@ class MainActivity : Activity() {
         val zeilen = linkedMapOf<String, TextView>()
         val verbindungsstatus = linkedMapOf<String, TextView>()
         lateinit var archivOeffnen: (String) -> Unit
-        val ablaufAuftraege = mutableMapOf<String, Runnable>()
+        val offlineDialoge = mutableMapOf<String, AlertDialog>()
         val generation = ocrGeneration
         fun sichtbar() = entsperrt && appImVordergrund && familienGeteiltSeite &&
             layout.isAttachedToWindow && generation == ocrGeneration
@@ -2441,36 +2442,33 @@ class MainActivity : Activity() {
                 val stand = bestand.lesen(peer)
                 runOnUiThread {
                     if (!sichtbar()) return@runOnUiThread
-                    val rest = stand?.let { FamilienSynchronbestand.ANZEIGEDAUER -
-                        (android.os.SystemClock.elapsedRealtime() - it.monoton) } ?: 0L
                     val zeile = zeilen.getValue(peer)
-                    ablaufAuftraege.remove(peer)?.let(zeile::removeCallbacks)
-                    if (rest <= 0L) {
+                    if (stand == null || !bestand.autorisiert(peer)) {
+                        offlineDialoge.remove(peer)?.dismiss()
                         zeile.text = getString(R.string.family_no_snapshot)
                         return@runOnUiThread
                     }
-                    val datum = android.text.format.DateFormat.getMediumDateFormat(this).format(java.util.Date(stand!!.zeit))
+                    val datum = android.text.format.DateFormat.getMediumDateFormat(this).format(java.util.Date(stand.zeit))
                     val uhr = android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(stand.zeit))
-                    val kategorien = FamilienArchivNavigation.gruppieren(stand.dokumente, mappen = false).size
-                    val mappen = FamilienArchivNavigation.gruppieren(stand.dokumente, mappen = true).size
+                    val kategorien = stand.dokumente.map { it.kategorie }.filter { it.isNotBlank() }.distinct().size
+                    val mappen = stand.dokumente.flatMap { it.mappen }.distinct().size
                     val zusammenfassung = getString(R.string.family_last_snapshot, datum, uhr)
                     zeile.text = "$zusammenfassung\nDokumente ${stand.dokumente.size} · Kategorien $kategorien · Mappen $mappen"
-                    val ablauf = Runnable { if (sichtbar()) anzeigen(peer) }
-                    ablaufAuftraege[peer] = ablauf
-                    zeile.postDelayed(ablauf, rest)
                     if (oeffnen) {
                         val eintraege = stand.dokumente
                         val titel = eintraege.map { dokument ->
-                            (listOf(dokument.quellKategorie) + dokument.mappen + dokument.titel)
+                            (listOf(dokument.kategorie) + dokument.mappen + dokument.titel)
                                 .filter { it.isNotBlank() }.joinToString(" › ")
                         }.toTypedArray()
+                        offlineDialoge.remove(peer)?.dismiss()
                         val dialog = AlertDialog.Builder(this).setTitle(zusammenfassung)
                             .setItems(titel) { _, _ ->
                                 meldung(getString(R.string.family_document_offline))
                             }.setNeutralButton(getString(R.string.family_open_archive)) { _, _ ->
                                 archivOeffnen(peer)
                             }.setNegativeButton(android.R.string.cancel, null).familienSicherAnzeigen()
-                        zeile.postDelayed({ dialog.dismiss() }, rest)
+                        offlineDialoge[peer] = dialog
+                        dialog.setOnDismissListener { offlineDialoge.remove(peer, dialog) }
                     }
                 }
             }
@@ -2478,11 +2476,13 @@ class MainActivity : Activity() {
         val wartend = ArrayDeque<String>()
         var aktuellerAbgleich: String? = null
         fun synchronisieren() {
-            if (DemoProfil.aktiv || !sichtbar() || familienPilot != null || familienVerbindet || wartend.isEmpty()) return
+            if (DemoProfil.aktiv || !sichtbar() || !familienArchivTestVerfuegbar ||
+                familienPilot != null || familienVerbindet || wartend.isEmpty()) return
             val peer = wartend.removeFirst()
             aktuellerAbgleich = peer
             familienPartnerarchivOeffnen(peer, verbindungsstatus.getValue(peer), laufend, nurSynchronisieren = true) {
                 aktuellerAbgleich = null
+                if (it) offlineDialoge.remove(peer)?.dismiss()
                 anzeigen(peer)
                 layout.post { synchronisieren() }
             }
@@ -2542,6 +2542,9 @@ class MainActivity : Activity() {
                 }
                 override fun onViewDetachedFromWindow(view: View) {
                     layout.removeCallbacks(netzUpdate)
+                    val offen = offlineDialoge.values.toList()
+                    offlineDialoge.clear()
+                    offen.forEach { it.dismiss() }
                     runCatching { cm.unregisterNetworkCallback(netzBeobachter) }
                 }
             })
@@ -2549,9 +2552,27 @@ class MainActivity : Activity() {
         setContentView(layout)
         namen.keys.forEach { anzeigen(it) }
         layout.post { einplanen(namen.keys) }
+        val autorisierungPruefen = object : Runnable {
+            override fun run() {
+                if (!sichtbar()) return
+                archivArbeiter.execute {
+                    val unzulaessig = namen.keys.filterNot(bestand::autorisiert)
+                    runOnUiThread {
+                        if (!sichtbar()) return@runOnUiThread
+                        unzulaessig.forEach { peer ->
+                            offlineDialoge.remove(peer)?.dismiss()
+                            zeilen.getValue(peer).text = getString(R.string.family_no_snapshot)
+                        }
+                        layout.postDelayed(this, 5_000L)
+                    }
+                }
+            }
+        }
+        layout.postDelayed(autorisierungPruefen, 5_000L)
         layout.postDelayed(object : Runnable {
             override fun run() {
                 if (!sichtbar()) return
+                namen.keys.forEach { anzeigen(it) }
                 einplanen(namen.keys)
                 layout.postDelayed(this, 120_000L)
             }
@@ -2998,9 +3019,9 @@ class MainActivity : Activity() {
                     }
                 }
             },
-            katalogEmpfangen = { peer, eintraege, importZiele ->
+            katalogEmpfangen = { peer, eintraege, _ ->
                 if (wiederverbinden && pilot.aktiv()) {
-                    val gespeichert = FamilienSynchronbestand(this).speichern(peer, eintraege, importZiele)
+                    val gespeichert = FamilienSynchronbestand(this).speichern(peer, eintraege)
                     if (nurSynchronisieren) check(gespeichert)
                 }
             },
