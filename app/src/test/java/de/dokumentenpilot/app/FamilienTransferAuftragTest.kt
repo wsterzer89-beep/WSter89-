@@ -54,6 +54,22 @@ class FamilienTransferAuftragTest {
         }
     }
 
+    @Test fun nichtPruefbareFreigabeVerwirftStaging() {
+        var verfuegbar = true
+        val ordner = temp.newFolder()
+        val archiv = temp.newFolder()
+        FamilienTransferAuftrag(peer, dokument, { 10L },
+            { _, _ -> if (verfuegbar) true else throw SecurityException() }, { true }).use { auftrag ->
+            auftrag.empfangen(ordner, pdf.inputStream(), pdf.size, hash, {})
+            verfuegbar = false
+            assertThrows(IllegalStateException::class.java) {
+                auftrag.archivdatei(archiv.resolve("dokument.dp"), key, {})
+            }
+            assertTrue(ordner.listFiles()!!.isEmpty())
+            assertTrue(archiv.listFiles()!!.isEmpty())
+        }
+    }
+
     @Test fun neueSperreKurzVorPublikationVerhindertCommit() {
         var pruefungen = 0
         val ordner = temp.newFolder()

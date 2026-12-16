@@ -28,7 +28,7 @@ internal class FamilienTransferAuftrag(
     private fun pruefen() {
         val jetzt = monoton()
         check(!abgebrochen.get() && jetzt >= beginn && jetzt - beginn < GUELTIGKEIT &&
-            weiterhinFreigegeben(peer, dokument))
+            runCatching { weiterhinFreigegeben(peer, dokument) }.getOrDefault(false))
     }
 
     @Synchronized
