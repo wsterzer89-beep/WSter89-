@@ -5,7 +5,7 @@ import java.io.DataOutputStream
 
 /** Bounded, synchronous archive request over an already authenticated session. */
 internal class FamilienArchivAustausch(
-    private val katalog: (String) -> List<Eintrag>,
+    private val katalog: (String) -> List<Eintrag>?,
     private val lesen: (String, String, (ByteArray) -> Unit) -> Boolean,
     private val darfAnsehen: (String, String) -> Boolean,
     private val auswaehlen: (String, List<Eintrag>, List<String>, () -> Boolean) -> Anfrage?,
@@ -46,7 +46,8 @@ internal class FamilienArchivAustausch(
 
     fun senden(peer: String, input: DataInputStream, output: DataOutputStream, aktiv: () -> Boolean, metadaten: Boolean, erweiterungen: Boolean = false, timeout: (Int) -> Unit): Boolean {
         if (!aktiv()) return false
-        val eintraege = katalog(peer).filter { gueltig(it.id) }.distinctBy { it.id }.take(MAX_EINTRAEGE)
+        val gelesen = katalog(peer) ?: return false
+        val eintraege = gelesen.filter { gueltig(it.id) }.distinctBy { it.id }.take(MAX_EINTRAEGE)
         if (!aktiv()) return false
         output.writeInt(eintraege.size)
         eintraege.forEach {
@@ -311,7 +312,7 @@ internal class FamilienArchivAustausch(
         output.flush()
         if (eintrag == null) return true
         val groesse = input.readInt()
-        if (groesse == 0) return aktiv()
+        if (groesse == 0) return kopie == null && aktiv()
         if (groesse !in 5..MAX_PDF || !aktiv()) return false
         val bytes = ByteArray(groesse)
         try {
