@@ -354,7 +354,7 @@ class AnmeldungEmailPraxisTest {
             assertTrue(trust.geraeteNameSpeichern(peer, name))
             assertTrue(bestand.speichern(peer, listOf(FamilienArchivAustausch.Eintrag(
                 "${java.util.UUID.randomUUID()}.dp", titel, false, false,
-                quellKategorie = "Synthetische Kategorie", mappen = listOf("Synthetische Mappe"))), emptyList()))
+                quellKategorie = "Synthetische Kategorie", mappen = listOf("Synthetische Mappe")))))
             val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             try {

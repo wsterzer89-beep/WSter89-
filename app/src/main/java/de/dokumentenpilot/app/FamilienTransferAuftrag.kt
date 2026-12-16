@@ -35,6 +35,8 @@ internal class FamilienTransferAuftrag(
     fun empfangen(ordner: File, quelle: InputStream, groesse: Int, sha256: ByteArray,
                   platzPruefen: (Long) -> Unit, fortschritt: (Int) -> Unit = {}) {
         check(bestand == null)
+        // The receiving archive must still be exportable with its existing backup format.
+        require(groesse <= SicherungFormat.MAX_PDF) { "Dokument überschreitet die Sicherungsgrenze dieses Archivs" }
         bestand = FamilienTransferStaging.empfangen(ordner, quelle, groesse, sha256, ::pruefen,
             platzPruefen, fortschritt)
     }

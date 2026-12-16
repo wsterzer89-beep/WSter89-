@@ -70,6 +70,20 @@ class FamilienTransferAuftragTest {
         }
     }
 
+    @Test fun archivauftragLehntNichtSicherbaresDokumentVorEinlesenUndPlatzreservierungAb() {
+        val ordner = temp.newFolder()
+        val quelle = object : java.io.InputStream() {
+            override fun read(): Int = error("Kein Empfang für nicht sicherbares Dokument")
+        }
+        FamilienTransferAuftrag(peer, dokument, { 10L }, { _, _ -> true }, { true }).use { auftrag ->
+            assertThrows(IllegalArgumentException::class.java) {
+                auftrag.empfangen(ordner, quelle, SicherungFormat.MAX_PDF + 1, ByteArray(32),
+                    { error("Keine Platzreservierung für nicht sicherbares Dokument") })
+            }
+        }
+        assertTrue(ordner.listFiles()!!.isEmpty())
+    }
+
     @Test fun neueSperreKurzVorPublikationVerhindertCommit() {
         var pruefungen = 0
         val ordner = temp.newFolder()
