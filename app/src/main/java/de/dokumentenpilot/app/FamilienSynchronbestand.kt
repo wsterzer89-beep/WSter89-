@@ -1,88 +1,69 @@
 package de.dokumentenpilot.app
 
 import android.content.Context
-import android.os.SystemClock
-import android.provider.Settings
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
 
-/** Read-only metadata lease from the most recent complete, authenticated catalogue. */
+/** Read-only metadata from the most recent complete, authenticated catalogue. */
 internal class FamilienSynchronbestand(
     context: Context, private val vertrauen: FamilienGeraeteVertrauen = FamilienGeraeteVertrauen(context)
 ) {
     private val app = context.applicationContext
     private val verschluesselt = ArchivEinstellungen(app, "familien_synchronbestand_v1")
 
-    data class Stand(val version: Int, val peer: String, val boot: Int, val monoton: Long, val zeit: Long,
-                     val dokumente: List<FamilienArchivAustausch.Eintrag>, val kategorien: List<String>)
+    data class Dokument(val titel: String, val kategorie: String, val mappen: List<String>)
+    data class Stand(val zeit: Long, val dokumente: List<Dokument>)
 
-    fun speichern(peer: String, dokumente: List<FamilienArchivAustausch.Eintrag>, kategorien: List<String>): Boolean =
-        synchronized(lock) {
-            if (!bestaetigt(peer)) return@synchronized false
-            val boot = boot()
-            if (boot < 0) return@synchronized false
-            runCatching {
-                verschluesselt.speichern(schluessel(peer), kodieren(Stand(1, peer, boot,
-                    SystemClock.elapsedRealtime(), System.currentTimeMillis(), dokumente, kategorien)))
-            }.getOrDefault(false)
-        }
+    fun speichern(peer: String, dokumente: List<FamilienArchivAustausch.Eintrag>): Boolean = synchronized(lock) {
+        if (!autorisiert(peer)) return@synchronized false
+        runCatching {
+            val liste = JSONArray()
+            dokumente.forEach { doc ->
+                liste.put(JSONObject().put("titel", doc.titel)
+                    .put("kategorie", if (doc.kategorieSichtbar) doc.quellKategorie else "")
+                    .put("mappen", JSONArray(doc.mappen)))
+            }
+            val json = JSONObject().put("v", 2).put("peer", peer)
+                .put("owner", FamilienGeraeteIdentitaet.laden().fingerprint)
+                .put("zeit", System.currentTimeMillis()).put("dokumente", liste)
+            verschluesselt.speichern(schluessel(peer), json.toString())
+        }.getOrDefault(false)
+    }
 
     fun lesen(peer: String): Stand? = synchronized(lock) {
-        if (!bestaetigt(peer)) return@synchronized null
+        if (!autorisiert(peer)) return@synchronized null
         runCatching {
-            val stand = dekodieren(verschluesselt.lesen(schluessel(peer)) ?: return@synchronized null)
-            stand.takeIf {
-                it.version == 1 && it.peer == peer && gueltig(it.boot, boot(), it.monoton, SystemClock.elapsedRealtime())
-            } ?: run {
+            val json = JSONObject(verschluesselt.lesen(schluessel(peer)) ?: return@synchronized null)
+            if (!passt(json.getInt("v"), json.getString("peer"), peer,
+                    json.optString("owner"), FamilienGeraeteIdentitaet.laden().fingerprint)) {
                 entfernen(peer)
-                null
+                return@synchronized null
             }
+            val liste = json.getJSONArray("dokumente")
+            Stand(json.getLong("zeit"), List(liste.length()) { index ->
+                val doc = liste.getJSONObject(index)
+                val mappen = doc.getJSONArray("mappen")
+                Dokument(doc.getString("titel"), doc.getString("kategorie"),
+                    List(mappen.length()) { mappen.getString(it) })
+            })
         }.getOrNull()
     }
 
-    private fun kodieren(stand: Stand): String {
-        val liste = JSONArray()
-        stand.dokumente.forEach { doc ->
-            liste.put(JSONObject().put("id", doc.id).put("titel", doc.titel)
-                .put("suche", doc.suchbar).put("assistent", doc.assistent).put("umbenennen", doc.umbenennbar)
-                .put("ziele", JSONArray(doc.zielKategorien)).put("kategorie", doc.quellKategorie)
-                .put("loeschen", doc.loeschbar).put("mappen", JSONArray(doc.mappen))
-                .put("sichtbar", doc.kategorieSichtbar).put("kopien", JSONArray(doc.kopien.map { it.name })))
-        }
-        return JSONObject().put("v", stand.version).put("peer", stand.peer).put("boot", stand.boot)
-            .put("monoton", stand.monoton).put("zeit", stand.zeit)
-            .put("dokumente", liste).put("kategorien", JSONArray(stand.kategorien)).toString()
-    }
-
-    private fun dekodieren(text: String): Stand {
-        val json = JSONObject(text)
-        val liste = json.getJSONArray("dokumente")
-        fun strings(array: JSONArray) = List(array.length()) { array.getString(it) }
-        val dokumente = List(liste.length()) {
-            val doc = liste.getJSONObject(it)
-            FamilienArchivAustausch.Eintrag(doc.getString("id"), doc.getString("titel"),
-                doc.getBoolean("suche"), doc.getBoolean("assistent"), doc.getBoolean("umbenennen"),
-                strings(doc.getJSONArray("ziele")), doc.getString("kategorie"), doc.getBoolean("loeschen"),
-                strings(doc.getJSONArray("mappen")), doc.getBoolean("sichtbar"),
-                strings(doc.getJSONArray("kopien")).map(FamilienArchivAustausch.Kopie::valueOf).toSet())
-        }
-        return Stand(json.getInt("v"), json.getString("peer"), json.getInt("boot"), json.getLong("monoton"),
-            json.getLong("zeit"), dokumente, strings(json.getJSONArray("kategorien")))
-    }
+    fun autorisiert(peer: String): Boolean =
+        vertrauen.status(peer) == FamilienGeraeteVertrauen.Status.BESTAETIGT &&
+            runCatching { FamilienLizenz.erlaubt(app) }.getOrDefault(false)
 
     fun entfernen(peer: String) = synchronized(lock) {
         runCatching { verschluesselt.speichern(schluessel(peer), null) }.getOrDefault(false)
     }
 
-    private fun bestaetigt(peer: String) = vertrauen.status(peer) == FamilienGeraeteVertrauen.Status.BESTAETIGT
-    private fun boot() = Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, -1)
-
     companion object {
-        const val ANZEIGEDAUER = 60 * 60_000L
         private val lock = Any()
-        internal fun gueltig(boot: Int, aktuell: Int, gespeichert: Long, jetzt: Long): Boolean =
-            boot >= 0 && boot == aktuell && gespeichert >= 0 && jetzt >= gespeichert && jetzt - gespeichert < ANZEIGEDAUER
+
+        internal fun passt(version: Int, gespeichertPeer: String, peer: String,
+                           gespeichertOwner: String, owner: String): Boolean =
+            version == 2 && gespeichertPeer == peer && gespeichertOwner.isNotBlank() && gespeichertOwner == owner
 
         private fun schluessel(peer: String) = MessageDigest.getInstance("SHA-256")
             .digest("FamilienSynchronbestand:$peer".toByteArray(Charsets.UTF_8))
