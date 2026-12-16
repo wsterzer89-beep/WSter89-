@@ -14,6 +14,36 @@ import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class ArchivSicherungTest {
+    @Test fun historischeV1SicherungErhaeltDokumentKategorieMappeUndOcr() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val ziel = TestArchiv(instrumentation.targetContext)
+        val code = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+        fun quelle() = instrumentation.context.assets.open("dokumentenpilot-altbackup-v1.dpbackup")
+        try {
+            val restore = ArchivSicherung(ziel)
+            assertThrows(SicherungFormat.Fehler::class.java) {
+                quelle().use { restore.vorbereiten(it, "BA" + code.drop(2)) { _, _ -> }.close() }
+            }
+            assertThrows(java.io.IOException::class.java) {
+                quelle().use { restore.vorbereiten(it, code) { _, _ -> throw java.io.IOException("Simulierter Schreibabbruch") }.close() }
+            }
+            assertTrue(FamilienArchivDaten.indexLesen(ziel).isEmpty())
+            quelle().use { alt -> restore.vorbereiten(alt, code) { _, _ -> }.use { restore.uebernehmen(it) {} } }
+            val (id, titel) = FamilienArchivDaten.indexLesen(ziel).single()
+            assertEquals("Synthetisch", titel)
+            assertArrayEquals("%PDF-1.4\nSynthetischer Altbestand\n".toByteArray(),
+                FamilienArchivDaten.entschluesseln(ziel, id))
+            assertEquals("Belege", ArchivEinstellungen(ziel, ArchivEinstellungen.KATEGORIEN).lesen(id))
+            assertEquals("Alte Notiz", ArchivEinstellungen(ziel, "import_notizen").lesen(id))
+            assertEquals("Testmappe", UnterlagenMappen(ziel).laden().single().name)
+            assertEquals(listOf(id), UnterlagenMappen(ziel).laden().single().dokumentIds)
+            assertEquals("Synthetischer OCR-Altbestand", OcrHintergrundDienst.ocrLesen(ziel, id))
+            quelle().use { alt -> restore.vorbereiten(alt, code) { _, _ -> }.use { assertEquals(1, it.duplikate) } }
+        } finally {
+            ziel.close()
+        }
+    }
+
     @Test fun prueftVorUebernahmeUndErhaeltNotizenMappenOcrUndDuplikate() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext
         val quelle = TestArchiv(app)
