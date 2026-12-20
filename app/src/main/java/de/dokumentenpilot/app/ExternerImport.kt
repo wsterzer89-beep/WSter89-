@@ -196,11 +196,18 @@ internal object ExternerImport {
             if (format != Format.PDF) {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(daten, 0, daten.size, bounds)
-                require(bounds.outMimeType == format.mime && bounds.outWidth in 1..20_000 &&
-                    bounds.outHeight in 1..20_000 && bounds.outWidth.toLong() * bounds.outHeight <= 60_000_000)
+                if (bounds.outMimeType != format.mime || bounds.outWidth <= 0 || bounds.outHeight <= 0)
+                    throw Ungueltig(Grund.BESCHAEDIGT)
+                if (bounds.outWidth > 20_000 || bounds.outHeight > 20_000 ||
+                    bounds.outWidth.toLong() * bounds.outHeight > 60_000_000) throw Ungueltig(Grund.ZU_GROSS)
             }
             abbruch.throwIfCanceled()
-            val pdfBytes = if (format == Format.PDF) daten else bildZuPdf(daten)
+            val pdfBytes = if (format == Format.PDF) daten else try {
+                bildZuPdf(daten)
+            } catch (e: IllegalArgumentException) {
+                abbruch.throwIfCanceled()
+                throw Ungueltig(Grund.BESCHAEDIGT, e)
+            }
             pdf = pdfBytes
             if (pdfBytes.size > grenze) throw Ungueltig(Grund.ZU_GROSS)
             val vorschau = try { pdfVorschau(pdfBytes) } catch (_: IllegalArgumentException) {
@@ -247,6 +254,20 @@ internal object ExternerImport {
         fun startet(vararg signatur: Int) = bytes.size >= signatur.size &&
             signatur.indices.all { (bytes[it].toInt() and 255) == signatur[it] }
         if (bytes.isEmpty()) throw Ungueltig(Grund.BESCHAEDIGT)
+        if (startet(255, 216, 255)) {
+            val ende = bildEnde(bytes, 2) { offset ->
+                bytes[offset] == 0xff.toByte() && bytes[offset + 1] == 0xd9.toByte()
+            }
+            if (!ende) throw Ungueltig(Grund.BESCHAEDIGT)
+            return Format.JPEG
+        }
+        if (startet(137, 80, 78, 71, 13, 10, 26, 10)) {
+            val iend = byteArrayOf(0, 0, 0, 0, 73, 69, 78, 68, -82, 66, 96, -126)
+            if (!bildEnde(bytes, iend.size) { offset ->
+                    iend.indices.all { bytes[offset + it] == iend[it] }
+                }) throw Ungueltig(Grund.BESCHAEDIGT)
+            return Format.PNG
+        }
         val pdfKopf = bytes.take(1024).toByteArray().toString(Charsets.ISO_8859_1)
         if (pdfKopf.contains("%PDF-")) {
             var ende = bytes.lastIndex
@@ -260,25 +281,26 @@ internal object ExternerImport {
             if (!schluss.contains("%%EOF")) throw Ungueltig(Grund.BESCHAEDIGT)
             return Format.PDF
         }
-        if (startet(255, 216, 255)) {
-            if (bytes[bytes.lastIndex - 1] != 0xff.toByte() || bytes.last() != 0xd9.toByte())
-                throw Ungueltig(Grund.BESCHAEDIGT)
-            return Format.JPEG
-        }
-        if (startet(137, 80, 78, 71, 13, 10, 26, 10)) {
-            if (bytes.size < 20 || !bytes.copyOfRange(bytes.size - 12, bytes.size).contentEquals(
-                    byteArrayOf(0, 0, 0, 0, 73, 69, 78, 68, -82, 66, 96, -126)))
-                throw Ungueltig(Grund.BESCHAEDIGT)
-            return Format.PNG
-        }
         throw Ungueltig(Grund.FORMAT)
     }
 
-    internal fun mimePasst(mime: String?, format: Format): Boolean = when (mime?.lowercase()) {
+    /** A provider may pad the file. Do not ignore arbitrary trailing payloads. */
+    private fun bildEnde(bytes: ByteArray, markierung: Int, passt: (Int) -> Boolean): Boolean {
+        var offset = bytes.size - markierung
+        var nachlauf = 0
+        while (offset >= 3) {
+            if (passt(offset)) return true
+            if (nachlauf++ == 64 || bytes[offset + markierung - 1].toInt() !in listOf(0, 9, 10, 13, 32)) return false
+            offset--
+        }
+        return false
+    }
+
+    internal fun mimePasst(mime: String?, format: Format): Boolean = when (val typ = mime?.substringBefore(';')?.trim()?.lowercase(java.util.Locale.ROOT)) {
         null, "*/*", "application/octet-stream" -> true
         "image/*" -> format != Format.PDF
         "image/jpg" -> format == Format.JPEG
-        else -> mime.equals(format.mime, ignoreCase = true)
+        else -> typ == format.mime
     }
 
     fun dateiname(name: String, standard: String): String {
