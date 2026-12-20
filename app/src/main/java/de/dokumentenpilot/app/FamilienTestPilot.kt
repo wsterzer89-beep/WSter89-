@@ -97,7 +97,7 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
             while (aktiv()) {
                 if (worker != null && !kapazitaet.tryAcquire(300, java.util.concurrent.TimeUnit.MILLISECONDS)) continue
                 val verbindung = try {
-                    server.annehmen(scope) {
+                    server.annehmen(scope, archiv = true) {
                         if (hintergrund) FamilienWlanDiagnose.ereignis("TCP_ANNAHME")
                     }
                 } catch (_: SocketTimeoutException) {
@@ -135,7 +135,7 @@ internal class FamilienTestPilot(context: android.content.Context, private val l
                 if (!aktiv()) return null
                 var authentifiziert = false
                 val erfolgreich = runCatching {
-                    val verbindung = FamilienTestVerbindung.verbinden(ziel.einladung, scope, netz)
+                    val verbindung = FamilienTestVerbindung.verbinden(ziel.einladung, scope, netz, archiv = true)
                     FamilienTestProtokoll.wiederverbinden(verbindung, false, geraet, ::aktiv, vertrauen, archiv,
                         lizenz = FamilienLizenz.fuerVerbindung(app), verweigert = { peer ->
                             FamilienSynchronbestand(app).entfernen(peer)

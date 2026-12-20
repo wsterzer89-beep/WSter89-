@@ -18,9 +18,11 @@ import javax.crypto.spec.GCMParameterSpec
 internal class FamilienTransferStaging private constructor(
     private val datei: File,
     private var schluessel: SecretKey?,
-    val groesse: Int
+    val groesse: Int,
+    private val digest: ByteArray
 ) : AutoCloseable {
     private var geschlossen = false
+    val hash: String get() = digest.joinToString("") { "%02x".format(it) }
 
     /** Writes authenticated blocks. The destination must commit only after this call succeeds. */
     @Synchronized
@@ -106,8 +108,21 @@ internal class FamilienTransferStaging private constructor(
             platzPruefen: (Long) -> Unit,
             fortschritt: (Int) -> Unit = {}
         ): FamilienTransferStaging {
-            require(groesse in PDF.size..STREAM_MAX && sha256.size == 32)
+            require(sha256.size == 32)
             val erwartet = sha256.copyOf()
+            return empfangenMitNachweis(ordner, quelle, groesse, { erwartet }, erlaubt, platzPruefen, fortschritt)
+        }
+
+        fun empfangenMitNachweis(
+            ordner: File,
+            quelle: InputStream,
+            groesse: Int,
+            nachweis: () -> ByteArray,
+            erlaubt: () -> Unit,
+            platzPruefen: (Long) -> Unit,
+            fortschritt: (Int) -> Unit = {}
+        ): FamilienTransferStaging {
+            require(groesse in PDF.size..STREAM_MAX)
             erlaubt()
             val anzahl = (groesse - 1) / BLOCKGROESSE + 1
             platzPruefen(groesse.toLong() + anzahl * (IV + TAG))
@@ -117,6 +132,7 @@ internal class FamilienTransferStaging private constructor(
             val digest = MessageDigest.getInstance("SHA-256")
             try {
                 val input = DataInputStream(quelle)
+                lateinit var hash: ByteArray
                 FileOutputStream(datei).use { dateiAusgabe ->
                     val output = DataOutputStream(dateiAusgabe.buffered())
                     for (position in 0 until groesse step BLOCKGROESSE) {
@@ -134,13 +150,14 @@ internal class FamilienTransferStaging private constructor(
                         output.write(cipher.doFinal(puffer, 0, laenge))
                         fortschritt(position + laenge)
                     }
-                    require(MessageDigest.isEqual(erwartet, digest.digest()))
+                    hash = digest.digest()
+                    require(MessageDigest.isEqual(nachweis(), hash))
                     erlaubt()
                     output.flush()
                     dateiAusgabe.fd.sync()
                     erlaubt()
                 }
-                return FamilienTransferStaging(datei, schluessel, groesse)
+                return FamilienTransferStaging(datei, schluessel, groesse, hash)
             } catch (e: Exception) {
                 datei.delete()
                 throw e

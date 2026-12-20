@@ -41,7 +41,7 @@ internal class FamilienTestServer private constructor(
     }
 
     /** TLS authenticates the server only; token and explicit confirmation must follow. */
-    fun annehmen(scope: FamilienTestLebenszyklus, angenommen: () -> Unit = {}): SSLSocket {
+    fun annehmen(scope: FamilienTestLebenszyklus, archiv: Boolean = false, angenommen: () -> Unit = {}): SSLSocket {
         val peer = scope.registrieren(server.accept() as SSLSocket)
         try {
             angenommen()
@@ -49,6 +49,7 @@ internal class FamilienTestServer private constructor(
             peer.useClientMode = false
             peer.enabledProtocols = arrayOf("TLSv1.3")
             peer.soTimeout = 5000
+            if (archiv) FamilienTransferProtokoll.anbieten(peer)
             peer.startHandshake()
             check(peer.session.protocol == "TLSv1.3")
             bindung?.pruefen()

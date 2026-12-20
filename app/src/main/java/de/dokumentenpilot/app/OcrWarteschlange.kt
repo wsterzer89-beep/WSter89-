@@ -41,6 +41,13 @@ internal class OcrWarteschlange(context: Context) {
         editor.apply()
     }
 
+    fun familienImportEinreihen(id: String) {
+        require(FamilienArchivAustausch.gueltig(id))
+        val key = "auftrag:$id"
+        if (!prefs.contains(key) && !fehlgeschlagen(id) && !keinText(id))
+            check(prefs.edit().putString(key, "0|").commit())
+    }
+
     fun abschliessen(id: String, fehler: Boolean = false, unvollstaendig: Boolean = false, keinText: Boolean = false) {
         prefs.edit().remove("auftrag:$id").apply {
             if (keinText) putBoolean("kein_text:$id", true) else remove("kein_text:$id")

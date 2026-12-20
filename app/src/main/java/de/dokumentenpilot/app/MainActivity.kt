@@ -70,7 +70,7 @@ class MainActivity : Activity() {
     }
     private val mappenImportKategorie = MappenImportRegeln.KATEGORIE
 
-    private var entsperrt = false
+    @Volatile private var entsperrt = false
     private var biometrieAnmeldung: android.os.CancellationSignal? = null
     private var pinAnmeldungLaeuft = false
     private var methodeNachBestaetigung: AppSperre.Methode? = null
@@ -273,6 +273,7 @@ class MainActivity : Activity() {
     private var familienArchivAntwort: java.util.concurrent.CompletableFuture<FamilienArchivAustausch.Anfrage?>? = null
 
     private fun familienAbbrechen() {
+        familienGrossEmpfang?.abbrechen()
         familienVerbindungsversuch++
         familienVerbindet = false
         familienUebernahmeBeenden()
@@ -1006,6 +1007,7 @@ class MainActivity : Activity() {
         kameraDatei = savedInstanceState?.getString("aufnahme_datei")?.takeIf(::gueltigeKameraDatei)
         File(cacheDir, "kamera").listFiles()?.filter { it.name != kameraDatei }?.forEach { it.delete() }
         TemporaerePdfFreigabe.beimStart(this)
+        FamilienGrossTransfer.beimStart(this)
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
                 onBackPressed()
@@ -1023,6 +1025,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (familienGrossEmpfang != null) familienAbbrechen()
         mappenZipExport.schliessen()
         plusHintergrundPruefung?.close()
         plusHintergrundPruefung = null
@@ -1151,7 +1154,7 @@ class MainActivity : Activity() {
     override fun onStop() {
         super.onStop()
         mappenZipExport.archivVerlassen()
-        if (familienGeteiltSeite) familienDialog?.dismiss()
+        if (familienGeteiltSeite && familienGrossEmpfang?.aktiv() != true) familienDialog?.dismiss()
         sicherung.unterbrechen()
         archivSucheAbbrechen()
         if (::archivSuchAnzeige.isInitialized && archivSuchAnzeige.visibility == View.VISIBLE) {
@@ -1176,7 +1179,7 @@ class MainActivity : Activity() {
         familienArchivNavigation = null
         familienZuletzt.clear()
         familienEmpfangBeenden()
-        if (!familienTeilen) familienAbbrechen()
+        if (!familienTeilen && familienGrossEmpfang?.aktiv() != true) familienAbbrechen()
 
         if (entsperrt) {
             val minuten = AppSperre.anmeldung(this).minuten
@@ -2233,7 +2236,7 @@ class MainActivity : Activity() {
             inhalt.addView(karte, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }
         karte("▤", getString(R.string.family_my_archive), getString(R.string.family_my_archive_info)) {
-            familienAbbrechen()
+            if (familienGrossEmpfang?.aktiv() != true) familienAbbrechen()
             familienSeite = false
             dokumentenAnsichtAnzeigen("Alle Kategorien")
         }
@@ -2880,7 +2883,13 @@ class MainActivity : Activity() {
                 if (regeln == null) null
                 else FamilienArchivDaten.neuesAngebot(peer, eintraege, kategorien, regeln, bearbeiten = true)
             },
-            lesen = { peer, id, weitergeben -> zugriff(peer, id).ansehen(peer, id, weitergeben) },
+            lesen = { peer, id, weitergeben ->
+                FamilienGrossTransfer.legacyErlaubt(this, id) && zugriff(peer, id).ansehen(peer, id, weitergeben)
+            },
+            blockQuelle = { _, id -> FamilienGrossTransfer.quelle(this, id) },
+            blockEmpfangen = { eintrag, anfrage, input, groesse, aktiv, verbunden ->
+                familienBlockEmpfangen(pilot, eintrag, anfrage, input, groesse, aktiv, verbunden)
+            },
             darfAnsehen = { peer, id -> zugriff(peer, id).darfAnsehen(peer, id) },
             darfKopie = { peer, id, kopie ->
                 pilot.aktiv() && FamilienArchivDaten.darfKopie(peer, katalog(id).first, id, kopie, store.lesen(owner, peer))
@@ -3203,11 +3212,24 @@ class MainActivity : Activity() {
     @Synchronized
     private fun archivPdfSchreiben(id: String, titel: String, bytes: ByteArray, kategorie: String, pruefen: () -> Unit,
                                    hash: String? = null, quelle: String? = null): String? {
+        return archivDateiSchreiben(id, titel, kategorie, hash ?: DokumentDuplikate.sha256(bytes), quelle, pruefen) { staging ->
+            val verschluesselt = datenVerschluesseln(bytes)
+            java.io.FileOutputStream(staging).use {
+                it.write(verschluesselt)
+                it.fd.sync()
+            }
+        }
+    }
+
+    @Synchronized
+    private fun archivDateiSchreiben(id: String, titel: String, kategorie: String, hash: String, quelle: String?,
+                                     pruefen: () -> Unit, familienOcr: Boolean = false,
+                                     ablegen: (File) -> Unit): String? {
         require(FamilienArchivAustausch.gueltig(id))
         val index = FamilienArchivDaten.indexLesen(this)
         val ordner = File(filesDir, "dokumente")
         if (!ordner.isDirectory) check(ordner.mkdirs())
-        val staging = File(ordner, "$id.einreichung")
+        val staging = File(ordner, if (familienOcr) "$id.familien-einreichung" else "$id.einreichung")
         val datei = File(ordner, id)
         archivDateitransaktionenWiederherstellen(index)
         if (index.any { it.first == id }) {
@@ -3216,22 +3238,21 @@ class MainActivity : Activity() {
         }
         check(!datei.exists())
         try {
-            val verschluesselt = datenVerschluesseln(bytes)
-            java.io.FileOutputStream(staging).use {
-                it.write(verschluesselt)
-                it.fd.sync()
-            }
+            ablegen(staging)
             pruefen()
             check(dokumentKategorien.speichern(id, kategorie))
-            archivDuplikate.speichern(id, hash ?: DokumentDuplikate.sha256(bytes), quelle)
+            archivDuplikate.speichern(id, hash, quelle)
+            pruefen()
             dokumentIndexSpeichern(index + (id to titel))
         } catch (e: Exception) {
             staging.delete()
             runCatching { archivDuplikate.entfernen(id) }
+            runCatching { dokumentKategorien.speichern(id, null) }
             einstellungen.edit().remove(id).commit()
             throw e
         }
         // If the process stops before the rename, index loading completes the move.
+        if (familienOcr) ocrWarteschlange.familienImportEinreihen(id)
         check(staging.renameTo(datei))
         return id
     }
@@ -3243,11 +3264,163 @@ class MainActivity : Activity() {
     )
 
     @Volatile private var familienUebernahme: FamilienUebernahme? = null
+    @Volatile private var familienGrossEmpfang: FamilienGrossTransfer.Empfang? = null
 
-    private fun familienUebernahmeAnzeigen(pilot: FamilienTestPilot, anfrage: FamilienArchivAustausch.Anfrage): Boolean {
+    private fun familienBlockEmpfangen(
+        pilot: FamilienTestPilot, eintrag: FamilienArchivAustausch.Eintrag,
+        anfrage: FamilienArchivAustausch.Anfrage, input: java.io.DataInputStream,
+        groesse: Int, verbundenLokal: () -> Boolean, freigabe: () -> Boolean
+    ) {
+        val arbeit = checkNotNull(familienUebernahme)
+        val job = FamilienGrossTransfer.Empfang(android.os.SystemClock::elapsedRealtime)
+        check(familienGrossEmpfang == null && entsperrt && appImVordergrund && pilot.aktiv())
+        familienGrossEmpfang = job
+        runOnUiThread {
+            if (familienUebernahme === arbeit && familienGrossEmpfang === job)
+                arbeit.dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.isEnabled = true
+        }
+        fun pruefen() {
+            check(job.aktiv() && !arbeit.abgebrochen.get() && arbeit.generation == ocrGeneration &&
+                entsperrt && verbundenLokal())
+        }
+        val freigabeLock = Any()
+        var letzteFreigabe = 0L
+        fun pruefeFreigabe(sofort: Boolean = false) = synchronized(freigabeLock) {
+            pruefen()
+            val jetzt = android.os.SystemClock.elapsedRealtime()
+            if (sofort || jetzt - letzteFreigabe >= 600) {
+                check(freigabe())
+                letzteFreigabe = jetzt
+            }
+        }
+        fun warteAufArchiv() {
+            while (!appImVordergrund) {
+                pruefeFreigabe()
+                Thread.sleep(100)
+            }
+            pruefeFreigabe(true)
+        }
+        val timeout = Runnable {
+            if (familienGrossEmpfang === job) {
+                job.abbrechen()
+                pilot.close()
+            }
+        }
+        sperrHandler.postDelayed(timeout, FamilienGrossTransfer.EMPFANG_MS)
+        var wach: android.os.PowerManager.WakeLock? = null
+        var ablage: File? = null
+        try {
+            wach = getSystemService(android.os.PowerManager::class.java)
+                .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "$packageName:FamilienEmpfang")
+                .apply { setReferenceCounted(false); acquire(FamilienGrossTransfer.EMPFANG_MS) }
+            FamilienGrossTransfer.speicherPruefen(this, groesse)
+            val ordner = FamilienGrossTransfer.ablage(this)
+            ablage = ordner
+            var prozent = -1
+            FamilienTransferStaging.empfangenMitNachweis(ordner, input, groesse,
+                { FamilienTransferProtokoll.hashLesen(input) }, ::pruefen,
+                { FamilienGrossTransfer.platz(ordner, it) }) { position ->
+                val neu = (position.toLong() * 100 / groesse).toInt()
+                if (neu != prozent) {
+                    prozent = neu
+                    runOnUiThread {
+                        if (familienUebernahme === arbeit && appImVordergrund) {
+                            arbeit.balken.isIndeterminate = false
+                            arbeit.balken.progress = neu
+                            arbeit.text.text = getString(R.string.family_large_progress, neu)
+                        }
+                    }
+                }
+            }.use { vorbereitet ->
+                warteAufArchiv()
+                val ergebnis = duplikatArbeiter.submit<Pair<String, Boolean>?> {
+                    fun archivPruefen() {
+                        pruefeFreigabe()
+                        check(appImVordergrund)
+                    }
+                    archivPruefen()
+                    val hash = vorbereitet.hash
+                    if (archivDuplikate.findeGrossesPdf(hash, groesse, ::archivPruefen))
+                        return@submit null
+                    val verwaltung = UnterlagenMappen(this)
+                    val mappeId = anfrage.eigeneMappe
+                    if (mappeId != null) check(verwaltung.laden().any { it.id == mappeId })
+                    FamilienGrossTransfer.platz(ordner, groesse.toLong() + ArchivKryptografie.DATEI_OVERHEAD)
+                    val verschluesselt = File(ordner, "archiv.gcm")
+                    check(SicherungPdf.ablegen(verschluesselt, groesse, schluesselHolen(), ::archivPruefen) { aus ->
+                        vorbereitet.ausgeben(aus, ::archivPruefen)
+                    } == hash)
+                    pruefeFreigabe(true)
+                    archivPruefen()
+                    val id = archivDateiSchreiben("${UUID.randomUUID()}.dp", pdfDateiname(eintrag.titel.take(196)),
+                        arbeit.kategorie, hash, null, ::archivPruefen, familienOcr = true) { ziel ->
+                        check(verschluesselt.renameTo(ziel))
+                    } ?: return@submit null
+                    val mitMappe = runCatching {
+                        if (mappeId != null) {
+                            checkNotNull(verwaltung.aendern(mappeId) { it.dokumentIds.add(id) })
+                        } else anfrage.neueMappe?.let { name ->
+                            val (mappen, neu) = verwaltung.laden() to verwaltung.neueMappe(name)
+                            neu.dokumentIds.add(id)
+                            verwaltung.speichern(mappen + neu)
+                        }
+                    }.isSuccess
+                    archivExternVeraendert.set(true)
+                    id to mitMappe
+                }
+                val uebernommen = try {
+                    var fertig: Pair<String, Boolean>?
+                    while (true) {
+                        try {
+                            fertig = ergebnis.get(600, java.util.concurrent.TimeUnit.MILLISECONDS)
+                            break
+                        } catch (_: java.util.concurrent.TimeoutException) {
+                            pruefeFreigabe()
+                        }
+                    }
+                    fertig
+                } catch (e: Exception) {
+                    job.abbrechen()
+                    ergebnis.cancel(true)
+                    throw e
+                }
+                runOnUiThread {
+                    if (entsperrt && appImVordergrund && arbeit.generation == ocrGeneration) {
+                        if (uebernommen != null) {
+                            if (archivExternVeraendert.compareAndSet(true, false)) archivAenderungEinlesen()
+                            ocrNaechstenStarten()
+                        }
+                        meldung(when {
+                            uebernommen == null -> R.string.family_large_duplicate
+                            uebernommen.second -> R.string.family_large_saved
+                            else -> R.string.external_import_folder_failed
+                        }.let(::getString))
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            val ressourcen = generateSequence<Throwable>(e) { it.cause }.any { it is FamilienGrossTransfer.RessourcenFehlen }
+            runOnUiThread {
+                if (job.aktiv() && !arbeit.abgebrochen.get() && entsperrt && appImVordergrund)
+                    meldung(getString(if (ressourcen) R.string.family_large_resources else R.string.family_large_failed))
+            }
+            throw e
+        } finally {
+            sperrHandler.removeCallbacks(timeout)
+            wach?.let { if (it.isHeld) runCatching { it.release() } }
+            ablage?.deleteRecursively()
+            if (familienGrossEmpfang === job) familienGrossEmpfang = null
+        }
+    }
+
+
+    private fun familienUebernahmeAnzeigen(pilot: FamilienTestPilot, anfrage: FamilienArchivAustausch.Anfrage, blockKopie: Boolean): Boolean {
         if (familienUebernahme != null) return false
         val ziel = anfrage.eigeneKategorie?.takeIf { it in kategorien && it != mappenImportKategorie } ?: return false
-        val text = TextView(this).apply { this.text = "Berechtigung wird überprüft …" }
+        val text = TextView(this).apply {
+            this.text = if (blockKopie) getString(R.string.family_large_progress, 0)
+                else "Berechtigung wird überprüft …"
+        }
         val balken = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             isIndeterminate = true
@@ -3258,8 +3431,11 @@ class MainActivity : Activity() {
             addView(text)
             addView(balken)
         }
-        val dialog = AlertDialog.Builder(this).setTitle(R.string.family_right_copy).setView(layout)
-            .setNegativeButton(android.R.string.cancel, null).sitzungDialogAnzeigen()
+        val builder = AlertDialog.Builder(this).setTitle(R.string.family_right_copy).setView(layout)
+            .setNegativeButton(android.R.string.cancel, null)
+        if (blockKopie) builder.setNeutralButton(R.string.family_large_continue, null)
+        val dialog = builder.sitzungDialogAnzeigen()
+        if (blockKopie) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled = false
         val arbeit = FamilienUebernahme(dialog, text, balken, ocrGeneration, ziel)
         familienUebernahme = arbeit
         fun abbrechen() {
@@ -3533,7 +3709,8 @@ class MainActivity : Activity() {
             fun ausfuehren(anfrage: FamilienArchivAustausch.Anfrage) {
                 if (!weiterhinAktiv()) return
                 if (anfrage.kopie == FamilienArchivAustausch.Kopie.UEBERNEHMEN &&
-                    !familienUebernahmeAnzeigen(pilot, anfrage)) return
+                    !familienUebernahmeAnzeigen(pilot, anfrage,
+                        eintraege.any { it.id == anfrage.id && it.blockKopie })) return
                 navi.merken(scroll.scrollY)
                 antwort.complete(anfrage)
                 dialog.dismiss()
@@ -5991,11 +6168,13 @@ class MainActivity : Activity() {
         val ordner = File(filesDir, "dokumente")
         val indexIds = eintraege.map { it.first }.toSet()
         for (datei in ordner.listFiles().orEmpty()) {
-            if (datei.name.endsWith(".einreichung")) {
-                val id = datei.name.removeSuffix(".einreichung")
+            val familie = datei.name.endsWith(".familien-einreichung")
+            if (familie || datei.name.endsWith(".einreichung")) {
+                val id = datei.name.removeSuffix(if (familie) ".familien-einreichung" else ".einreichung")
                 if (!FamilienArchivAustausch.gueltig(id)) continue
                 if (id in indexIds) {
                     val original = File(ordner, id)
+                    if (familie && !runCatching { ocrWarteschlange.familienImportEinreihen(id) }.isSuccess) continue
                     if (!original.exists()) datei.renameTo(original)
                 } else {
                     if (runCatching {
@@ -7038,6 +7217,12 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         if (!entsperrt) {
             finish()
+            return
+        }
+        if (familienGrossEmpfang?.aktiv() == true && (familienGeteiltSeite || familienSeite)) {
+            familienGeteiltSeite = false
+            familienSeite = false
+            startseiteAnzeigen()
             return
         }
         if (familienGeteiltSeite) {

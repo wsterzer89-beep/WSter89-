@@ -1,0 +1,8 @@
+<resources>
+    <string name="family_large_progress">جارٍ نقل المستند… %1$d%%</string>
+    <string name="family_large_duplicate">هذا المستند موجود بالفعل في أرشيفك.</string>
+    <string name="family_large_saved">تمت إضافة المستند إلى أرشيفك.</string>
+    <string name="family_large_resources">لا تتوفر ذاكرة أو مساحة تخزين كافية لعملية النقل.</string>
+    <string name="family_large_failed">تعذّرت إضافة المستند الكبير.</string>
+    <string name="family_large_continue">المتابعة في الخلفية</string>
+</resources>

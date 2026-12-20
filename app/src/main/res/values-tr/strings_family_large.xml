@@ -1,0 +1,8 @@
+<resources>
+    <string name="family_large_progress">Belge aktarılıyor… %1$d%%</string>
+    <string name="family_large_duplicate">Bu belge zaten arşivinizde var.</string>
+    <string name="family_large_saved">Belge arşivinize eklendi.</string>
+    <string name="family_large_resources">Bu aktarım için yeterli bellek veya depolama alanı yok.</string>
+    <string name="family_large_failed">Büyük belge eklenemedi.</string>
+    <string name="family_large_continue">Arka planda sürdür</string>
+</resources>

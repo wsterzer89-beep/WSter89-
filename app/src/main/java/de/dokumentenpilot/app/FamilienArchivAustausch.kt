@@ -21,7 +21,9 @@ internal class FamilienArchivAustausch(
     private val darfKopie: (String, String, Kopie) -> Boolean = { _, _, _ -> false },
     private val kopieEmpfangen: (Eintrag, Anfrage, ByteArray, () -> Boolean) -> Unit = { _, _, _, _ -> },
     private val uebernahmeFortschritt: (Int, Int) -> Unit = { _, _ -> },
-    private val katalogEmpfangen: (String, List<Eintrag>, List<String>) -> Unit = { _, _, _ -> }
+    private val katalogEmpfangen: (String, List<Eintrag>, List<String>) -> Unit = { _, _, _ -> },
+    private val blockQuelle: (String, String) -> BlockPdf? = { _, _ -> null },
+    private val blockEmpfangen: ((Eintrag, Anfrage, DataInputStream, Int, () -> Boolean, () -> Boolean) -> Unit)? = null
 ) {
     enum class Kopie(val opcode: Int, val recht: FamilienBerechtigungen.Aktion) {
         UEBERNEHMEN(6, FamilienBerechtigungen.Aktion.UEBERNEHMEN),
@@ -29,7 +31,7 @@ internal class FamilienArchivAustausch(
         EXPORTIEREN(8, FamilienBerechtigungen.Aktion.EXPORTIEREN)
     }
     data class Eintrag(val id: String, val titel: String, val suchbar: Boolean, val assistent: Boolean, val umbenennbar: Boolean = false,
-                     val zielKategorien: List<String> = emptyList(), val quellKategorie: String = "", val loeschbar: Boolean = false, val mappen: List<String> = emptyList(), val kategorieSichtbar: Boolean = true, val kopien: Set<Kopie> = emptySet())
+                     val zielKategorien: List<String> = emptyList(), val quellKategorie: String = "", val loeschbar: Boolean = false, val mappen: List<String> = emptyList(), val kategorieSichtbar: Boolean = true, val kopien: Set<Kopie> = emptySet(), val blockKopie: Boolean = false)
     data class Anfrage(val id: String, val neuerTitel: String? = null, val zielKategorie: String? = null, val loeschen: Boolean = false, val einreichKategorie: String? = null,
                        val kopie: Kopie? = null, val eigeneKategorie: String? = null,
                        val eigeneMappe: String? = null, val neueMappe: String? = null) {
@@ -39,12 +41,14 @@ internal class FamilienArchivAustausch(
     private var weitereAuswahl = false
     fun weiterAnzeigen(): Boolean = weitereAuswahl
 
+    data class BlockPdf(val groesse: Int, val lesen: (() -> Unit, java.io.OutputStream) -> Unit)
+
     data class LokalePdf(val titel: String, val bytes: ByteArray)
 
     fun senden(peer: String, input: DataInputStream, output: DataOutputStream, aktiv: () -> Boolean, timeout: (Int) -> Unit): Boolean =
         senden(peer, input, output, aktiv, metadaten = false, timeout = timeout)
 
-    fun senden(peer: String, input: DataInputStream, output: DataOutputStream, aktiv: () -> Boolean, metadaten: Boolean, erweiterungen: Boolean = false, timeout: (Int) -> Unit): Boolean {
+    fun senden(peer: String, input: DataInputStream, output: DataOutputStream, aktiv: () -> Boolean, metadaten: Boolean, erweiterungen: Boolean = false, blocktransfer: Boolean = false, timeout: (Int) -> Unit): Boolean {
         if (!aktiv()) return false
         val gelesen = katalog(peer) ?: return false
         val eintraege = gelesen.filter { gueltig(it.id) }.distinctBy { it.id }.take(MAX_EINTRAEGE)
@@ -68,6 +72,8 @@ internal class FamilienArchivAustausch(
                 mappen.forEach(output::writeUTF)
             }
             if (erweiterungen) output.writeByte(it.kopien.fold(0) { bits, kopie -> bits or (1 shl kopie.ordinal) })
+            if (blocktransfer) output.writeBoolean(Kopie.UEBERNEHMEN in it.kopien &&
+                blockQuelle(peer, it.id) != null)
         }
         val importZiele = einreichZiele(peer).filter(::gueltigeKategorie).distinct().take(MAX_KATEGORIEN)
         if (!aktiv()) return false
@@ -75,6 +81,7 @@ internal class FamilienArchivAustausch(
         importZiele.forEach(output::writeUTF)
         output.flush()
         timeout(8_000)
+        var blockWahl = false
         val anfrage = try {
             var wahl: Anfrage? = null
             while (aktiv() && wahl == null) {
@@ -87,6 +94,11 @@ internal class FamilienArchivAustausch(
                     in 6..8 -> {
                         if (!erweiterungen) return false
                         wahl = Anfrage(input.readUTF(), kopie = Kopie.entries.first { it.opcode == opcode })
+                    }
+                    9 -> {
+                        if (!blocktransfer) return false
+                        blockWahl = true
+                        wahl = Anfrage(input.readUTF(), kopie = Kopie.UEBERNEHMEN)
                     }
                     1 -> {
                         output.writeBoolean(aktiv())
@@ -145,7 +157,16 @@ internal class FamilienArchivAustausch(
         fun darfSenden() = aktiv() && darfAnsehen(peer, id) &&
             (kopie == null || kopie in eintrag.kopien && darfKopie(peer, id, kopie))
         var begonnen = false
-        val gesendet = if (kopie != null && !darfSenden()) false else lesen(peer, id) { bytes ->
+        val gesendet = if (blockWahl) {
+            val pdf = if (darfSenden()) blockQuelle(peer, id) else null
+            if (pdf == null) false
+            else {
+                begonnen = true
+                val pruefen = { if (!darfSenden()) throw java.io.IOException() }
+                FamilienTransferProtokoll.senden(output, pdf.groesse, pruefen) { pdf.lesen(pruefen, it) }
+                true
+            }
+        } else if (kopie != null && !darfSenden()) false else lesen(peer, id) { bytes ->
             if (!aktiv() || kopie != null && !darfSenden() || bytes.size !in 5..MAX_PDF || !istPdf(bytes)) return@lesen
             begonnen = true
             output.writeInt(bytes.size)
@@ -188,7 +209,7 @@ internal class FamilienArchivAustausch(
     fun empfangen(peer: String, input: DataInputStream, output: DataOutputStream, aktiv: () -> Boolean, timeout: (Int) -> Unit): Boolean =
         empfangen(peer, input, output, aktiv, metadaten = false, timeout = timeout)
 
-    fun empfangen(peer: String, input: DataInputStream, output: DataOutputStream, aktiv: () -> Boolean, metadaten: Boolean, erweiterungen: Boolean = false, timeout: (Int) -> Unit): Boolean {
+    fun empfangen(peer: String, input: DataInputStream, output: DataOutputStream, aktiv: () -> Boolean, metadaten: Boolean, erweiterungen: Boolean = false, blocktransfer: Boolean = false, timeout: (Int) -> Unit): Boolean {
         val anzahl = input.readInt()
         if (anzahl !in 0..MAX_EINTRAEGE || !aktiv()) return false
         val ids = mutableSetOf<String>()
@@ -215,7 +236,10 @@ internal class FamilienArchivAustausch(
             val bits = if (erweiterungen) input.readUnsignedByte() else 0
             if (bits and 7 != bits) return false
             val kopien = Kopie.entries.filter { bits and (1 shl it.ordinal) != 0 }.toSet()
-            eintraege.add(Eintrag(id, titel, suchbar, assistent, umbenennbar, ziele, kategorie, loeschbar, mappen, kopien = kopien))
+            val blockKopie = blocktransfer && input.readBoolean()
+            if (blockKopie && Kopie.UEBERNEHMEN !in kopien) return false
+            eintraege.add(Eintrag(id, titel, suchbar, assistent, umbenennbar, ziele, kategorie, loeschbar, mappen,
+                kopien = kopien, blockKopie = blockKopie))
         }
         val importAnzahl = input.readUnsignedByte()
         if (importAnzahl > MAX_KATEGORIEN || !aktiv()) return false
@@ -307,12 +331,34 @@ internal class FamilienArchivAustausch(
         }
         val kopie = wahl?.kopie
         if (kopie != null && (!erweiterungen || eintrag == null || kopie !in eintrag.kopien)) return false
-        output.writeByte(kopie?.opcode ?: 0)
+        val blockWahl = blocktransfer && kopie == Kopie.UEBERNEHMEN && eintrag?.blockKopie == true
+        if (blockWahl && blockEmpfangen == null) return false
+        output.writeByte(if (blockWahl) 9 else kopie?.opcode ?: 0)
         output.writeUTF(eintrag?.id.orEmpty())
         output.flush()
         if (eintrag == null) return true
         val groesse = input.readInt()
         if (groesse == 0) return kopie == null && aktiv()
+        if (blockWahl) {
+            if (groesse == FamilienTransferProtokoll.RESSOURCEN_FEHLEN) throw FamilienGrossTransfer.RessourcenFehlen()
+            if (groesse !in (MAX_PDF + 1)..FamilienTransferStaging.STREAM_MAX || !aktiv()) return false
+            fun verlaengern(): Boolean {
+                if (!aktiv()) return false
+                output.writeByte(1)
+                output.flush()
+                return input.readBoolean() && aktiv()
+            }
+            try {
+                checkNotNull(blockEmpfangen)(eintrag, checkNotNull(wahl), input, groesse, aktiv, {
+                    timeout(3_000)
+                    verlaengern()
+                })
+                if (!aktiv()) return false
+                output.writeByte(0)
+                output.flush()
+                return true
+            } finally { timeout(150_000) }
+        }
         if (groesse !in 5..MAX_PDF || !aktiv()) return false
         val bytes = ByteArray(groesse)
         try {

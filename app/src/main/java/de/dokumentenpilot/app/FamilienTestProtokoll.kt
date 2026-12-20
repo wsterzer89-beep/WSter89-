@@ -165,7 +165,9 @@ internal object FamilienTestProtokoll {
         peer.soTimeout = 5_000
         val input = DataInputStream(peer.inputStream)
         val output = DataOutputStream(peer.outputStream)
-        val protokoll = if (lizenz == null) "DokumentenPilot/WLAN-Archiv/2" else "DokumentenPilot/WLAN-Archiv/3"
+        val blocktransfer = FamilienTransferProtokoll.ausgehandelt(peer)
+        val basis = if (lizenz == null) "DokumentenPilot/WLAN-Archiv/2" else "DokumentenPilot/WLAN-Archiv/3"
+        val protokoll = if (blocktransfer) "$basis/Block1" else basis
         output.writeUTF(protokoll)
         output.flush()
         if (input.readUTF() != protokoll) return false
@@ -190,9 +192,9 @@ internal object FamilienTestProtokoll {
         // One reader per connection. Both devices can independently initiate a connection.
         do {
             val erfolgreich = if (server) {
-                archiv.senden(fingerprint, input, output, ::erlaubt, metadaten = true, erweiterungen = true) { peer.soTimeout = it }
+                archiv.senden(fingerprint, input, output, ::erlaubt, metadaten = true, erweiterungen = true, blocktransfer = blocktransfer) { peer.soTimeout = it }
             } else {
-                archiv.empfangen(fingerprint, input, output, ::erlaubt, metadaten = true, erweiterungen = true) { peer.soTimeout = it }
+                archiv.empfangen(fingerprint, input, output, ::erlaubt, metadaten = true, erweiterungen = true, blocktransfer = blocktransfer) { peer.soTimeout = it }
             }
             if (!erfolgreich || !erlaubt()) return false
             peer.soTimeout = 5_000
