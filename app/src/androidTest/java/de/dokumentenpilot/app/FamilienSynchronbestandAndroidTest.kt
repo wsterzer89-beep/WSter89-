@@ -27,6 +27,7 @@ class FamilienSynchronbestandAndroidTest {
         )
         try {
             assertTrue(bestand.speichern(peer, listOf(doc)))
+            assertFalse(bestand.speichern(peer, emptyList()) { false })
             val metadaten = FamilienSynchronbestand.Dokument(doc.titel, doc.quellKategorie, doc.mappen)
             assertEquals(listOf(metadaten), FamilienSynchronbestand(context, trust).lesen(peer)?.dokumente)
             assertNull(bestand.lesen(zweiter))

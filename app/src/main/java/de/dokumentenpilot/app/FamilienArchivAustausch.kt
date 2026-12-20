@@ -363,9 +363,9 @@ internal class FamilienArchivAustausch(
 
     companion object {
         const val MAX_PDF = 20 * 1024 * 1024
-        private const val MAX_EINTRAEGE = 500
-        private const val MAX_TITEL = 200
-        private const val MAX_KATEGORIEN = 32
+        const val MAX_EINTRAEGE = 500
+        const val MAX_TITEL = 200
+        const val MAX_KATEGORIEN = 32
         private val dokumentId = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.dp")
         private val pdfKopf = "%PDF-".toByteArray(Charsets.US_ASCII)
         fun gueltigerTitel(titel: String): Boolean =
