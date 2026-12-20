@@ -3592,7 +3592,7 @@ class MainActivity : Activity() {
         familienUebernahme = arbeit
         if (blockKopie) {
             val job = FamilienEmpfangDienst.Auftrag(pilot, anfrage.id, ziel,
-                FamilienGrossTransfer.Empfang(android.os.SystemClock::elapsedRealtime))
+                FamilienGrossTransfer.Empfang(android.os.SystemClock::elapsedRealtime), resources.configuration.locales)
             if (!FamilienEmpfangDienst.starten(this, job)) {
                 familienUebernahmeBeenden()
                 meldung(getString(R.string.family_large_failed))
