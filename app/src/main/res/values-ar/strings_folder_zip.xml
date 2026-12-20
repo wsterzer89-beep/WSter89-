@@ -1,0 +1,16 @@
+<resources>
+    <string name="folder_zip_title">تصدير المجلد بصيغة ZIP</string>
+    <string name="folder_zip_share">المشاركة بصيغة ZIP</string>
+    <string name="folder_zip_save">الحفظ بصيغة ZIP</string>
+    <string name="folder_zip_filename">مستندات.zip</string>
+    <string name="folder_zip_working">جارٍ إعداد ملف ZIP…</string>
+    <string name="folder_zip_progress">المستندات المكتملة: %1$d من %2$d · تمت معالجة %3$s</string>
+    <string name="folder_zip_copy_progress">تم حفظ %1$s من %2$s</string>
+    <string name="folder_zip_size">حجم ملف ZIP: %1$s. يحتوي الملف على مستندات PDF غير مشفّرة وغير محمية بكلمة مرور. يمكن للتطبيقات المستلِمة وموفري التخزين قراءتها. قد تُطبق حدود على حجم المرفقات.</string>
+    <string name="folder_zip_no_space">لا توجد مساحة تخزين كافية على الجهاز لتصدير ملف ZIP.</string>
+    <string name="folder_zip_failed">تعذّر إكمال تصدير ملف ZIP.</string>
+    <string name="folder_zip_saved">تم حفظ ملف ZIP.</string>
+    <string name="folder_zip_partial">لم يكتمل التصدير. قد يبقى ملف غير مكتمل في الموقع المحدد.</string>
+    <string name="folder_zip_all_pdf">إرسال المجلد بالكامل</string>
+    <string name="folder_zip_select_pdf">اختيار مستندات منفردة</string>
+</resources>

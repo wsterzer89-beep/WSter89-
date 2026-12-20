@@ -1023,6 +1023,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        mappenZipExport.schliessen()
         plusHintergrundPruefung?.close()
         plusHintergrundPruefung = null
         plusWerbung.freigeben(false)
@@ -1149,6 +1150,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        mappenZipExport.archivVerlassen()
         if (familienGeteiltSeite) familienDialog?.dismiss()
         sicherung.unterbrechen()
         archivSucheAbbrechen()
@@ -1264,6 +1266,7 @@ class MainActivity : Activity() {
     }
 
     private fun lokalesArchivSperren(pinErhalten: Boolean = false) {
+        mappenZipExport.archivVerlassen()
         sicherung.unterbrechen()
         entsperrt = false
         val dialoge = sitzungDialoge.toList()
@@ -2088,6 +2091,13 @@ class MainActivity : Activity() {
         ).anzeigen()
     }
 
+    private val mappenZipExport by lazy {
+        MappenZipExport(this, assistentFenster, { id ->
+            require(FamilienArchivAustausch.gueltig(id))
+            File(File(filesDir, "dokumente"), id)
+        }, ::dokumentEntschluesseln)
+    }
+
     private val mappenDarstellung = mutableMapOf<String, MappenOberflaeche.MappenDarstellung>()
 
     private fun mappenStarten() = mappenStartenAnzeigen()
@@ -2100,6 +2110,7 @@ class MainActivity : Activity() {
             { dokumentId -> dokumentOeffnen(dokumentId) },
             kategorien, { dokumentId -> kategorieVon(dokumentId) },
             { ids -> mehrereDokumenteTeilen(ids) },
+            mappenZipExport::starten,
             { mappe, id, zurueck -> dokumentEntfernenDialog(id, mappe, zurueck) },
             ::mappeLoeschdialog,
             { entsperrt && appImVordergrund },
@@ -6653,6 +6664,7 @@ class MainActivity : Activity() {
 
         if (entsperrt && AppSperre.fristAbgelaufen(android.os.SystemClock.elapsedRealtime(), sperrfrist)) lokalesArchivSperren(pinErhalten = requestCode == AppSperre.PIN_ANFRAGE && pinAnmeldungLaeuft)
 
+        if (mappenZipExport.ergebnis(requestCode, resultCode, data)) return
         if (sicherung.ergebnis(requestCode, resultCode, data)) return
 
         if (requestCode == AppSperre.PIN_ANFRAGE) {

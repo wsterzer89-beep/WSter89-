@@ -49,12 +49,43 @@ internal object MappenZip {
         }
     }
 
+    /** Copy the completed private ZIP without opening any archive document again. */
+    fun kopieren(
+        quelle: InputStream,
+        ziel: OutputStream,
+        erwartet: Long,
+        pruefen: () -> Unit,
+        fortschritt: (Long) -> Unit
+    ) {
+        require(erwartet > 0)
+        val puffer = ByteArray(64 * 1024)
+        var bytes = 0L
+        try {
+            while (true) {
+                pruefen()
+                val gelesen = quelle.read(puffer)
+                if (gelesen == -1) break
+                pruefen()
+                check(gelesen.toLong() <= erwartet - bytes)
+                ziel.write(puffer, 0, gelesen)
+                bytes += gelesen
+                fortschritt(bytes)
+            }
+            check(bytes == erwartet)
+            pruefen()
+        } finally {
+            puffer.fill(0)
+        }
+    }
+
     private fun eintragsname(titel: String, namen: MutableSet<String>): String {
         val bereinigt = Normalizer.normalize(titel, Normalizer.Form.NFC)
             .replace(Regex("[\\\\/:*?\"<>|\\p{C}]"), "_")
             .trim(' ', '.')
         val ohneEndung = if (bereinigt.endsWith(".pdf", ignoreCase = true)) bereinigt.dropLast(4) else bereinigt
-        val basis = ohneEndung.take(90).trim(' ', '.').ifEmpty { "PDF" }
+        // Leave room for the extension and collision suffix within 255 UTF-8 bytes.
+        val ende = ohneEndung.offsetByCodePoints(0, minOf(60, ohneEndung.codePointCount(0, ohneEndung.length)))
+        val basis = ohneEndung.substring(0, ende).trim(' ', '.').ifEmpty { "PDF" }
         val stamm = if (basis.substringBefore('.').matches(RESERVIERT)) "_$basis" else basis
         var nummer = 1
         var name = "$stamm.pdf"

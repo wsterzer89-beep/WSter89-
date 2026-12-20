@@ -1,0 +1,16 @@
+<resources>
+    <string name="folder_zip_title">Експорт папки у ZIP</string>
+    <string name="folder_zip_share">Поділитися ZIP-архівом</string>
+    <string name="folder_zip_save">Зберегти як ZIP</string>
+    <string name="folder_zip_filename">Документи.zip</string>
+    <string name="folder_zip_working">Підготовка ZIP-архіву…</string>
+    <string name="folder_zip_progress">Опрацьовано документів: %1$d з %2$d · %3$s</string>
+    <string name="folder_zip_copy_progress">Збережено %1$s з %2$s</string>
+    <string name="folder_zip_size">Розмір ZIP: %1$s. Архів містить незашифровані PDF без захисту паролем. Програми-одержувачі та постачальники сховищ можуть їх читати. Розмір вкладень може бути обмежений.</string>
+    <string name="folder_zip_no_space">На пристрої недостатньо місця для експорту ZIP.</string>
+    <string name="folder_zip_failed">Не вдалося завершити експорт ZIP.</string>
+    <string name="folder_zip_saved">ZIP-архів збережено.</string>
+    <string name="folder_zip_partial">Експорт не завершено. У вибраному місці міг залишитися неповний файл.</string>
+    <string name="folder_zip_all_pdf">Надіслати всі PDF з папки</string>
+    <string name="folder_zip_select_pdf">Вибрати окремі документи</string>
+</resources>

@@ -1,0 +1,16 @@
+<resources>
+    <string name="folder_zip_title">ZIP-Export der Mappe</string>
+    <string name="folder_zip_share">Als ZIP teilen</string>
+    <string name="folder_zip_save">Als ZIP speichern</string>
+    <string name="folder_zip_filename">Unterlagen.zip</string>
+    <string name="folder_zip_working">ZIP-Export wird vorbereitet …</string>
+    <string name="folder_zip_progress">%1$d / %2$d Dokumente · %3$s verarbeitet</string>
+    <string name="folder_zip_copy_progress">%1$s / %2$s gespeichert</string>
+    <string name="folder_zip_size">ZIP-Größe: %1$s. Das ZIP enthält unverschlüsselte PDFs ohne Passwortschutz. Empfangende Apps und Speicheranbieter können sie lesen. Für Anhänge können Größenlimits gelten.</string>
+    <string name="folder_zip_no_space">Im Gerätespeicher ist zu wenig Platz für den ZIP-Export.</string>
+    <string name="folder_zip_failed">Der ZIP-Export konnte nicht abgeschlossen werden.</string>
+    <string name="folder_zip_saved">ZIP-Datei gespeichert.</string>
+    <string name="folder_zip_partial">Der Export wurde nicht abgeschlossen. Am gewählten Speicherort kann eine unvollständige Datei zurückgeblieben sein.</string>
+    <string name="folder_zip_all_pdf">Komplette Mappe versenden</string>
+    <string name="folder_zip_select_pdf">Einzelne Unterlagen auswählen</string>
+</resources>
