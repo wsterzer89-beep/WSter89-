@@ -1,0 +1,4 @@
+<resources>
+    <string name="qr_large_peer_required">Cette archive contient des documents volumineux. Mettez à jour DokumentenPilot sur l’appareil de destination ou utilisez une sauvegarde chiffrée.</string>
+    <string name="qr_large_limit">La migration ne peut pas transférer un document de cette taille. Vérifiez l’archive et les versions de l’application.</string>
+</resources>

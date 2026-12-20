@@ -1,0 +1,4 @@
+<resources>
+    <string name="qr_large_peer_required">Dieses Archiv enthält große Dokumente. Aktualisiere DokumentenPilot auf dem Zielgerät oder nutze eine verschlüsselte Sicherung.</string>
+    <string name="qr_large_limit">Der Gerätewechsel kann ein Dokument dieser Größe nicht übertragen. Prüfe den Archivbestand und die App-Versionen.</string>
+</resources>

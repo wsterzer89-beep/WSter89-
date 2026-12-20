@@ -3,12 +3,13 @@ package de.dokumentenpilot.app
 import java.io.DataInputStream
 import java.io.DataOutputStream
 
-/** Archive session after successful DPQR2 authentication and confirmation. */
+/** Archive session after successful DPQR2 or DPQR3 authentication and confirmation. */
 internal class GeraetewechselArchivTransfer(
     private val archiv: ArchivSicherung,
     private val ein: DataInputStream,
     private val aus: DataOutputStream,
     private val aktiv: () -> Unit,
+    private val blockformat: Boolean = false,
     private val fortschritt: (Int, Int, Long) -> Unit
 ) {
     private var erledigt = 0
@@ -31,7 +32,7 @@ internal class GeraetewechselArchivTransfer(
 
     fun senden(sprache: String, pruefungAbwarten: () -> Unit) {
         aktiv()
-        aus.writeLong(archiv.transferPlatzbedarf())
+        aus.writeLong(archiv.transferPlatzbedarf(blockformat))
         aus.flush()
         check(ein.readUnsignedByte() == 1)
         aktiv()
@@ -39,7 +40,7 @@ internal class GeraetewechselArchivTransfer(
         aus.writeUTF(schluessel)
         aus.flush()
         val strom = GeraetewechselDaten.Ausgabe(aus) { bytes -> aktiv(); bytesFortschritt(bytes) }
-        archiv.sichern(strom, schluessel, sprache) { n, gesamt ->
+        archiv.sichern(strom, schluessel, sprache, transferBlockformat = blockformat) { n, gesamt ->
             aktiv()
             dokumentFortschritt(n, gesamt, strom.bytes)
         }
@@ -71,7 +72,7 @@ internal class GeraetewechselArchivTransfer(
         }
         archiv.vorbereiten(strom, schluessel, geraetewechsel = true, empfangen = { n, gesamt ->
             dokumentFortschritt(n, gesamt, strom.bytes)
-        }) { _, _ -> aktiv() }.use { plan ->
+        }, transferBlockformat = blockformat) { _, _ -> aktiv() }.use { plan ->
             aktiv()
             check(bestaetigen(plan))
             aktiv()

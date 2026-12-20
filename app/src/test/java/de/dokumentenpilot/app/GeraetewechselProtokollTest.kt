@@ -43,9 +43,19 @@ class GeraetewechselProtokollTest {
         paar(true, qr.copy(transport = anderes.transport))
     }
 
-    private fun paar(zustimmung: Boolean, clientEinladung: GeraetewechselProtokoll.Einladung) {
+    @Test fun neueVersionBindetBlockformatUndAlteVersionBleibtLesbar() {
+        val gross = qr.copy(blockformat = true)
+        assertTrue(gross.qr().startsWith("DPQR3|"))
+        assertEquals(gross, GeraetewechselProtokoll.lesen(gross.qr()))
+        paar(true, gross, gross)
+        paar(true, qr, gross)
+        paar(true, gross)
+    }
+
+    private fun paar(zustimmung: Boolean, clientEinladung: GeraetewechselProtokoll.Einladung,
+                     serverEinladung: GeraetewechselProtokoll.Einladung = qr) {
         val codes = java.util.concurrent.ConcurrentLinkedQueue<String>()
-        val sollErfolg = zustimmung && clientEinladung == qr
+        val sollErfolg = zustimmung && clientEinladung == serverEinladung
         val erlaubnis = GeraetewechselProtokoll.Autorisierung { 0 }
         val worker = Executors.newSingleThreadExecutor()
         try {
@@ -53,7 +63,7 @@ class GeraetewechselProtokollTest {
                 val host = worker.submit<Boolean> {
                     listener.accept().use { socket ->
                         socket.soTimeout = 2_000
-                        runCatching { austausch(socket, qr, erlaubnis, true, codes) }.isSuccess
+                        runCatching { austausch(socket, serverEinladung, erlaubnis, true, codes) }.isSuccess
                     }
                 }
                 val client = Socket(java.net.InetAddress.getLoopbackAddress(), listener.localPort).use { socket ->
@@ -63,7 +73,7 @@ class GeraetewechselProtokollTest {
                 assertEquals(sollErfolg, client)
                 assertEquals(sollErfolg, host.get(3, TimeUnit.SECONDS))
                 assertEquals(!sollErfolg, erlaubnis.offen())
-                if (clientEinladung == qr) {
+                if (clientEinladung == serverEinladung) {
                     assertEquals(2, codes.size)
                     assertEquals(1, codes.toSet().size)
                 } else assertTrue(codes.isEmpty())

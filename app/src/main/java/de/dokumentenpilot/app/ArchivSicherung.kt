@@ -78,15 +78,24 @@ internal class ArchivSicherung(
         check(editor.commit())
     }
 
-    fun transferPlatzbedarf(): Long = index().sumOf { (id, _) ->
+    fun transferBrauchtBlockformat(): Boolean = transferQuellen().fold(false) { bisher, datei ->
+        val groesse = SicherungPdf.groesse(datei)
+        bisher || groesse > SicherungFormat.MAX_PDF
+    }
+
+    private fun transferQuellen(): List<File> = index().map { (id, _) ->
         require(FamilienArchivAustausch.gueltig(id))
-        val pdf = File(ordner(), id)
-        check(pdf.isFile && pdf.length() <= SicherungFormat.MAX_PDF + ArchivKryptografie.DATEI_OVERHEAD)
-        pdf.length() + OcrHintergrundDienst.ocrDatei(context, id).length()
+        File(ordner(), id)
+    }
+
+    fun transferPlatzbedarf(blockformatErlaubt: Boolean = false): Long = transferQuellen().sumOf { pdf ->
+        val groesse = SicherungPdf.groesse(pdf)
+        if (!blockformatErlaubt && groesse > SicherungFormat.MAX_PDF) throw SicherungPdf.ZuGross()
+        pdf.length() + OcrHintergrundDienst.ocrDatei(context, pdf.name).length()
     }
 
     fun sichern(aus: OutputStream, code: String, sprache: String? = null,
-                pruefen: (Int, Int) -> Unit) {
+                transferBlockformat: Boolean = false, pruefen: (Int, Int) -> Unit) {
         val stand = index()
         require(stand.size <= MAX_DOKUMENTE)
         val zuordnungen = kategorien.alleLesen()
@@ -116,8 +125,9 @@ internal class ArchivSicherung(
             val datei = File(ordner(), id)
             Triple(datei, SicherungPdf.groesse(datei), datei.lastModified())
         }
-        val blockformat = quellen.any { it.second > SicherungFormat.MAX_PDF }
-        require(sprache == null || !blockformat)
+        val brauchtBloecke = quellen.any { it.second > SicherungFormat.MAX_PDF }
+        if (sprache != null && brauchtBloecke && !transferBlockformat) throw SicherungPdf.ZuGross()
+        val blockformat = if (sprache == null) brauchtBloecke else transferBlockformat
         val schreiber = SicherungFormat.Schreiber(aus, code, blockformat)
         val metaBytes = meta.toString().toByteArray()
         try { schreiber.schreiben(SicherungFormat.METADATEN, metaBytes) } finally { metaBytes.fill(0) }
@@ -174,11 +184,13 @@ internal class ArchivSicherung(
     }
 
     fun vorbereiten(ein: InputStream, code: String, geraetewechsel: Boolean = false,
-                    empfangen: ((Int, Int) -> Unit)? = null, pruefen: (Int, Int) -> Unit): Plan {
+                    empfangen: ((Int, Int) -> Unit)? = null, transferBlockformat: Boolean = false,
+                    pruefen: (Int, Int) -> Unit): Plan {
         check(FamilienGeraeteVertrauen(context).bestaetigtePeers().isEmpty())
         val vorher = index()
         val leser = SicherungFormat.Leser(ein, code)
-        if (geraetewechsel && leser.blockformat) throw SicherungFormat.Fehler(SicherungFormat.Problem.DATEIFORMAT)
+        if (geraetewechsel && leser.blockformat != transferBlockformat)
+            throw SicherungFormat.Fehler(SicherungFormat.Problem.DATEIFORMAT)
         val meta = metadaten(leser)
         val liste = meta.getJSONArray("dokumente")
         require(liste.length() <= MAX_DOKUMENTE)

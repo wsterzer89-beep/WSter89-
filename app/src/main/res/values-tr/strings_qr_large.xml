@@ -1,0 +1,4 @@
+<resources>
+    <string name="qr_large_peer_required">Bu arşiv büyük belgeler içeriyor. Alıcı cihazda DokumentenPilot uygulamasını güncelleyin veya şifreli yedek kullanın.</string>
+    <string name="qr_large_limit">Cihaz aktarımı bu boyuttaki bir belgeyi aktaramıyor. Arşivi ve uygulama sürümlerini kontrol edin.</string>
+</resources>

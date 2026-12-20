@@ -336,7 +336,9 @@ internal class GeraetewechselOberflaeche(
                 if (gescannt == null) {
                     val identitaet = s.scope.registrieren(FamilienTestIdentitaet.erstellen(3))
                     val server = s.scope.registrieren(FamilienTestServer(identitaet, bindung))
-                    einladung = GeraetewechselProtokoll.einladen(bindung.ip, server.port, identitaet.fingerprint)
+                    val blockformat = ArchivSicherung(app).transferBrauchtBlockformat()
+                    einladung = GeraetewechselProtokoll.einladen(bindung.ip, server.port, identitaet.fingerprint,
+                        blockformat = blockformat)
                     val matrix = QRCodeWriter().encode(einladung.qr(), BarcodeFormat.QR_CODE, 600, 600)
                     val pixel = IntArray(600 * 600) { if (matrix[it % 600, it / 600]) 0xff000000.toInt() else -1 }
                     app.runOnUiThread {
@@ -348,6 +350,7 @@ internal class GeraetewechselOberflaeche(
                                 maxHeight = (300 * app.resources.displayMetrics.density).toInt()
                                 setImageBitmap(bild)
                             })
+                            if (einladung.blockformat) s.dialog?.setMessage(app.getString(R.string.qr_large_peer_required))
                         }
                     }
                     fun warten(): SSLSocket {
@@ -374,15 +377,19 @@ internal class GeraetewechselOberflaeche(
                         app.runOnUiThread { dialogZeigen(s, R.string.qr_compare, code = code) }
                         s.bestaetigung.get(120, TimeUnit.SECONDS)
                     }, ::aktiv) { quelle, ein, aus ->
-                        archivAustauschen(s, quelle, ein, aus, sprache, ::aktiv)
+                        archivAustauschen(s, quelle, ein, aus, sprache, einladung.blockformat, ::aktiv)
                     }
-            }.isSuccess
+            }
             app.runOnUiThread {
                 if (sitzung === s) {
                     beenden()
                     if (s.abgeschlossen) {
                         meldung(R.string.qr_success) { s.importSprache?.let(archivAktualisieren) }
-                    } else meldung(if (ok) R.string.qr_success else R.string.qr_failed)
+                    } else meldung(when {
+                        ok.isSuccess -> R.string.qr_success
+                        ok.exceptionOrNull() is SicherungPdf.ZuGross -> R.string.qr_large_limit
+                        else -> R.string.qr_failed
+                    })
                 }
             }
         }.start()
@@ -390,7 +397,7 @@ internal class GeraetewechselOberflaeche(
 
     private fun archivAustauschen(
         s: Sitzung, quelle: Boolean, ein: DataInputStream, aus: DataOutputStream,
-        sprache: String, aktiv: () -> Unit
+        sprache: String, blockformat: Boolean, aktiv: () -> Unit
     ) {
         val archiv = ArchivSicherung(app)
         fun status(phase: Int) = app.runOnUiThread {
@@ -405,7 +412,7 @@ internal class GeraetewechselOberflaeche(
             }
         }
         status(R.string.qr_prepare)
-        val transfer = GeraetewechselArchivTransfer(archiv, ein, aus, aktiv, ::fortschritt)
+        val transfer = GeraetewechselArchivTransfer(archiv, ein, aus, aktiv, blockformat, ::fortschritt)
         if (quelle) {
             transfer.senden(sprache) { status(R.string.qr_verify) }
         } else {

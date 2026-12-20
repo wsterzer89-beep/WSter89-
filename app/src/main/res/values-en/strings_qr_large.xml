@@ -1,0 +1,4 @@
+<resources>
+    <string name="qr_large_peer_required">This archive contains large documents. Update DokumentenPilot on the receiving device or use an encrypted backup.</string>
+    <string name="qr_large_limit">Device migration cannot transfer a document of this size. Check the archive and the app versions.</string>
+</resources>

@@ -11,26 +11,30 @@ import javax.net.ssl.SSLContext
 
 internal object GeraetewechselProtokoll {
     private const val VERSION = "DPQR2"
+    private const val BLOCK_VERSION = "DPQR3"
     const val GUELTIG_MS = 120_000L
     private val zufall = SecureRandom()
 
-    data class Einladung(val id: String, val transport: FamilienTestEinladungFormat.Einladung) {
-        fun qr(): String = "$VERSION|$id|" + FamilienTestEinladungFormat.kodieren(transport)
+    data class Einladung(val id: String, val transport: FamilienTestEinladungFormat.Einladung,
+                         val blockformat: Boolean = false) {
+        internal val version get() = if (blockformat) BLOCK_VERSION else VERSION
+        fun qr(): String = "$version|$id|" + FamilienTestEinladungFormat.kodieren(transport)
     }
 
     private fun zufallsBytes() = ByteArray(32).also(zufall::nextBytes)
     private fun kodieren(bytes: ByteArray) = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
 
-    fun einladen(host: String, port: Int, pin: String) = Einladung(kodieren(zufallsBytes()),
-        FamilienTestEinladungFormat.Einladung(host, port, kodieren(zufallsBytes()), pin))
+    fun einladen(host: String, port: Int, pin: String, blockformat: Boolean = false) =
+        Einladung(kodieren(zufallsBytes()),
+            FamilienTestEinladungFormat.Einladung(host, port, kodieren(zufallsBytes()), pin), blockformat)
 
     fun lesen(qr: String): Einladung? {
         if (qr.length > 220) return null
         val felder = qr.split('|', limit = 3)
-        if (felder.size != 3 || felder[0] != VERSION || !Regex("[A-Za-z0-9_-]{43}").matches(felder[1])) return null
+        if (felder.size != 3 || felder[0] !in setOf(VERSION, BLOCK_VERSION) || !Regex("[A-Za-z0-9_-]{43}").matches(felder[1])) return null
         if (kodieren(Base64.getUrlDecoder().decode(felder[1])) != felder[1]) return null
         val transport = FamilienTestEinladungFormat.lesen(felder[2]) ?: return null
-        return Einladung(felder[1], transport)
+        return Einladung(felder[1], transport, felder[0] == BLOCK_VERSION)
     }
 
     fun tlsClient(einladung: Einladung): SSLContext = SSLContext.getInstance("TLSv1.3").apply {
@@ -65,7 +69,7 @@ internal object GeraetewechselProtokoll {
         aus.flush()
         val remote = ByteArray(32).also(ein::readFully)
         val transport = einladung.transport
-        val transcript = "$VERSION|${einladung.id}|${transport.host}|${transport.port}|${transport.fingerprint}|"
+        val transcript = "${einladung.version}|${einladung.id}|${transport.host}|${transport.port}|${transport.fingerprint}|"
             .toByteArray(Charsets.US_ASCII) + (if (quelle) lokal + remote else remote + lokal)
         val geheimnis = Base64.getUrlDecoder().decode(einladung.transport.token)
         fun nachweis(rolle: Int): ByteArray = Mac.getInstance("HmacSHA256").run {

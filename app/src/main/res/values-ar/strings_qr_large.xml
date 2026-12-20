@@ -1,0 +1,4 @@
+<resources>
+    <string name="qr_large_peer_required">يحتوي هذا الأرشيف على مستندات كبيرة. حدّث DokumentenPilot على الجهاز المستلِم أو استخدم نسخة احتياطية مشفّرة.</string>
+    <string name="qr_large_limit">لا يمكن نقل مستند بهذا الحجم أثناء تبديل الجهاز. تحقّق من الأرشيف وإصدارات التطبيق.</string>
+</resources>

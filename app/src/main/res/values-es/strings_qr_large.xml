@@ -1,0 +1,4 @@
+<resources>
+    <string name="qr_large_peer_required">Este archivo contiene documentos grandes. Actualiza DokumentenPilot en el dispositivo receptor o utiliza una copia de seguridad cifrada.</string>
+    <string name="qr_large_limit">La migración no puede transferir un documento de este tamaño. Comprueba el archivo y las versiones de la aplicación.</string>
+</resources>

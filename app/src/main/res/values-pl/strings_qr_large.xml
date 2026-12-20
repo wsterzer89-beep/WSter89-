@@ -1,0 +1,4 @@
+<resources>
+    <string name="qr_large_peer_required">To archiwum zawiera duże dokumenty. Zaktualizuj DokumentenPilot na urządzeniu docelowym lub użyj zaszyfrowanej kopii zapasowej.</string>
+    <string name="qr_large_limit">Migracja nie może przenieść dokumentu o tym rozmiarze. Sprawdź archiwum i wersje aplikacji.</string>
+</resources>
