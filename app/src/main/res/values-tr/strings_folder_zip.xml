@@ -1,0 +1,16 @@
+<resources>
+    <string name="folder_zip_title">Klasörü ZIP olarak dışa aktarma</string>
+    <string name="folder_zip_share">ZIP olarak paylaş</string>
+    <string name="folder_zip_save">ZIP olarak kaydet</string>
+    <string name="folder_zip_filename">Belgeler.zip</string>
+    <string name="folder_zip_working">ZIP dosyası hazırlanıyor…</string>
+    <string name="folder_zip_progress">%1$d / %2$d belge · %3$s işlendi</string>
+    <string name="folder_zip_copy_progress">%1$s / %2$s kaydedildi</string>
+    <string name="folder_zip_size">ZIP boyutu: %1$s. ZIP, şifrelenmemiş ve parola koruması olmayan PDF dosyaları içerir. Alıcı uygulamalar ve depolama sağlayıcıları bunları okuyabilir. Ek boyutu sınırları geçerli olabilir.</string>
+    <string name="folder_zip_no_space">ZIP dışa aktarımı için cihazda yeterli alan yok.</string>
+    <string name="folder_zip_failed">ZIP dışa aktarımı tamamlanamadı.</string>
+    <string name="folder_zip_saved">ZIP dosyası kaydedildi.</string>
+    <string name="folder_zip_partial">Dışa aktarım tamamlanmadı. Seçilen konumda eksik bir dosya kalmış olabilir.</string>
+    <string name="folder_zip_all_pdf">Klasördeki tüm PDF dosyalarını gönder</string>
+    <string name="folder_zip_select_pdf">Belgeleri tek tek seç</string>
+</resources>

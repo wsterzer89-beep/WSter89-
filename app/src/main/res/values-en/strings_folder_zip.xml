@@ -1,0 +1,16 @@
+<resources>
+    <string name="folder_zip_title">Folder ZIP export</string>
+    <string name="folder_zip_share">Share as ZIP</string>
+    <string name="folder_zip_save">Save as ZIP</string>
+    <string name="folder_zip_filename">Documents.zip</string>
+    <string name="folder_zip_working">Preparing ZIP export…</string>
+    <string name="folder_zip_progress">%1$d / %2$d documents · %3$s processed</string>
+    <string name="folder_zip_copy_progress">%1$s / %2$s saved</string>
+    <string name="folder_zip_size">ZIP size: %1$s. The ZIP contains unencrypted PDFs without password protection. Receiving apps and storage providers can read them. Attachment size limits may apply.</string>
+    <string name="folder_zip_no_space">There is not enough device storage for the ZIP export.</string>
+    <string name="folder_zip_failed">The ZIP export could not be completed.</string>
+    <string name="folder_zip_saved">ZIP file saved.</string>
+    <string name="folder_zip_partial">The export did not finish. An incomplete file may remain at the selected location.</string>
+    <string name="folder_zip_all_pdf">Send all PDFs in the folder</string>
+    <string name="folder_zip_select_pdf">Select individual documents</string>
+</resources>

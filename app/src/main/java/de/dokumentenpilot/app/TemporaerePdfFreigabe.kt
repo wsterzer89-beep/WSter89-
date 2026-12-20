@@ -14,7 +14,7 @@ import java.io.File
 import java.util.UUID
 
 internal object TemporaerePdfFreigabe {
-    private val ordner = setOf("pdf_vorschau", "pdf_versand", "pdf_einzelversand")
+    private val ordner = setOf("pdf_vorschau", "pdf_versand", "pdf_einzelversand", "zip_versand")
     private const val DAUER_MS = 120_000L
     private var bereinigt = false
     private val endzeiten = java.util.concurrent.ConcurrentHashMap<Uri, Long>()
@@ -35,17 +35,10 @@ internal object TemporaerePdfFreigabe {
 
     fun erstellen(context: Context, bereich: String, name: String, klartext: ByteArray, dauerMs: Long = DAUER_MS): File {
         try {
-            require(bereich in ordner)
-            require(name.isNotBlank() && name !in setOf(".", "..") && name.none { it in "/\\" || it.isISOControl() })
-            val mappe = File(File(context.cacheDir, bereich), UUID.randomUUID().toString())
-            check(mappe.mkdirs())
-            val datei = File(mappe, name)
+            val datei = neueDatei(context, bereich, name)
             try {
                 datei.writeBytes(klartext)
-                val app = context.applicationContext
-                val uri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", datei)
-                endzeiten[uri] = SystemClock.elapsedRealtime() + dauerMs
-                Handler(Looper.getMainLooper()).postDelayed({ entfernen(app, datei) }, dauerMs)
+                freigeben(context, datei, dauerMs)
                 return datei
             } catch (e: Exception) {
                 entfernen(context, datei)
@@ -53,6 +46,25 @@ internal object TemporaerePdfFreigabe {
             }
         } finally { klartext.fill(0) }
     }
+
+    fun neueDatei(context: Context, bereich: String, name: String): File {
+        require(bereich in ordner)
+        require(name.isNotBlank() && name !in setOf(".", "..") && name.none { it in "/\\" || it.isISOControl() })
+        val mappe = File(File(context.cacheDir, bereich), UUID.randomUUID().toString())
+        check(mappe.mkdirs())
+        return File(mappe, name)
+    }
+
+    fun freigeben(context: Context, datei: File, dauerMs: Long = DAUER_MS): Uri {
+        require(datei.isFile)
+        val app = context.applicationContext
+        val uri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", datei)
+        endzeiten[uri] = SystemClock.elapsedRealtime() + dauerMs
+        Handler(Looper.getMainLooper()).postDelayed({ entfernen(app, datei) }, dauerMs)
+        return uri
+    }
+
+    fun verwerfen(context: Context, datei: File) = entfernen(context, datei)
 
     private fun entfernen(context: Context, datei: File) {
         runCatching {

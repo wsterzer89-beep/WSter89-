@@ -28,6 +28,46 @@ class MappenZipTest {
     }
 
     @Test
+    fun langeUnicodeNamenBleibenGueltigUndPortabel() {
+        val titel = "𐐀".repeat(90) + "مستند.pdf"
+        val ausgabe = ByteArrayOutputStream()
+        MappenZip.schreiben(ausgabe, List(2) {
+            MappenZip.Dokument(titel) { byteArrayOf(1).inputStream() }
+        }, {}) { _, _ -> }
+        ZipInputStream(ausgabe.toByteArray().inputStream()).use { zip ->
+            val basis = "𐐀".repeat(60)
+            assertEquals("$basis.pdf", zip.nextEntry.name)
+            val zweiterName = zip.nextEntry.name
+            assertEquals("$basis (2).pdf", zweiterName)
+            org.junit.Assert.assertTrue(zweiterName.toByteArray(Charsets.UTF_8).size <= 255)
+        }
+    }
+
+    @Test
+    fun safKopieMeldetBytesUndWeistAbbruchOderUnvollstaendigeDateiAb() {
+        val daten = ByteArray(140_000) { it.toByte() }
+        val ausgabe = ByteArrayOutputStream()
+        var stand = 0L
+        MappenZip.kopieren(daten.inputStream(), ausgabe, daten.size.toLong(), {}) { stand = it }
+        assertEquals(daten.size.toLong(), stand)
+        assertArrayEquals(daten, ausgabe.toByteArray())
+        assertThrows(IllegalStateException::class.java) {
+            MappenZip.kopieren(daten.inputStream(), ByteArrayOutputStream(), stand + 1, {}) {}
+        }
+        assertThrows(IllegalStateException::class.java) {
+            MappenZip.kopieren(daten.inputStream(), ByteArrayOutputStream(), stand - 1, {}) {}
+        }
+        val teil = ByteArrayOutputStream()
+        var abbruch = false
+        assertThrows(CancellationException::class.java) {
+            MappenZip.kopieren(daten.inputStream(), teil, stand, {
+                if (abbruch) throw CancellationException()
+            }) { abbruch = true }
+        }
+        assertEquals(64 * 1024, teil.size())
+    }
+
+    @Test
     fun abbruchVorDemZweitenDokumentOeffnetDessenQuelleNicht() {
         var abgeschlossen = 0
         assertThrows(CancellationException::class.java) {
