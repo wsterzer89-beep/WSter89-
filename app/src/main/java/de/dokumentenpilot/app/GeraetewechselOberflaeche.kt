@@ -17,11 +17,8 @@ import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import com.google.zxing.BinaryBitmap
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.PlanarYUVLuminanceSource
-import com.google.zxing.common.HybridBinarizer
-import com.google.zxing.qrcode.QRCodeReader
 import com.google.zxing.qrcode.QRCodeWriter
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -232,7 +229,7 @@ internal class GeraetewechselOberflaeche(
                                 val qr = runCatching {
                                     val bild = PlanarYUVLuminanceSource(daten, groesse.width, groesse.height,
                                         0, 0, groesse.width, groesse.height, false)
-                                    QRCodeReader().decode(BinaryBitmap(HybridBinarizer(bild))).text
+                                    GeraetewechselQrLeser.lesen(bild)
                                 }.getOrNull()
                                 app.runOnUiThread {
                                     if (scanner !== dialog) return@runOnUiThread

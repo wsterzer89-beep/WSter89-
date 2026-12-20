@@ -35,13 +35,7 @@ class GeraetewechselArchivFormatTest {
     @Test fun qrBildSchluesseldateiUndTastaturOeffnenDieselbeSicherung() {
         for (schluessel in listOf(SicherungFormat.neuerSchluessel(), Sicherungsschluessel.neu())) {
             val qr = Sicherungsschluessel.qr(schluessel)
-            // Match the resolution used by the recovery-key display.
-            val seite = 600
-            val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(qr, com.google.zxing.BarcodeFormat.QR_CODE, seite, seite)
-            val pixel = IntArray(seite * seite) { if (matrix[it % seite, it / seite]) 0xff000000.toInt() else -1 }
-            val bild = com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(
-                com.google.zxing.RGBLuminanceSource(seite, seite, pixel)))
-            val gelesen = com.google.zxing.qrcode.QRCodeReader().decode(bild).text
+            val gelesen = checkNotNull(GeraetewechselQrLeser.lesen(qrRaster(qr)))
             val datei = (qr + "\n").byteInputStream()
             val pruefling = ByteArrayOutputStream().apply {
                 SicherungFormat.Schreiber(this, schluessel).apply {
@@ -58,6 +52,27 @@ class GeraetewechselArchivFormatTest {
             }
         }
         assertNull(Sicherungsschluessel.ausDatei(("DPKEY1|" + "A".repeat(4_000)).byteInputStream()))
+    }
+
+    @Test fun kameraleserErkenntReproduzierbarenKorpusBeiderSchluesselformate() {
+        val zufall = java.util.Random(73317L)
+        val alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+        repeat(2_048) { i ->
+            val bytes = ByteArray(32).also(zufall::nextBytes)
+            val schluessel = if (i % 2 == 0) java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+            else (0..25).map { stelle ->
+                alphabet[if (stelle == 25) zufall.nextInt(8) * 4 else zufall.nextInt(32)]
+            }.joinToString("").chunked(5).joinToString("-")
+            val qr = Sicherungsschluessel.qr(schluessel)
+            assertEquals("Synthetischer Fall $i", qr, GeraetewechselQrLeser.lesen(qrRaster(qr)))
+        }
+    }
+
+    private fun qrRaster(qr: String): com.google.zxing.PlanarYUVLuminanceSource {
+        val seite = 600
+        val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(qr, com.google.zxing.BarcodeFormat.QR_CODE, seite, seite)
+        val pixel = ByteArray(seite * seite) { if (matrix[it % seite, it / seite]) 0 else -1 }
+        return com.google.zxing.PlanarYUVLuminanceSource(pixel, seite, seite, 0, 0, seite, seite, false)
     }
 
     @Test fun gerahmterArchivstromAkzeptiertNurVollstaendigeDaten() {
