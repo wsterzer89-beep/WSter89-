@@ -6,7 +6,7 @@
     <string name="folder_zip_working">Preparando la exportación a ZIP…</string>
     <string name="folder_zip_progress">%1$d de %2$d documentos · %3$s procesados</string>
     <string name="folder_zip_copy_progress">%1$s de %2$s guardados</string>
-    <string name="folder_zip_size">Tamaño del ZIP: %1$s. El ZIP contiene PDF sin cifrar ni proteger con contraseña. Las aplicaciones receptoras y los proveedores de almacenamiento pueden leerlos. Pueden aplicarse límites al tamaño de los adjuntos.</string>
+    <string name="folder_zip_size">Tamaño del ZIP: %1$s. El ZIP contiene PDF sin cifrar ni proteger con contraseña. Las aplicaciones receptoras y los proveedores de almacenamiento pueden leerlos. Pueden aplicarse límites al tamaño de los adjuntos. Los destinatarios y proveedores de almacenamiento pueden ver el nombre de la carpeta en el nombre del archivo.</string>
     <string name="folder_zip_no_space">No hay espacio suficiente en el dispositivo para exportar el ZIP.</string>
     <string name="folder_zip_failed">No se pudo completar la exportación a ZIP.</string>
     <string name="folder_zip_saved">Archivo ZIP guardado.</string>

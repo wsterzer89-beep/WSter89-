@@ -28,7 +28,7 @@ internal class MappenOberflaeche(
     private val kategorien: List<String>,
     private val kategorieVon: (String) -> String,
     private val dokumenteTeilen: (List<String>) -> Unit,
-    private val zipExport: (List<Pair<String, String>>, Boolean) -> Unit,
+    private val zipExport: (String, List<Pair<String, String>>, Boolean) -> Unit,
     private val dokumentEntfernen: (String, String, () -> Unit) -> Unit,
     private val mappeEntfernen: (String) -> Unit,
     private val zugriffErlaubt: () -> Boolean = { false },
@@ -887,8 +887,8 @@ internal class MappenOberflaeche(
                 when (position) {
                     0 -> dokumenteTeilen(inhalt.map { it.first })
                     1 -> einzelneDokumenteTeilen(mappe, inhalt)
-                    2 -> zipExport(inhalt, false)
-                    3 -> zipExport(inhalt, true)
+                    2 -> zipExport(mappe.name, inhalt, false)
+                    3 -> zipExport(mappe.name, inhalt, true)
                 }
             }
             .setNegativeButton(activity.getString(R.string.ui_text_002)) { _, _ ->

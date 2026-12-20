@@ -10,6 +10,13 @@ import org.junit.Test
 
 class MappenZipTest {
     @Test
+    fun zipDateinameBereinigtMappennamen() {
+        assertEquals("_Belege_2026.zip", MappenZip.dateiname("../Belege/2026.ZIP", "Dokumente.zip"))
+        assertEquals("_CON.zip", MappenZip.dateiname("CON", "Dokumente.zip"))
+        assertEquals("Dokumente.zip", MappenZip.dateiname(" ... ", "Dokumente.zip"))
+    }
+
+    @Test
     fun flacheEindeutigeDateinamenUndUnveraenderteInhalte() {
         val inhalt = "%PDF-Synthetisch".toByteArray()
         val ausgabe = ByteArrayOutputStream()
