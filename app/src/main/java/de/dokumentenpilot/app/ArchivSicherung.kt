@@ -45,13 +45,8 @@ internal class ArchivSicherung(
     private fun eigenesPdf(id: String, key: javax.crypto.SecretKey): ByteArray {
         require(FamilienArchivAustausch.gueltig(id))
         val datei = File(ordner(), id)
-        val laenge = datei.length()
-        require(laenge in ArchivKryptografie.DATEI_OVERHEAD.toLong()..(
-            SicherungFormat.MAX_PDF.toLong() + ArchivKryptografie.DATEI_OVERHEAD))
-        val block = java.io.DataInputStream(datei.inputStream()).use {
-            ByteArray(laenge.toInt()).also(it::readFully).also { _ -> require(it.read() == -1) }
-        }
-        return ArchivKryptografie.entschluesseln(block, key)
+        require(SicherungPdf.groesse(datei) <= SicherungFormat.MAX_PDF)
+        return SicherungPdf.dateiBytes(datei, key)
     }
 
     private fun ocrEinstellungen(): JSONObject = JSONObject()
@@ -203,9 +198,11 @@ internal class ArchivSicherung(
                     val hash = if (pdf == null) {
                         var nachweis: String? = null
                         leser.pdfLesen(aktiv) { laenge, lesen ->
-                            if (ablage.usableSpace < laenge.toLong() + ArchivKryptografie.DATEI_OVERHEAD)
-                                throw PlatzFehlt()
-                            nachweis = SicherungPdf.ablegen(zwischen, laenge, zielKey, aktiv, lesen)
+                            val blockformat = laenge > FamilienArchivAustausch.MAX_PDF
+                            val bedarf = if (blockformat) ArchivPdfBloecke.dateilaenge(laenge)
+                                else laenge.toLong() + ArchivKryptografie.DATEI_OVERHEAD
+                            if (ablage.usableSpace < bedarf) throw PlatzFehlt()
+                            nachweis = SicherungPdf.ablegen(zwischen, laenge, zielKey, aktiv, blockformat, lesen)
                         }
                         checkNotNull(nachweis)
                     } else {

@@ -3310,7 +3310,7 @@ class MainActivity : Activity() {
         var ablage: File? = null
         try {
             pruefen()
-            FamilienGrossTransfer.speicherPruefen(this, groesse)
+            FamilienGrossTransfer.speicherPruefen(this, groesse, blockformat = true)
             val ordner = FamilienGrossTransfer.ablage(this)
             ablage = ordner
             var prozent = -1
@@ -3342,9 +3342,9 @@ class MainActivity : Activity() {
                     val verwaltung = UnterlagenMappen(this)
                     val mappeId = anfrage.eigeneMappe
                     if (mappeId != null) check(verwaltung.laden().any { it.id == mappeId })
-                    FamilienGrossTransfer.platz(ordner, groesse.toLong() + ArchivKryptografie.DATEI_OVERHEAD)
+                    FamilienGrossTransfer.platz(ordner, ArchivPdfBloecke.dateilaenge(groesse))
                     val verschluesselt = File(ordner, "archiv.gcm")
-                    check(SicherungPdf.ablegen(verschluesselt, groesse, schluesselHolen(), ::archivPruefen) { aus ->
+                    check(SicherungPdf.ablegen(verschluesselt, groesse, schluesselHolen(), ::archivPruefen, blockformat = true) { aus ->
                         vorbereitet.ausgeben(aus, ::archivPruefen)
                     } == hash)
                     pruefeFreigabe(true)
@@ -6223,9 +6223,7 @@ class MainActivity : Activity() {
             dateiName
         )
 
-        return datenEntschluesseln(
-            datei.readBytes()
-        )
+        return SicherungPdf.dateiBytes(datei, schluesselHolen(erzeugenErlaubt = false))
     }
 
     // OCR-SUCHE

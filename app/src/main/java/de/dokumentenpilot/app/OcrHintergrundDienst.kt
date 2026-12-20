@@ -216,17 +216,22 @@ class OcrHintergrundDienst : Service() {
                     OcrZwischenstand.ordner(this, id).deleteRecursively()
                 } else {
                     val key = schluessel()
-                    val pdf = archivLesen(id, key)
+                    val datei = File(filesDir, "dokumente/$id")
+                    val blockformat = ArchivPdfBloecke.istBlockdatei(datei)
+                    val pdf = if (blockformat) null else archivLesen(id, key)
                     try {
                         pruefen()
-                        val stand = OcrZwischenstand(this, id, key, pdf)
-                        val erkannt = OcrHilfe.textAusPdfFortsetzen(this, pdf, stand,
-                            verarbeiten = { nummer, gesamt ->
-                                pruefen()
-                                fortschritt(nummer, gesamt, sofort = zuletzt == 0L)
-                            }, vorSpeichern = { pruefen() }, gespeichert = { nummer, gesamt ->
-                                fortschritt(nummer, gesamt)
-                            })
+                        val stand = if (pdf == null) OcrZwischenstand(this, id, key, SicherungPdf.hash(datei, key, ::pruefen))
+                            else OcrZwischenstand(this, id, key, pdf)
+                        val verarbeiten: (Int, Int) -> Unit = { nummer, gesamt ->
+                            pruefen()
+                            fortschritt(nummer, gesamt, sofort = zuletzt == 0L)
+                        }
+                        val gespeichert: (Int, Int) -> Unit = { nummer, gesamt -> fortschritt(nummer, gesamt) }
+                        val erkannt = if (pdf == null) OcrHilfe.textAusBlockPdfFortsetzen(this, stand,
+                            { ArchivPdfDeskriptor.oeffnen(this, datei, key, ::pruefen) },
+                            verarbeiten, ::pruefen, gespeichert)
+                            else OcrHilfe.textAusPdfFortsetzen(this, pdf, stand, verarbeiten, ::pruefen, gespeichert)
                         pruefen()
                         if (!dokumentIdVorhanden(id)) throw InterruptedException()
                         synchronized(OcrIndexBestand) {
@@ -242,7 +247,7 @@ class OcrHintergrundDienst : Service() {
                             } else ocrDatei(this, id).delete()
                         }
                         if (!erkannt.unvollstaendig) stand.loeschen()
-                    } finally { pdf.fill(0) }
+                    } finally { pdf?.fill(0) }
                 }
                 fertig = true
             } catch (_: InterruptedException) {
@@ -277,7 +282,7 @@ class OcrHintergrundDienst : Service() {
             FamilienArchivDaten.indexLesen(this).any { it.first == id }
 
     private fun archivLesen(id: String, key: SecretKey): ByteArray =
-        ArchivKryptografie.entschluesseln(File(filesDir, "dokumente/$id").readBytes(), key)
+        SicherungPdf.dateiBytes(File(filesDir, "dokumente/$id"), key)
 
     private fun anzeigen() {
         val neu = Status(lauf?.takeUnless { it.abgebrochen }?.auftrag?.id, seite, seiten, lease != null)

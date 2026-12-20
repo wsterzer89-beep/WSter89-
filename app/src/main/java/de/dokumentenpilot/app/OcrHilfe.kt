@@ -62,20 +62,29 @@ object OcrHilfe {
             gespeichert(seite, gesamt)
         })
 
+    @Synchronized
+    internal fun textAusBlockPdfFortsetzen(
+        context: Context, stand: OcrZwischenstand, oeffnen: () -> ParcelFileDescriptor,
+        verarbeiten: (Int, Int) -> Unit, vorSpeichern: () -> Unit, gespeichert: (Int, Int) -> Unit
+    ): Ergebnis = textAusPdf(context, null, mlKitAktiv = true, fortschritt = verarbeiten,
+        vorhanden = stand::lesen, seiteSpeichern = { seite, gesamt, text ->
+            vorSpeichern()
+            stand.speichern(seite, gesamt, text)
+            gespeichert(seite, gesamt)
+        }, deskriptorOeffnen = oeffnen)
+
     @androidx.annotation.VisibleForTesting
     @Synchronized
     internal fun textAusPdfNurRaster(context: Context, pdfDaten: ByteArray): String =
         textAusPdf(context, pdfDaten, mlKitAktiv = true, textebene = false).text
 
-    private fun textAusPdf(context: Context, pdfDaten: ByteArray, mlKitAktiv: Boolean,
+    private fun textAusPdf(context: Context, pdfDaten: ByteArray?, mlKitAktiv: Boolean,
                            textebene: Boolean = true, fortschritt: (Int, Int) -> Unit = { _, _ -> },
                            vorhanden: (Int, Int) -> String? = { _, _ -> null },
-                           seiteSpeichern: (Int, Int, String?) -> Unit = { _, _, _ -> }): Ergebnis {
-        val temporaereDatei = File.createTempFile(
-            "ocr_",
-            ".pdf",
-            context.cacheDir
-        )
+                           seiteSpeichern: (Int, Int, String?) -> Unit = { _, _, _ -> },
+                           deskriptorOeffnen: (() -> ParcelFileDescriptor)? = null): Ergebnis {
+        val temporaereDatei = if (deskriptorOeffnen == null)
+            File.createTempFile("ocr_", ".pdf", context.cacheDir) else null
 
         val erkannteTexte = StringBuilder()
         var unvollstaendig = false
@@ -84,19 +93,22 @@ object OcrHilfe {
         if (ausstehendeErkennung?.isComplete == true) ausstehendeErkennung = null
 
         try {
-            val dateiDeskriptor = ParcelFileDescriptor.open(temporaereDatei, ParcelFileDescriptor.MODE_READ_WRITE)
+            val dateiDeskriptor = deskriptorOeffnen?.invoke()
+                ?: ParcelFileDescriptor.open(checkNotNull(temporaereDatei), ParcelFileDescriptor.MODE_READ_WRITE)
             val renderer = try {
-                check(temporaereDatei.delete())
-                ParcelFileDescriptor.AutoCloseOutputStream(ParcelFileDescriptor.dup(dateiDeskriptor.fileDescriptor))
-                    .use { it.write(pdfDaten) }
-                Os.lseek(dateiDeskriptor.fileDescriptor, 0, OsConstants.SEEK_SET)
+                if (temporaereDatei != null) {
+                    check(temporaereDatei.delete())
+                    ParcelFileDescriptor.AutoCloseOutputStream(ParcelFileDescriptor.dup(dateiDeskriptor.fileDescriptor))
+                        .use { it.write(checkNotNull(pdfDaten)) }
+                    Os.lseek(dateiDeskriptor.fileDescriptor, 0, OsConstants.SEEK_SET)
+                }
                 PdfRenderer(dateiDeskriptor)
             } catch (e: Exception) {
                 dateiDeskriptor.close()
                 throw e
             }
             renderer.use {
-                val eingebettet = if (textebene && Build.VERSION.SDK_INT < 35)
+                val eingebettet = if (textebene && pdfDaten != null && Build.VERSION.SDK_INT < 35)
                     PdfTextebene.aeltereAndroidVersionen(context, pdfDaten, renderer.pageCount) else emptyMap()
                     var erkenner: com.google.mlkit.vision.text.TextRecognizer? = null
 
@@ -323,7 +335,7 @@ object OcrHilfe {
                     }
             }
         } finally {
-            temporaereDatei.delete()
+            temporaereDatei?.delete()
         }
 
         val text = erkannteTexte.toString().trim().also {

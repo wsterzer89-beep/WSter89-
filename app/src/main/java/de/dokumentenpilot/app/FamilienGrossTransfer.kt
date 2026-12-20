@@ -14,28 +14,28 @@ internal object FamilienGrossTransfer {
     private var reserviert = 0L
     private val bereinigt = AtomicBoolean()
 
-    internal fun budget(groesse: Int): Long {
+    internal fun budget(groesse: Int, blockformat: Boolean = false): Long {
         require(groesse in (FamilienArchivAustausch.MAX_PDF + 1)..FamilienTransferStaging.STREAM_MAX)
-        return 32 * MIB + 4L * groesse
+        return if (blockformat) 24 * MIB else 32 * MIB + 4L * groesse
     }
 
     internal fun reicht(bedarf: Long, reserviert: Long, heapFrei: Long, systemFrei: Long): Boolean =
         bedarf > 0 && reserviert >= 0 && heapFrei >= reserviert && systemFrei >= reserviert &&
             bedarf <= heapFrei - reserviert && bedarf <= systemFrei - reserviert
 
-    fun speicherPruefen(context: Context, groesse: Int) = synchronized(this) {
+    fun speicherPruefen(context: Context, groesse: Int, blockformat: Boolean = false) = synchronized(this) {
         val vm = Runtime.getRuntime()
         val heap = vm.maxMemory() - (vm.totalMemory() - vm.freeMemory())
         val info = ActivityManager.MemoryInfo()
         context.getSystemService(ActivityManager::class.java).getMemoryInfo(info)
-        if (info.lowMemory || !reicht(budget(groesse), reserviert, heap, info.availMem - info.threshold))
+        if (info.lowMemory || !reicht(budget(groesse, blockformat), reserviert, heap, info.availMem - info.threshold))
             throw RessourcenFehlen()
     }
 
-    fun <T> mitSpeicher(context: Context, groesse: Int, lesen: () -> T): T {
-        val reservierung = budget(groesse)
+    fun <T> mitSpeicher(context: Context, groesse: Int, blockformat: Boolean = false, lesen: () -> T): T {
+        val reservierung = budget(groesse, blockformat)
         synchronized(this) {
-            speicherPruefen(context, groesse)
+            speicherPruefen(context, groesse, blockformat)
             reserviert += reservierung
         }
         try {
@@ -50,20 +50,18 @@ internal object FamilienGrossTransfer {
     fun legacyErlaubt(context: Context, id: String): Boolean {
         if (!FamilienArchivAustausch.gueltig(id)) return false
         val datei = File(context.filesDir, "dokumente/$id")
-        return datei.isFile && datei.length() in 1..(
-            FamilienArchivAustausch.MAX_PDF.toLong() + ArchivKryptografie.DATEI_OVERHEAD)
+        return runCatching { SicherungPdf.groesse(datei) <= FamilienArchivAustausch.MAX_PDF }.getOrDefault(false)
     }
 
     fun quelle(context: Context, id: String): FamilienArchivAustausch.BlockPdf? {
         if (!FamilienArchivAustausch.gueltig(id)) return null
         val datei = File(context.filesDir, "dokumente/$id")
-        val n = datei.length() - ArchivKryptografie.DATEI_OVERHEAD
-        if (!datei.isFile || n !in (FamilienArchivAustausch.MAX_PDF + 1).toLong()..FamilienTransferStaging.STREAM_MAX.toLong())
-            return null
-        return FamilienArchivAustausch.BlockPdf(n.toInt()) { erlaubt, ziel ->
+        val n = runCatching { SicherungPdf.groesse(datei) }.getOrNull() ?: return null
+        if (n <= FamilienArchivAustausch.MAX_PDF) return null
+        return FamilienArchivAustausch.BlockPdf(n) { erlaubt, ziel ->
             erlaubt()
-            mitSpeicher(context, n.toInt()) {
-                SicherungPdf.lesen(datei, n.toInt(), ArchivSchluessel.holen(context, erzeugen = false), erlaubt, ziel,
+            mitSpeicher(context, n, ArchivPdfBloecke.istBlockdatei(datei)) {
+                SicherungPdf.lesen(datei, n, ArchivSchluessel.holen(context, erzeugen = false), erlaubt, ziel,
                     authentifiziertVorAusgabe = true)
             }
         }
