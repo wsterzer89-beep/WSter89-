@@ -1,0 +1,4 @@
+<resources>
+    <string name="backup_large_format_notice">تتطلب استعادة النسخ التي تتضمن مستندات أكبر من ٦٤ ميبيبايت (حتى ١٠٠ ميبيبايت لكل مستند) إصدارًا أحدث من التطبيق. تظل النسخ والمفاتيح الحالية صالحة.</string>
+    <string name="backup_large_document_limit">يتجاوز أحد المستندات الحد الأقصى للنسخ الاحتياطي وهو ١٠٠ ميبيبايت.</string>
+</resources>

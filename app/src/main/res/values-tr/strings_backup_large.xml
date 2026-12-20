@@ -1,0 +1,4 @@
+<resources>
+    <string name="backup_large_format_notice">64 MiB üzerindeki belgeleri içeren yedekleri geri yüklemek için daha yeni bir uygulama sürümü gerekir. Belge başına sınır 100 MiB’dir. Mevcut yedekler ve anahtarlar geçerliliğini korur.</string>
+    <string name="backup_large_document_limit">Bir belge 100 MiB yedekleme sınırını aşıyor.</string>
+</resources>

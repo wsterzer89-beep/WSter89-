@@ -1,0 +1,4 @@
+<resources>
+    <string name="backup_large_format_notice">Sicherungen mit Dokumenten über 64 MiB (bis 100 MiB je Dokument) benötigen eine neuere App-Version zur Wiederherstellung. Vorhandene Sicherungen und Schlüssel bleiben gültig.</string>
+    <string name="backup_large_document_limit">Ein Dokument überschreitet die maximale Sicherungsgröße von 100 MiB.</string>
+</resources>

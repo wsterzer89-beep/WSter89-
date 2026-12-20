@@ -1,0 +1,149 @@
+package de.dokumentenpilot.app
+
+import java.io.DataInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.OutputStream
+import java.security.MessageDigest
+import javax.crypto.Cipher
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/** Adapts the existing, single-tag archive PDF to a bounded backup record stream. */
+internal object SicherungPdf {
+    class ZuGross : java.io.IOException()
+    fun groesse(datei: File): Int {
+        require(datei.isFile)
+        val laenge = datei.length() - ArchivKryptografie.DATEI_OVERHEAD
+        if (laenge > SicherungFormat.MAX_PDF_DATEI) throw ZuGross()
+        require(laenge > 0)
+        return laenge.toInt()
+    }
+
+    fun lesen(datei: File, soll: Int, key: SecretKey, pruefen: () -> Unit, ziel: OutputStream) {
+        require(soll == groesse(datei))
+        val chiffreLaenge = soll + 16
+        val puffer = ByteArray(SicherungFormat.PDF_BLOCK)
+        var geschrieben = 0
+        fun ausgeben(bytes: ByteArray?) {
+            if (bytes == null) return
+            try {
+                var offset = 0
+                while (offset < bytes.size) {
+                    pruefen()
+                    val n = minOf(puffer.size, bytes.size - offset)
+                    check(n <= soll - geschrieben)
+                    ziel.write(bytes, offset, n)
+                    geschrieben += n
+                    offset += n
+                }
+            } finally { bytes.fill(0) }
+        }
+        try {
+            DataInputStream(datei.inputStream().buffered()).use { ein ->
+                require(ein.readUnsignedByte() == 12)
+                val iv = ByteArray(12).also(ein::readFully)
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+                var reste = chiffreLaenge
+                while (reste > 0) {
+                    pruefen()
+                    val n = minOf(puffer.size, reste)
+                    ein.readFully(puffer, 0, n)
+                    ausgeben(cipher.update(puffer, 0, n))
+                    reste -= n
+                }
+                check(ein.read() == -1)
+                // Never finish the backup or publish a hash before the archive tag is verified.
+                ausgeben(cipher.doFinal())
+                check(geschrieben == soll)
+                pruefen()
+            }
+        } finally { puffer.fill(0) }
+    }
+
+    fun hash(datei: File, key: SecretKey, pruefen: () -> Unit): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        lesen(datei, groesse(datei), key, pruefen, object : OutputStream() {
+            override fun write(b: Int) { digest.update(b.toByte()) }
+            override fun write(b: ByteArray, off: Int, len: Int) { digest.update(b, off, len) }
+        })
+        return hex(digest.digest())
+    }
+
+    /** The caller owns a private temporary path and only commits after backup EOF validation. */
+    fun ablegen(datei: File, soll: Int, key: SecretKey, pruefen: () -> Unit,
+                quelle: (OutputStream) -> Unit): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val rahmen = PdfRahmen()
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        require(cipher.iv.size == 12)
+        var geschrieben = 0
+        FileOutputStream(datei).use { aus ->
+            aus.write(12)
+            aus.write(cipher.iv)
+            quelle(object : OutputStream() {
+                override fun write(b: Int) { write(byteArrayOf(b.toByte()), 0, 1) }
+
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    pruefen()
+                    check(len <= soll - geschrieben)
+                    digest.update(b, off, len)
+                    rahmen.anfuegen(b, off, len)
+                    cipher.update(b, off, len)?.let(aus::write)
+                    geschrieben += len
+                }
+            })
+            check(geschrieben == soll && rahmen.gueltig())
+            pruefen()
+            aus.write(cipher.doFinal())
+            aus.fd.sync()
+            pruefen()
+        }
+        check(datei.length() == soll.toLong() + ArchivKryptografie.DATEI_OVERHEAD)
+        return hex(digest.digest())
+    }
+
+    private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
+
+    private class PdfRahmen {
+        private val kopf = ByteArray(1024)
+        private val ende = ByteArray(1024)
+        private val schluss = ByteArray(1024)
+        private var kopfLaenge = 0
+        private var endeLaenge = 0
+        private var schlussLaenge = 0
+
+        fun anfuegen(bytes: ByteArray, off: Int, len: Int) {
+            val n = minOf(kopf.size - kopfLaenge, len)
+            bytes.copyInto(kopf, kopfLaenge, off, off + n)
+            kopfLaenge += n
+            var zuletzt = off + len
+            while (zuletzt > off && bytes[zuletzt - 1].toInt() in LEERRAUM) zuletzt--
+            if (zuletzt > off) {
+                val aktuell = minOf(schluss.size, zuletzt - off)
+                val vorher = minOf(endeLaenge, schluss.size - aktuell)
+                ende.copyInto(schluss, 0, endeLaenge - vorher, endeLaenge)
+                bytes.copyInto(schluss, vorher, zuletzt - aktuell, zuletzt)
+                schlussLaenge = vorher + aktuell
+            }
+            val neu = minOf(ende.size, len)
+            val behalten = minOf(endeLaenge, ende.size - neu)
+            ende.copyInto(ende, 0, endeLaenge - behalten, endeLaenge)
+            bytes.copyInto(ende, behalten, off + len - neu, off + len)
+            endeLaenge = behalten + neu
+        }
+
+        fun gueltig(): Boolean {
+            val text = kopf.decodeToString(0, kopfLaenge)
+            val jpeg = kopfLaenge >= 3 && kopf[0] == 0xff.toByte() && kopf[1] == 0xd8.toByte() &&
+                kopf[2] == 0xff.toByte()
+            val png = kopfLaenge >= 8 && PNG.indices.all { kopf[it] == PNG[it] }
+            return !jpeg && !png && "%PDF-" in text && "%%EOF" in schluss.decodeToString(0, schlussLaenge)
+        }
+    }
+
+    private val PNG = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
+    private val LEERRAUM = setOf(0, 9, 10, 12, 13, 32)
+}

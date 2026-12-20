@@ -1,0 +1,4 @@
+<resources>
+    <string name="backup_large_format_notice">Backups containing documents over 64 MiB (up to 100 MiB per document) require a newer app version for restore. Existing backups and keys remain valid.</string>
+    <string name="backup_large_document_limit">A document exceeds the 100 MiB backup limit.</string>
+</resources>

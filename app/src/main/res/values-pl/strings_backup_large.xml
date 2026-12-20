@@ -1,0 +1,4 @@
+<resources>
+    <string name="backup_large_format_notice">Odtworzenie kopii zawierających dokumenty ponad 64 MiB (do 100 MiB na dokument) wymaga nowszej wersji aplikacji. Istniejące kopie i klucze pozostają ważne.</string>
+    <string name="backup_large_document_limit">Dokument przekracza limit kopii zapasowej wynoszący 100 MiB.</string>
+</resources>
