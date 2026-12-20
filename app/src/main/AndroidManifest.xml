@@ -79,6 +79,8 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <service android:name=".FamilienEmpfangDienst" android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <service android:name=".FamilienHintergrundDienst" android:exported="false"
             android:foregroundServiceType="connectedDevice|location" />
 
