@@ -80,28 +80,37 @@ internal object SicherungPdf {
         cipher.init(Cipher.ENCRYPT_MODE, key)
         require(cipher.iv.size == 12)
         var geschrieben = 0
-        FileOutputStream(datei).use { aus ->
-            aus.write(12)
-            aus.write(cipher.iv)
-            quelle(object : OutputStream() {
-                override fun write(b: Int) { write(byteArrayOf(b.toByte()), 0, 1) }
+        pruefen()
+        val versuch = File.createTempFile("sicherung-pdf-", ".gcm", checkNotNull(datei.parentFile))
+        try {
+            FileOutputStream(versuch).use { aus ->
+                aus.write(12)
+                aus.write(cipher.iv)
+                quelle(object : OutputStream() {
+                    override fun write(b: Int) { write(byteArrayOf(b.toByte()), 0, 1) }
 
-                override fun write(b: ByteArray, off: Int, len: Int) {
-                    pruefen()
-                    check(len <= soll - geschrieben)
-                    digest.update(b, off, len)
-                    rahmen.anfuegen(b, off, len)
-                    cipher.update(b, off, len)?.let(aus::write)
-                    geschrieben += len
-                }
-            })
-            check(geschrieben == soll && rahmen.gueltig())
+                    override fun write(b: ByteArray, off: Int, len: Int) {
+                        pruefen()
+                        check(len <= soll - geschrieben)
+                        digest.update(b, off, len)
+                        rahmen.anfuegen(b, off, len)
+                        cipher.update(b, off, len)?.let(aus::write)
+                        geschrieben += len
+                    }
+                })
+                check(geschrieben == soll && rahmen.gueltig())
+                pruefen()
+                aus.write(cipher.doFinal())
+                aus.fd.sync()
+                pruefen()
+            }
+            check(versuch.length() == soll.toLong() + ArchivKryptografie.DATEI_OVERHEAD)
             pruefen()
-            aus.write(cipher.doFinal())
-            aus.fd.sync()
-            pruefen()
+            java.nio.file.Files.move(versuch.toPath(), datei.toPath(),
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            versuch.delete()
         }
-        check(datei.length() == soll.toLong() + ArchivKryptografie.DATEI_OVERHEAD)
         return hex(digest.digest())
     }
 

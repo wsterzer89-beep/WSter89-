@@ -29,6 +29,21 @@ class SicherungBlockformatTest {
         }
     }
 
+    @Test fun abgebrochenesPdfHinterlaesstWederTeilkopieNochUeberschriebeneDatei() {
+        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val vorlage = "%PDF-1.7\nSynthetisch\n%%EOF".toByteArray()
+        val original = temp.newFile().apply { writeBytes(ArchivKryptografie.verschluesseln(vorlage, key)) }
+        val vorher = original.readBytes()
+        assertThrows(java.io.InterruptedIOException::class.java) {
+            SicherungPdf.ablegen(original, vorlage.size, key, {}) { aus ->
+                aus.write(vorlage, 0, 5)
+                throw java.io.InterruptedIOException()
+            }
+        }
+        assertArrayEquals(vorher, original.readBytes())
+        assertEquals(listOf(original.name), temp.root.list()!!.toList())
+    }
+
     @Test fun hundertMiBAlsEinPdfMitOcrUndZielarchiv() {
         val code = SicherungFormat.neuerSchluessel()
         val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
