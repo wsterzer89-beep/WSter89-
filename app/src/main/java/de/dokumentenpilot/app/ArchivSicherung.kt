@@ -15,6 +15,7 @@ internal class ArchivSicherung(
     private val quellSchluessel: () -> javax.crypto.SecretKey = { ArchivSchluessel.holen(context) }
 ) {
     class ZielSchluesselFehler(cause: Throwable) : IllegalStateException(cause)
+    class PlatzFehlt : java.io.IOException()
 
     private val mappen = UnterlagenMappen(context)
     private val kategorien = ArchivEinstellungen(context, ArchivEinstellungen.KATEGORIEN)
@@ -110,15 +111,28 @@ internal class ArchivSicherung(
             require(sprache in SPRACHEN)
             meta.put("transferSprache", sprache)
         }
-        val schreiber = SicherungFormat.Schreiber(aus, code)
+        val quellen = stand.map { (id, _) ->
+            require(FamilienArchivAustausch.gueltig(id))
+            val datei = File(ordner(), id)
+            Triple(datei, SicherungPdf.groesse(datei), datei.lastModified())
+        }
+        val blockformat = quellen.any { it.second > SicherungFormat.MAX_PDF }
+        require(sprache == null || !blockformat)
+        val schreiber = SicherungFormat.Schreiber(aus, code, blockformat)
         val metaBytes = meta.toString().toByteArray()
         try { schreiber.schreiben(SicherungFormat.METADATEN, metaBytes) } finally { metaBytes.fill(0) }
         val oberflaechenKey = if (stand.isEmpty()) null else quellSchluessel()
         stand.forEachIndexed { i, (id, _) ->
             pruefen(i, stand.size)
             val key = checkNotNull(oberflaechenKey)
-            val pdf = eigenesPdf(id, key)
-            try { schreiber.schreiben(SicherungFormat.PDF, pdf) } finally { pdf.fill(0) }
+            if (blockformat) {
+                val (datei, groesse, _) = quellen[i]
+                val aktiv = { pruefen(i, stand.size) }
+                schreiber.pdfSchreiben(groesse, aktiv) { SicherungPdf.lesen(datei, groesse, key, aktiv, it) }
+            } else {
+                val pdf = eigenesPdf(id, key)
+                try { schreiber.schreiben(SicherungFormat.PDF, pdf) } finally { pdf.fill(0) }
+            }
             val ocr = OcrIndexBestand.textFuerMomentaufnahme(context, id) { key }
                 ?.toByteArray() ?: ByteArray(0)
             try { schreiber.schreiben(SicherungFormat.OCR, ocr) } finally { ocr.fill(0) }
@@ -131,6 +145,7 @@ internal class ArchivSicherung(
                 File(ordner(), id).let { it.length() to it.lastModified() }
             } == dateiStand)
         }
+        check(quellen.all { (datei, groesse, zeit) -> SicherungPdf.groesse(datei) == groesse && datei.lastModified() == zeit })
         pruefen(stand.size, stand.size)
         schreiber.beenden()
     }
@@ -146,7 +161,12 @@ internal class ArchivSicherung(
         require(n <= MAX_DOKUMENTE)
         repeat(n) { i ->
             fortschritt(i, n)
-            leser.lesen(SicherungFormat.PDF).fill(0)
+            leser.pdfLesen({ fortschritt(i, n) }) { _, lesen ->
+                lesen(object : OutputStream() {
+                    override fun write(b: Int) = Unit
+                    override fun write(b: ByteArray, off: Int, len: Int) = Unit
+                })
+            }
             leser.lesen(SicherungFormat.OCR).fill(0)
         }
         leser.lesen(SicherungFormat.ENDE)
@@ -158,6 +178,7 @@ internal class ArchivSicherung(
         check(FamilienGeraeteVertrauen(context).bestaetigtePeers().isEmpty())
         val vorher = index()
         val leser = SicherungFormat.Leser(ein, code)
+        if (geraetewechsel && leser.blockformat) throw SicherungFormat.Fehler(SicherungFormat.Problem.DATEIFORMAT)
         val meta = metadaten(leser)
         val liste = meta.getJSONArray("dokumente")
         require(liste.length() <= MAX_DOKUMENTE)
@@ -187,8 +208,14 @@ internal class ArchivSicherung(
             val hashes = mutableMapOf<String, String>()
             vorher.forEachIndexed { i, (id, _) ->
                 pruefen(i, vorher.size + quelle.size)
-                val pdf = eigenesPdf(id, zielKey)
-                try { hashes.putIfAbsent(DokumentDuplikate.sha256(pdf), id) } finally { pdf.fill(0) }
+                val datei = File(ordner(), id)
+                if (SicherungPdf.groesse(datei) > SicherungFormat.MAX_PDF) {
+                    val hash = SicherungPdf.hash(datei, zielKey) { pruefen(i, vorher.size + quelle.size) }
+                    hashes.putIfAbsent(hash, id)
+                } else {
+                    val pdf = eigenesPdf(id, zielKey)
+                    try { hashes.putIfAbsent(DokumentDuplikate.sha256(pdf), id) } finally { pdf.fill(0) }
+                }
             }
             val vorhandeneIds = vorher.map { it.first }.toHashSet()
             val ergaenzungen = mutableSetOf<String>()
@@ -196,27 +223,41 @@ internal class ArchivSicherung(
             val neu = mutableListOf<Neu>()
             quelle.forEachIndexed { i, doc ->
                 pruefen(vorher.size + i, vorher.size + quelle.size)
-                val pdf = leser.lesen(SicherungFormat.PDF)
-                val ocr = leser.lesen(SicherungFormat.OCR)
+                val pdf = if (leser.blockformat) null else leser.lesen(SicherungFormat.PDF)
+                var ocr = ByteArray(0)
+                val id = "${UUID.randomUUID()}.dp"
+                val zwischen = File(ablage, id)
                 try {
-                    require(ExternerImport.format(pdf) == ExternerImport.Format.PDF)
-                    val hash = DokumentDuplikate.sha256(pdf)
+                    val aktiv = { pruefen(vorher.size + i, vorher.size + quelle.size) }
+                    val hash = if (pdf == null) {
+                        var nachweis: String? = null
+                        leser.pdfLesen(aktiv) { laenge, lesen ->
+                            if (ablage.usableSpace < laenge.toLong() + ArchivKryptografie.DATEI_OVERHEAD)
+                                throw PlatzFehlt()
+                            nachweis = SicherungPdf.ablegen(zwischen, laenge, zielKey, aktiv, lesen)
+                        }
+                        checkNotNull(nachweis)
+                    } else {
+                        require(ExternerImport.format(pdf) == ExternerImport.Format.PDF)
+                        DokumentDuplikate.sha256(pdf)
+                    }
+                    ocr = leser.lesen(SicherungFormat.OCR)
                     val vorhanden = hashes[hash]
                     if (vorhanden != null) {
                         idMap[doc.id] = vorhanden
+                        if (pdf == null) check(zwischen.delete())
                         if (geraetewechsel && ocr.isNotEmpty() && vorhanden in vorhandeneIds &&
                             !ocrDateienVorhanden(vorhanden) && ergaenzungen.add(vorhanden)) {
                             ablegen(File(ablage, "$vorhanden.ocr"), ArchivKryptografie.verschluesseln(ocr, zielKey))
                         }
                     } else {
-                        val id = "${UUID.randomUUID()}.dp"
                         idMap[doc.id] = id
-                        ablegen(File(ablage, id), ArchivKryptografie.verschluesseln(pdf, zielKey))
+                        if (pdf != null) ablegen(zwischen, ArchivKryptografie.verschluesseln(pdf, zielKey))
                         if (ocr.isNotEmpty()) ablegen(File(ablage, "$id.ocr"), ArchivKryptografie.verschluesseln(ocr, zielKey))
                         neu.add(Neu(id, doc, hash, ocr.isNotEmpty()))
                     }
                 } finally {
-                    pdf.fill(0)
+                    pdf?.fill(0)
                     ocr.fill(0)
                 }
                 empfangen?.invoke(i + 1, quelle.size)

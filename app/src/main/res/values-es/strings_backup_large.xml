@@ -1,0 +1,4 @@
+<resources>
+    <string name="backup_large_format_notice">Para restaurar copias con documentos de más de 64 MiB (hasta 100 MiB por documento), se necesita una versión más reciente de la aplicación. Las copias y claves existentes siguen siendo válidas.</string>
+    <string name="backup_large_document_limit">Un documento supera el límite de 100 MiB de la copia de seguridad.</string>
+</resources>

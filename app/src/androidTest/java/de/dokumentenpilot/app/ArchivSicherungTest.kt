@@ -14,6 +14,48 @@ import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class ArchivSicherungTest {
+    @Test fun hundertMiBDokumentMitVorbereitungOcrUndAtomarerUebernahme() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val quelle = TestArchiv(app)
+        val ziel = TestArchiv(app)
+        val backup = File.createTempFile("sicherung-100mib-", ".dpbackup", app.cacheDir)
+        try {
+            val id = "${UUID.randomUUID()}.dp"
+            val datei = File(File(quelle.filesDir, "dokumente").apply { mkdirs() }, id)
+            val key = ArchivSchluessel.holen(quelle, erzeugen = true)
+            val groesse = SicherungFormat.MAX_PDF_DATEI
+            val hash = SicherungPdf.ablegen(datei, groesse, key, {}) { aus ->
+                val block = ByteArray(SicherungFormat.PDF_BLOCK) { 65 }
+                repeat(groesse / block.size) { i ->
+                    if (i == 0) "%PDF-1.7".toByteArray().copyInto(block)
+                    if (i == 1) block.fill(65)
+                    if (i == groesse / block.size - 1) "%%EOF".toByteArray().let { it.copyInto(block, block.size - it.size) }
+                    aus.write(block)
+                }
+            }
+            FamilienArchivDaten.indexSpeichern(quelle, listOf(id to "Synthetisches Großdokument"))
+            OcrIndexBestand.speichern(quelle, id, "Synthetischer OCR-Text", key) {}
+            val code = SicherungFormat.neuerSchluessel()
+            backup.outputStream().buffered().use { ArchivSicherung(quelle).sichern(it, code) { _, _ -> } }
+            val restore = ArchivSicherung(ziel)
+            backup.inputStream().buffered().use { ein ->
+                restore.vorbereiten(ein, code) { _, _ -> }.use { plan ->
+                    assertTrue(FamilienArchivDaten.indexLesen(ziel).isEmpty())
+                    restore.uebernehmen(plan) {}
+                }
+            }
+            val neu = FamilienArchivDaten.indexLesen(ziel).single().first
+            val zielKey = ArchivSchluessel.holen(ziel)
+            assertEquals(hash, SicherungPdf.hash(File(File(ziel.filesDir, "dokumente"), neu), zielKey) {})
+            assertEquals("Synthetischer OCR-Text", OcrHintergrundDienst.ocrLesen(ziel, neu))
+            assertEquals(hash, SicherungPdf.hash(datei, key) {})
+        } finally {
+            backup.delete()
+            quelle.close()
+            ziel.close()
+        }
+    }
+
     @Test fun historischeV1SicherungErhaeltDokumentKategorieMappeUndOcr() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val ziel = TestArchiv(instrumentation.targetContext)

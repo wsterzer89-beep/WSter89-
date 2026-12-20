@@ -1,0 +1,4 @@
+<resources>
+    <string name="backup_large_format_notice">La restauration de sauvegardes contenant des documents de plus de 64 Mio (jusqu’à 100 Mio par document) nécessite une version plus récente de l’application. Les sauvegardes et clés existantes restent valides.</string>
+    <string name="backup_large_document_limit">Un document dépasse la limite de sauvegarde de 100 Mio.</string>
+</resources>

@@ -78,6 +78,7 @@ internal class SicherungOberflaeche(
             val rand = (20 * resources.displayMetrics.density).toInt()
             setPadding(rand, rand / 2, rand, rand / 2)
             addView(TextView(app).apply { this.text = text })
+            addView(TextView(app).apply { setText(R.string.backup_large_format_notice) })
         }
         val fenster = AlertDialog.Builder(app).setTitle(app.getString(R.string.backup_restore_title)).setView(layout)
             .setNegativeButton(android.R.string.cancel, null).create()
@@ -472,6 +473,8 @@ internal class SicherungOberflaeche(
 
     private fun wiederherstellungsfehler(fehler: Throwable): String = when (fehler) {
         is InterruptedIOException -> app.getString(R.string.backup_restore_canceled)
+        is SicherungPdf.ZuGross -> app.getString(R.string.backup_large_document_limit)
+        is ArchivSicherung.PlatzFehlt -> app.getString(R.string.backup_restore_no_space)
         is SicherungQuelle.ZugriffFehler ->
             "Die Sicherungsdatei konnte nicht gelesen werden. Wähle die Datei erneut und prüfe den Speicheranbieter."
         is ArchivSicherung.ZielSchluesselFehler ->
@@ -535,13 +538,19 @@ internal class SicherungOberflaeche(
             it.isEnabled = false
         }
         worker.execute {
+            var letzterStand = -1
+            var letztesGesamt = -1
             val result = runCatching {
                 aktion { erledigt, gesamt ->
                     if (abbruch.get()) throw InterruptedIOException()
-                    if (gesamt > 0) app.runOnUiThread {
-                        balken.isIndeterminate = false
-                        balken.max = gesamt
-                        balken.progress = erledigt
+                    if (gesamt > 0 && (erledigt != letzterStand || gesamt != letztesGesamt)) {
+                        letzterStand = erledigt
+                        letztesGesamt = gesamt
+                        app.runOnUiThread {
+                            balken.isIndeterminate = false
+                            balken.max = gesamt
+                            balken.progress = erledigt
+                        }
                     }
                 }
             }
@@ -553,8 +562,11 @@ internal class SicherungOberflaeche(
                     vorbereitet?.let { worker.execute { it.close() } }
                     if (entsperrt()) meldung(app.getString(R.string.backup_finished))
                 } else result.fold(fertig) {
-                    meldung(fehlertext?.invoke(it) ?: if (it is InterruptedIOException) app.getString(R.string.backup_canceled)
-                    else "Datensicherung fehlgeschlagen. Prüfe den Speicherzugriff und den freien Speicherplatz.")
+                    meldung(fehlertext?.invoke(it) ?: when (it) {
+                        is InterruptedIOException -> app.getString(R.string.backup_canceled)
+                        is SicherungPdf.ZuGross -> app.getString(R.string.backup_large_document_limit)
+                        else -> "Datensicherung fehlgeschlagen. Prüfe den Speicherzugriff und den freien Speicherplatz."
+                    })
                 }
             }
         }
