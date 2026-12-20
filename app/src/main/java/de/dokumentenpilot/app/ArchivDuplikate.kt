@@ -25,7 +25,7 @@ internal class ArchivDuplikate(private val context: Context) {
             pruefen()
             if (!FamilienArchivAustausch.gueltig(id) || kategorien.lesen(id) == MappenImportRegeln.KATEGORIE)
                 return@any false
-            val datei = File(ordner, id)
+            val datei = File(ordner, id).takeIf { it.isFile } ?: File(ordner, "$id.familien-einreichung")
             if (!datei.isFile || datei.length() != laenge.toLong() + ArchivKryptografie.DATEI_OVERHEAD)
                 return@any false
             val vorhanden = merkmale[id]?.substringBefore(':') ?: FamilienGrossTransfer.mitSpeicher(context, laenge) {
