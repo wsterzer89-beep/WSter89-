@@ -2101,7 +2101,11 @@ class MainActivity : Activity() {
         MappenZipExport(this, assistentFenster, { id ->
             require(FamilienArchivAustausch.gueltig(id))
             File(File(filesDir, "dokumente"), id)
-        }, ::dokumentEntschluesseln)
+        }, { id, pruefen ->
+            require(FamilienArchivAustausch.gueltig(id))
+            SicherungPdf.eingabe(File(filesDir, "dokumente/$id"),
+                schluesselHolen(erzeugenErlaubt = false), pruefen)
+        })
     }
 
     private val mappenDarstellung = mutableMapOf<String, MappenOberflaeche.MappenDarstellung>()
@@ -3217,10 +3221,15 @@ class MainActivity : Activity() {
     private fun archivPdfSchreiben(id: String, titel: String, bytes: ByteArray, kategorie: String, pruefen: () -> Unit,
                                    hash: String? = null, quelle: String? = null): String? {
         return archivDateiSchreiben(id, titel, kategorie, hash ?: DokumentDuplikate.sha256(bytes), quelle, pruefen) { staging ->
-            val verschluesselt = datenVerschluesseln(bytes)
-            java.io.FileOutputStream(staging).use {
-                it.write(verschluesselt)
-                it.fd.sync()
+            if (bytes.size in (FamilienArchivAustausch.MAX_PDF + 1)..SicherungFormat.MAX_PDF_DATEI) {
+                FamilienGrossTransfer.platz(checkNotNull(staging.parentFile), ArchivPdfBloecke.dateilaenge(bytes.size))
+                SicherungPdf.ablegen(staging, bytes.size, schluesselHolen(), pruefen, blockformat = true) { it.write(bytes) }
+            } else {
+                val verschluesselt = datenVerschluesseln(bytes)
+                java.io.FileOutputStream(staging).use {
+                    it.write(verschluesselt)
+                    it.fd.sync()
+                }
             }
         }
     }
@@ -6446,11 +6455,17 @@ class MainActivity : Activity() {
 
     // PDF-VORSCHAU UND TEILEN
 
-    private fun vorschauDateiErstellen(
-        dateiName: String
-    ): File {
-        return TemporaerePdfFreigabe.erstellen(this, "pdf_vorschau", "vorschau.pdf",
-            dokumentEntschluesseln(dateiName))
+    private fun vorschauDateiErstellen(dateiName: String, pruefen: () -> Unit): File {
+        require(FamilienArchivAustausch.gueltig(dateiName))
+        pruefen()
+        val datei = File(filesDir, "dokumente/$dateiName")
+        if (!ArchivPdfBloecke.istBlockdatei(datei)) return TemporaerePdfFreigabe.erstellen(
+            this, "pdf_vorschau", "vorschau.pdf", dokumentEntschluesseln(dateiName))
+        val laenge = SicherungPdf.groesse(datei)
+        FamilienGrossTransfer.platz(cacheDir, laenge.toLong())
+        return TemporaerePdfFreigabe.erstellen(this, "pdf_vorschau", "vorschau.pdf") { aus ->
+            SicherungPdf.lesen(datei, laenge, schluesselHolen(erzeugenErlaubt = false), pruefen, aus)
+        }
     }
 
     private fun mehrereDokumenteTeilen(dateiNamen: List<String>) {
@@ -6833,9 +6848,16 @@ class MainActivity : Activity() {
         val generation = ocrGeneration
         archivArbeiter.execute {
             if (generation != ocrGeneration) return@execute
-            val datei = runCatching { vorschauDateiErstellen(dateiName) }.getOrNull()
+            val datei = runCatching {
+                vorschauDateiErstellen(dateiName) {
+                    check(entsperrt && appImVordergrund && generation == ocrGeneration)
+                }
+            }.getOrNull()
             runOnUiThread {
-                if (!entsperrt || !appImVordergrund || generation != ocrGeneration || isDestroyed) return@runOnUiThread
+                if (!entsperrt || !appImVordergrund || generation != ocrGeneration || isDestroyed) {
+                    datei?.let { TemporaerePdfFreigabe.verwerfen(this, it) }
+                    return@runOnUiThread
+                }
                 try {
                     val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", checkNotNull(datei))
                     val intent = Intent(Intent.ACTION_VIEW).apply {

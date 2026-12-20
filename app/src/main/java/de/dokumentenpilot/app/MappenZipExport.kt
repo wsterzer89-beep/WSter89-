@@ -13,7 +13,7 @@ import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.text.format.Formatter
 import android.widget.Toast
-import java.io.ByteArrayInputStream
+import java.io.InputStream
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -22,7 +22,7 @@ internal class MappenZipExport(
     private val activity: Activity,
     private val fenster: AssistentFenster,
     private val quellDatei: (String) -> File,
-    private val entschluesseln: (String) -> ByteArray
+    private val pdfOeffnen: (String, () -> Unit) -> InputStream
 ) {
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -58,10 +58,7 @@ internal class MappenZipExport(
                 val eintraege = auswahl.map { (id, titel) ->
                     MappenZip.Dokument(titel) {
                         signal.throwIfCanceled()
-                        val daten = entschluesseln(id)
-                        object : ByteArrayInputStream(daten) {
-                            override fun close() { daten.fill(0) }
-                        }
+                        pdfOeffnen(id, signal::throwIfCanceled)
                     }
                 }
                 var letzterStand = 0L

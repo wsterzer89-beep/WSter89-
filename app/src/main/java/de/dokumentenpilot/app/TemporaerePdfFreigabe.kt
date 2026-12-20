@@ -33,18 +33,21 @@ internal object TemporaerePdfFreigabe {
         }
     }
 
-    fun erstellen(context: Context, bereich: String, name: String, klartext: ByteArray, dauerMs: Long = DAUER_MS): File {
+    fun erstellen(context: Context, bereich: String, name: String, klartext: ByteArray, dauerMs: Long = DAUER_MS): File =
+        try { erstellen(context, bereich, name, dauerMs) { it.write(klartext) } }
+        finally { klartext.fill(0) }
+
+    fun erstellen(context: Context, bereich: String, name: String, dauerMs: Long = DAUER_MS,
+                  schreiben: (java.io.OutputStream) -> Unit): File {
+        val datei = neueDatei(context, bereich, name)
         try {
-            val datei = neueDatei(context, bereich, name)
-            try {
-                datei.writeBytes(klartext)
-                freigeben(context, datei, dauerMs)
-                return datei
-            } catch (e: Exception) {
-                entfernen(context, datei)
-                throw e
-            }
-        } finally { klartext.fill(0) }
+            datei.outputStream().buffered().use(schreiben)
+            freigeben(context, datei, dauerMs)
+            return datei
+        } catch (e: Exception) {
+            entfernen(context, datei)
+            throw e
+        }
     }
 
     fun neueDatei(context: Context, bereich: String, name: String): File {

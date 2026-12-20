@@ -42,6 +42,12 @@ class ArchivPdfBloeckeTest {
             assertEquals("%%EOF", text.decodeToString())
         }
 
+        SicherungPdf.eingabe(datei, key) {}.use { stream ->
+            val teil = ByteArray(9)
+            assertEquals(5, stream.read(teil, 2, 5))
+            assertEquals("%PDF-", teil.decodeToString(2, 7))
+        }
+
         val alt = temp.newFile().apply { writeBytes(ArchivKryptografie.verschluesseln("%PDF-1.7\n%%EOF".toByteArray(), key)) }
         assertFalse(ArchivPdfBloecke.istBlockdatei(alt))
         assertEquals("%PDF-1.7\n%%EOF", SicherungPdf.dateiBytes(alt, key).decodeToString())

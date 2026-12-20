@@ -38,8 +38,10 @@ class FamilienEmpfangDienst : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val job = aktiv
         if (intent?.action == ABBRUCH) {
-            job?.let { beenden(applicationContext, it.pilot, abbrechen = true) }
-            stopSelf(startId)
+            if (job?.id == intent.getStringExtra(EXTRA_AUFTRAG)) {
+                job?.let { beenden(applicationContext, it.pilot, abbrechen = true) }
+                stopSelf(startId)
+            } else if (job == null) stopSelf(startId)
             return START_NOT_STICKY
         }
         if (job == null || !job.empfang.aktiv()) {
@@ -78,9 +80,11 @@ class FamilienEmpfangDienst : Service() {
     }
 
     private fun meldung(): Notification {
+        val id = checkNotNull(beobachtet).id
         val abbruch = PendingIntent.getService(this, 0,
-            Intent(this, FamilienEmpfangDienst::class.java).setAction(ABBRUCH),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            Intent(this, FamilienEmpfangDienst::class.java).setAction(ABBRUCH)
+                .setData(android.net.Uri.parse("dp-empfang:$id")).putExtra(EXTRA_AUFTRAG, id),
+            PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, KANAL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(getString(R.string.family_right_copy))
@@ -94,11 +98,13 @@ class FamilienEmpfangDienst : Service() {
         val pilot: FamilienTestPilot, val dokument: String, val kategorie: String,
         val empfang: FamilienGrossTransfer.Empfang
     ) {
+        val id = java.util.UUID.randomUUID().toString()
         @Volatile var dienstAktiv = false
     }
 
     companion object {
         private const val ABBRUCH = "de.dokumentenpilot.app.family.RECEIVE_CANCEL"
+        private const val EXTRA_AUFTRAG = "auftrag"
         private const val KANAL = "familien_empfang"
         private const val NOTIF = 7105
         private val sperre = Any()
@@ -135,10 +141,10 @@ class FamilienEmpfangDienst : Service() {
                 if (aktuell?.pilot !== pilot) return
                 aktiv = null
                 aktuell.empfang.abbrechen()
+                if (dienstStoppen) context.stopService(Intent(context, FamilienEmpfangDienst::class.java))
                 aktuell
             }
             if (abbrechen) job.pilot.close()
-            if (dienstStoppen) context.stopService(Intent(context, FamilienEmpfangDienst::class.java))
         }
     }
 }
