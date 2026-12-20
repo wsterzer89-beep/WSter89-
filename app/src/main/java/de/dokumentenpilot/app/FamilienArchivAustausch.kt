@@ -340,6 +340,8 @@ internal class FamilienArchivAustausch(
         val groesse = input.readInt()
         if (groesse == 0) return kopie == null && aktiv()
         if (blockWahl) {
+            // Foreground-service consent covers this copy only, not a subsequent catalogue.
+            weitereAuswahl = false
             if (groesse == FamilienTransferProtokoll.RESSOURCEN_FEHLEN) throw FamilienGrossTransfer.RessourcenFehlen()
             if (groesse !in (MAX_PDF + 1)..FamilienTransferStaging.STREAM_MAX || !aktiv()) return false
             fun verlaengern(): Boolean {
