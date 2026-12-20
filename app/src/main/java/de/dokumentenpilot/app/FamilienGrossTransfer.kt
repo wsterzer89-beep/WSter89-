@@ -89,9 +89,10 @@ internal object FamilienGrossTransfer {
         @Volatile private var letzterBlock = beginn
 
         fun restzeit(): Long {
+            val letzterGueltigerBlock = letzterBlock
             val zeit = jetzt()
             val seitStart = zeit - beginn
-            val seitBlock = zeit - letzterBlock
+            val seitBlock = zeit - letzterGueltigerBlock
             return if (!abbruch.get() && seitStart in 0 until EMPFANG_MAX_MS && seitBlock in 0 until EMPFANG_MS)
                 minOf(EMPFANG_MAX_MS - seitStart, EMPFANG_MS - seitBlock) else 0
         }

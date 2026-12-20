@@ -133,7 +133,13 @@ internal class ArchivSicherung(
             if (blockformat) {
                 val (datei, groesse, _) = quellen[i]
                 val aktiv = { pruefen(i, stand.size) }
-                schreiber.pdfSchreiben(groesse, aktiv) { SicherungPdf.lesen(datei, groesse, key, aktiv, it) }
+                schreiber.pdfSchreiben(groesse, aktiv) { ziel ->
+                    if (groesse > FamilienArchivAustausch.MAX_PDF && !ArchivPdfBloecke.istBlockdatei(datei))
+                        FamilienGrossTransfer.mitSpeicher(context, groesse) {
+                            SicherungPdf.lesen(datei, groesse, key, aktiv, ziel)
+                        }
+                    else SicherungPdf.lesen(datei, groesse, key, aktiv, ziel)
+                }
             } else {
                 val pdf = eigenesPdf(id, key)
                 try { schreiber.schreiben(SicherungFormat.PDF, pdf) } finally { pdf.fill(0) }
@@ -217,7 +223,10 @@ internal class ArchivSicherung(
                 pruefen(i, vorher.size + quelle.size)
                 val datei = File(ordner(), id)
                 if (SicherungPdf.groesse(datei) > SicherungFormat.MAX_PDF) {
-                    val hash = SicherungPdf.hash(datei, zielKey) { pruefen(i, vorher.size + quelle.size) }
+                    val hash = FamilienGrossTransfer.mitSpeicher(context, SicherungPdf.groesse(datei),
+                        ArchivPdfBloecke.istBlockdatei(datei)) {
+                        SicherungPdf.hash(datei, zielKey) { pruefen(i, vorher.size + quelle.size) }
+                    }
                     hashes.putIfAbsent(hash, id)
                 } else {
                     val pdf = eigenesPdf(id, zielKey)

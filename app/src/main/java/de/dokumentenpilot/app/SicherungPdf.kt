@@ -82,6 +82,39 @@ internal object SicherungPdf {
         return hex(digest.digest())
     }
 
+    fun eingabe(datei: File, key: SecretKey, pruefen: () -> Unit): java.io.InputStream {
+        pruefen()
+        if (!ArchivPdfBloecke.istBlockdatei(datei)) {
+            val daten = dateiBytes(datei, key, pruefen)
+            return object : java.io.ByteArrayInputStream(daten) {
+                override fun close() { daten.fill(0) }
+            }
+        }
+        val leser = ArchivPdfBloecke.Leser(datei, key)
+        return object : java.io.InputStream() {
+            private var position = 0L
+            private val einzeln = ByteArray(1)
+            override fun read(): Int =
+                if (read(einzeln, 0, 1) == -1) -1 else einzeln[0].toInt() and 255
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                require(off >= 0 && len >= 0 && off <= b.size - len)
+                if (len == 0) return 0
+                val n = minOf(len, ArchivPdfBloecke.BLOCK)
+                val puffer = if (off == 0) b else ByteArray(n)
+                try {
+                    val gelesen = leser.lesen(position, puffer, n, pruefen)
+                    if (gelesen == 0) return -1
+                    if (off != 0) puffer.copyInto(b, off, 0, gelesen)
+                    position += gelesen
+                    return gelesen
+                } finally { if (puffer !== b) puffer.fill(0) }
+            }
+
+            override fun close() { einzeln.fill(0); leser.close() }
+        }
+    }
+
     /** Legacy byte-array callers avoid a second full-size ciphertext allocation for block files. */
     fun dateiBytes(datei: File, key: SecretKey, pruefen: () -> Unit = {}): ByteArray {
         if (!ArchivPdfBloecke.istBlockdatei(datei)) return ArchivKryptografie.entschluesseln(datei.readBytes(), key)
