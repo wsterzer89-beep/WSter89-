@@ -104,11 +104,7 @@ internal object FamilienArchivDaten {
         val datei = File(context.filesDir, "dokumente/$id")
         val schluessel = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
             .getKey(SCHLUESSEL, null) as? SecretKey ?: error("Archivschlüssel fehlt")
-        val verschluesselt = datei.inputStream().use { stream ->
-            val laenge = datei.length()
-            require(laenge in 1L..(FamilienArchivAustausch.MAX_PDF + 64L))
-            ByteArray(laenge.toInt()).also { java.io.DataInputStream(stream).readFully(it) }
-        }
-        return ArchivKryptografie.entschluesseln(verschluesselt, schluessel)
+        require(SicherungPdf.groesse(datei) <= FamilienArchivAustausch.MAX_PDF)
+        return SicherungPdf.dateiBytes(datei, schluessel)
     }
 }

@@ -26,9 +26,9 @@ internal class ArchivDuplikate(private val context: Context) {
             if (!FamilienArchivAustausch.gueltig(id) || kategorien.lesen(id) == MappenImportRegeln.KATEGORIE)
                 return@any false
             val datei = File(ordner, id).takeIf { it.isFile } ?: File(ordner, "$id.familien-einreichung")
-            if (!datei.isFile || datei.length() != laenge.toLong() + ArchivKryptografie.DATEI_OVERHEAD)
+            if (!datei.isFile || runCatching { SicherungPdf.groesse(datei) }.getOrNull() != laenge)
                 return@any false
-            val vorhanden = merkmale[id]?.substringBefore(':') ?: FamilienGrossTransfer.mitSpeicher(context, laenge) {
+            val vorhanden = merkmale[id]?.substringBefore(':') ?: FamilienGrossTransfer.mitSpeicher(context, laenge, ArchivPdfBloecke.istBlockdatei(datei)) {
                 SicherungPdf.hash(datei, ArchivSchluessel.holen(context, erzeugen = false), pruefen)
             }
             vorhanden == hash
@@ -52,9 +52,9 @@ internal class ArchivDuplikate(private val context: Context) {
             val info = merkmale[id]
             val quellId = info?.substringAfter(':')?.takeIf { it.isNotBlank() } ?: id
             val vorhandenerHash = info?.substringBefore(':') ?: if (
-                datei.length() == pdf.size.toLong() + ArchivKryptografie.DATEI_OVERHEAD
+                runCatching { SicherungPdf.groesse(datei) }.getOrNull() == pdf.size
             ) {
-                val klar = ArchivKryptografie.entschluesseln(datei.readBytes(), ArchivSchluessel.holen(context))
+                val klar = SicherungPdf.dateiBytes(datei, ArchivSchluessel.holen(context), pruefen)
                 val berechnet = try { DokumentDuplikate.sha256(klar) } finally { klar.fill(0) }
                 speichern(id, berechnet, null)
                 berechnet

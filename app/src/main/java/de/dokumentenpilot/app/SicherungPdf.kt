@@ -14,6 +14,7 @@ internal object SicherungPdf {
     class ZuGross : java.io.IOException()
     fun groesse(datei: File): Int {
         require(datei.isFile)
+        if (ArchivPdfBloecke.istBlockdatei(datei)) return ArchivPdfBloecke.groesse(datei)
         val laenge = datei.length() - ArchivKryptografie.DATEI_OVERHEAD
         if (laenge > SicherungFormat.MAX_PDF_DATEI) throw ZuGross()
         require(laenge > 0)
@@ -23,6 +24,10 @@ internal object SicherungPdf {
     fun lesen(datei: File, soll: Int, key: SecretKey, pruefen: () -> Unit, ziel: OutputStream,
               authentifiziertVorAusgabe: Boolean = false) {
         require(soll == groesse(datei))
+        if (ArchivPdfBloecke.istBlockdatei(datei)) {
+            ArchivPdfBloecke.ausgeben(datei, soll, key, pruefen, ziel)
+            return
+        }
         val chiffreLaenge = soll + 16
         val puffer = ByteArray(SicherungFormat.PDF_BLOCK)
         var geschrieben = 0
@@ -77,40 +82,72 @@ internal object SicherungPdf {
         return hex(digest.digest())
     }
 
+    /** Legacy byte-array callers avoid a second full-size ciphertext allocation for block files. */
+    fun dateiBytes(datei: File, key: SecretKey, pruefen: () -> Unit = {}): ByteArray {
+        if (!ArchivPdfBloecke.istBlockdatei(datei)) return ArchivKryptografie.entschluesseln(datei.readBytes(), key)
+        ArchivPdfBloecke.Leser(datei, key).use { leser ->
+            val speicher = Runtime.getRuntime().let { it.maxMemory() - (it.totalMemory() - it.freeMemory()) }
+            if (speicher < leser.groesse.toLong() + 16 * 1024 * 1024) throw FamilienGrossTransfer.RessourcenFehlen()
+            val daten = ByteArray(leser.groesse)
+            try {
+                check(leser.lesen(0, daten, daten.size, pruefen) == daten.size)
+                pruefen()
+                return daten
+            } catch (e: Exception) {
+                daten.fill(0)
+                throw e
+            }
+        }
+    }
+
     /** The caller owns a private temporary path and only commits after backup EOF validation. */
     fun ablegen(datei: File, soll: Int, key: SecretKey, pruefen: () -> Unit,
-                quelle: (OutputStream) -> Unit): String {
+                quelle: (OutputStream) -> Unit): String = ablegen(datei, soll, key, pruefen, false, quelle)
+
+    fun ablegen(datei: File, soll: Int, key: SecretKey, pruefen: () -> Unit,
+                blockformat: Boolean, quelle: (OutputStream) -> Unit): String {
         val digest = MessageDigest.getInstance("SHA-256")
         val rahmen = PdfRahmen()
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, key)
-        require(cipher.iv.size == 12)
         var geschrieben = 0
+        fun validieren(aus: OutputStream) {
+            quelle(object : OutputStream() {
+                override fun write(b: Int) { write(byteArrayOf(b.toByte()), 0, 1) }
+
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    pruefen()
+                    check(off >= 0 && len in 0..(soll - geschrieben) && off <= b.size - len)
+                    digest.update(b, off, len)
+                    rahmen.anfuegen(b, off, len)
+                    aus.write(b, off, len)
+                    geschrieben += len
+                }
+            })
+            check(geschrieben == soll && rahmen.gueltig())
+            pruefen()
+        }
         pruefen()
         val versuch = File.createTempFile("sicherung-pdf-", ".gcm", checkNotNull(datei.parentFile))
         try {
-            FileOutputStream(versuch).use { aus ->
-                aus.write(12)
-                aus.write(cipher.iv)
-                quelle(object : OutputStream() {
-                    override fun write(b: Int) { write(byteArrayOf(b.toByte()), 0, 1) }
-
-                    override fun write(b: ByteArray, off: Int, len: Int) {
-                        pruefen()
-                        check(len <= soll - geschrieben)
-                        digest.update(b, off, len)
-                        rahmen.anfuegen(b, off, len)
-                        cipher.update(b, off, len)?.let(aus::write)
-                        geschrieben += len
-                    }
-                })
-                check(geschrieben == soll && rahmen.gueltig())
-                pruefen()
-                aus.write(cipher.doFinal())
-                aus.fd.sync()
-                pruefen()
+            if (blockformat) {
+                ArchivPdfBloecke.schreiben(versuch, soll, key, pruefen, ::validieren)
+            } else {
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.ENCRYPT_MODE, key)
+                require(cipher.iv.size == 12)
+                FileOutputStream(versuch).use { aus ->
+                    aus.write(12)
+                    aus.write(cipher.iv)
+                    validieren(object : OutputStream() {
+                        override fun write(b: Int) { write(byteArrayOf(b.toByte()), 0, 1) }
+                        override fun write(b: ByteArray, off: Int, len: Int) {
+                            cipher.update(b, off, len)?.let(aus::write)
+                        }
+                    })
+                    aus.write(cipher.doFinal())
+                    aus.fd.sync()
+                }
+                check(versuch.length() == soll.toLong() + ArchivKryptografie.DATEI_OVERHEAD)
             }
-            check(versuch.length() == soll.toLong() + ArchivKryptografie.DATEI_OVERHEAD)
             pruefen()
             java.nio.file.Files.move(versuch.toPath(), datei.toPath(),
                 java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)

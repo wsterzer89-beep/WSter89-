@@ -8,8 +8,10 @@ import javax.crypto.SecretKey
 import org.json.JSONObject
 
 /** One independently authenticated, atomically replaceable record per page. */
-internal class OcrZwischenstand(context: Context, private val id: String, private val key: SecretKey, pdf: ByteArray) {
-    private val version = MessageDigest.getInstance("SHA-256").digest(pdf).joinToString("") { "%02x".format(it) }
+internal class OcrZwischenstand(context: Context, private val id: String, private val key: SecretKey,
+                                 private val version: String) {
+    constructor(context: Context, id: String, key: SecretKey, pdf: ByteArray) : this(context, id, key,
+        MessageDigest.getInstance("SHA-256").digest(pdf).joinToString("") { "%02x".format(it) })
     private val wurzel = ordner(context, id)
 
     fun lesen(seite: Int, gesamt: Int): String? = runCatching {
