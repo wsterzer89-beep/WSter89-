@@ -17,6 +17,8 @@ internal class PlusPlayPreis(private val activity: Activity, private val status:
     private var checkoutKonto: PlusKaufbindung.Konto? = null
     private var geschlossen = false
     private var arbeitet = false
+    private var verbindet = false
+    private val wartend = mutableListOf<() -> Unit>()
     private var produkt: ProductDetails? = null
     private var angebot: ProductDetails.OneTimePurchaseOfferDetails? = null
     private val client = BillingClient.newBuilder(activity.applicationContext)
@@ -59,15 +61,26 @@ internal class PlusPlayPreis(private val activity: Activity, private val status:
             aktion()
             return
         }
+        wartend.add(aktion)
+        if (verbindet) return
+        verbindet = true
         client.startConnection(object : BillingClientStateListener {
-            override fun onBillingServiceDisconnected() { handler.post { melden(Zustand.NICHT_VERFUEGBAR) } }
+            override fun onBillingServiceDisconnected() {
+                handler.post { if (verbindet) verbindungFertig(false) else melden(Zustand.NICHT_VERFUEGBAR) }
+            }
             override fun onBillingSetupFinished(result: BillingResult) {
-                handler.post {
-                    if (!geschlossen && result.responseCode == BillingClient.BillingResponseCode.OK) aktion()
-                    else melden(Zustand.NICHT_VERFUEGBAR)
-                }
+                handler.post { verbindungFertig(result.responseCode == BillingClient.BillingResponseCode.OK) }
             }
         })
+    }
+
+    private fun verbindungFertig(bereit: Boolean) {
+        if (geschlossen || !verbindet) return
+        verbindet = false
+        val auftraege = wartend.toList()
+        wartend.clear()
+        if (bereit) auftraege.forEach { if (!geschlossen) it() }
+        else melden(Zustand.NICHT_VERFUEGBAR)
     }
 
     fun testWerbungPruefen() {
@@ -197,6 +210,7 @@ internal class PlusPlayPreis(private val activity: Activity, private val status:
         if (geschlossen) return
         geschlossen = true
         checkoutKonto = null
+        wartend.clear()
         handler.removeCallbacksAndMessages(null)
         worker.shutdownNow()
         client.endConnection()

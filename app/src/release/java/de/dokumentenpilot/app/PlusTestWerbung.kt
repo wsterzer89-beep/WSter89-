@@ -23,6 +23,7 @@ internal class PlusTestWerbung(private val activity: Activity) {
     private var frei = false
     private var vordergrund = false
     private var gestartet = false
+    private var datenschutzOffen = false
     private var startseite = WeakReference<ViewGroup>(null)
     private var banner: AdView? = null
     private var beschriftung: TextView? = null
@@ -36,13 +37,15 @@ internal class PlusTestWerbung(private val activity: Activity) {
         com.google.android.ump.ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
 
     fun datenschutzAnzeigen() {
-        if (!datenschutzVerfuegbar()) return
+        if (!datenschutzVerfuegbar() || datenschutzOffen || gestartet) return
+        datenschutzOffen = true
         entfernen()
         UserMessagingPlatform.showPrivacyOptionsForm(activity) { fehler ->
-            if (fehler == null) {
-                fehlgeschlagen = false
-                pruefen()
-            }
+            datenschutzOffen = false
+            val consent = UserMessagingPlatform.getConsentInformation(activity)
+            fehlgeschlagen = fehler != null || !consent.canRequestAds()
+            platzAktualisieren()
+            if (!fehlgeschlagen) pruefen()
         }
     }
 
@@ -95,7 +98,7 @@ internal class PlusTestWerbung(private val activity: Activity) {
         } else 0
     }
 
-    private fun erlaubt() = vordergrund && activity.hasWindowFocus() && frei &&
+    private fun erlaubt() = !datenschutzOffen && vordergrund && activity.hasWindowFocus() && frei &&
         activity.resources.getBoolean(R.bool.dp_werbung_aktiv) &&
         startseite.get()?.isAttachedToWindow == true && !activity.isFinishing && !activity.isDestroyed &&
         PlusPruefdienst(activity).nachweis() == null
