@@ -80,23 +80,27 @@ class FamilienEmpfangDienst : Service() {
     }
 
     private fun meldung(): Notification {
-        val id = checkNotNull(beobachtet).id
+        val job = checkNotNull(beobachtet)
+        val id = job.id
+        val lokal = createConfigurationContext(android.content.res.Configuration(resources.configuration).apply {
+            setLocales(job.sprachen)
+        })
         val abbruch = PendingIntent.getService(this, 0,
             Intent(this, FamilienEmpfangDienst::class.java).setAction(ABBRUCH)
                 .setData(android.net.Uri.parse("dp-empfang:$id")).putExtra(EXTRA_AUFTRAG, id),
             PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, KANAL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(getString(R.string.family_right_copy))
+            .setContentTitle(lokal.getString(R.string.family_right_copy))
             .setOngoing(true)
             .setVisibility(Notification.VISIBILITY_SECRET)
-            .addAction(Notification.Action.Builder(null, getString(android.R.string.cancel), abbruch).build())
+            .addAction(Notification.Action.Builder(null, lokal.getString(android.R.string.cancel), abbruch).build())
             .build()
     }
 
     internal class Auftrag(
         val pilot: FamilienTestPilot, val dokument: String, val kategorie: String,
-        val empfang: FamilienGrossTransfer.Empfang
+        val empfang: FamilienGrossTransfer.Empfang, val sprachen: android.os.LocaleList
     ) {
         val id = java.util.UUID.randomUUID().toString()
         @Volatile var dienstAktiv = false
