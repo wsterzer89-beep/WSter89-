@@ -134,4 +134,6 @@
     <string name="assistant_select_all">Tümünü seç</string>
     <string name="assistant_clear_selection">Seçimi temizle</string>
     <string name="assistant_confirm_share">%1$d belge paylaşılsın mı?</string>
+    <string name="single_pdf_share_notice">Seçilen uygulama PDF dosyasının şifresi çözülmüş bir kopyasını alacak. Paylaşmak istiyor musunuz?</string>
+    <string name="single_pdf_share_failed">PDF paylaşılamadı.</string>
 </resources>

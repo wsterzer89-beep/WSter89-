@@ -134,4 +134,6 @@
     <string name="assistant_select_all">Seleccionar todo</string>
     <string name="assistant_clear_selection">Borrar selección</string>
     <string name="assistant_confirm_share">¿Compartir %1$d documentos?</string>
+    <string name="single_pdf_share_notice">La aplicación seleccionada recibirá una copia descifrada del PDF. ¿Quieres compartirla?</string>
+    <string name="single_pdf_share_failed">No se pudo compartir el PDF.</string>
 </resources>

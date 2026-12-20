@@ -134,4 +134,6 @@
     <string name="assistant_select_all">Alle auswählen</string>
     <string name="assistant_clear_selection">Auswahl aufheben</string>
     <string name="assistant_confirm_share">%1$d Dokumente teilen?</string>
+    <string name="single_pdf_share_notice">Die ausgewählte App erhält eine entschlüsselte Kopie der PDF. Möchtest du sie teilen?</string>
+    <string name="single_pdf_share_failed">Die PDF konnte nicht geteilt werden.</string>
 </resources>

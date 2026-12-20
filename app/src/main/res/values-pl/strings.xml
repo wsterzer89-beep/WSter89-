@@ -134,4 +134,6 @@
     <string name="assistant_select_all">Zaznacz wszystko</string>
     <string name="assistant_clear_selection">Wyczyść wybór</string>
     <string name="assistant_confirm_share">Udostępnić %1$d dokumentów?</string>
+    <string name="single_pdf_share_notice">Wybrana aplikacja otrzyma odszyfrowaną kopię pliku PDF. Czy chcesz ją udostępnić?</string>
+    <string name="single_pdf_share_failed">Nie udało się udostępnić pliku PDF.</string>
 </resources>

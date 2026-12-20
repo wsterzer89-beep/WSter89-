@@ -134,4 +134,6 @@
     <string name="assistant_select_all">Select all</string>
     <string name="assistant_clear_selection">Clear selection</string>
     <string name="assistant_confirm_share">Share %1$d documents?</string>
+    <string name="single_pdf_share_notice">The selected app will receive a decrypted copy of the PDF. Share it?</string>
+    <string name="single_pdf_share_failed">The PDF could not be shared.</string>
 </resources>

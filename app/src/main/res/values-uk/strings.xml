@@ -134,4 +134,6 @@
     <string name="assistant_select_all">Вибрати всі</string>
     <string name="assistant_clear_selection">Скасувати вибір</string>
     <string name="assistant_confirm_share">Поділитися документами (%1$d)?</string>
+    <string name="single_pdf_share_notice">Вибраний застосунок отримає розшифровану копію PDF. Поділитися файлом?</string>
+    <string name="single_pdf_share_failed">Не вдалося поділитися файлом PDF.</string>
 </resources>
