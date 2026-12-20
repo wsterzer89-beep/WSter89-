@@ -97,6 +97,21 @@ class FamilienGrossTransferTest {
         assertTrue(temp.root.listFiles()!!.isEmpty())
     }
 
+    @Test fun empfangBleibtVorErstemBlockGueltigAberPublikationBrauchtInteraktivesArchiv() {
+        var zeit = 100L
+        val job = FamilienGrossTransfer.Empfang { zeit }
+        zeit += 15_000
+        assertEquals(285_000L, job.restzeit())
+        assertTrue(job.darfEmpfangen(entsperrt = true, verbunden = true))
+        assertFalse(job.darfUebernehmen(true, true, vordergrund = false, interaktiv = true))
+        assertFalse(job.darfUebernehmen(true, true, vordergrund = true, interaktiv = false))
+        assertFalse(job.darfEmpfangen(entsperrt = false, verbunden = true))
+        assertFalse(job.darfEmpfangen(entsperrt = true, verbunden = false))
+        assertTrue(job.darfUebernehmen(true, true, vordergrund = true, interaktiv = true))
+        job.abbrechen()
+        assertFalse(job.darfUebernehmen(true, true, vordergrund = true, interaktiv = true))
+    }
+
     @Test fun speichergrenzeUndEmpfangsfristSindFailClosed() {
         val bedarf = FamilienGrossTransfer.budget(100 * 1024 * 1024)
         assertTrue(FamilienGrossTransfer.reicht(bedarf, 0, bedarf, bedarf))

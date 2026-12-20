@@ -3265,6 +3265,18 @@ class MainActivity : Activity() {
 
     @Volatile private var familienUebernahme: FamilienUebernahme? = null
     @Volatile private var familienGrossEmpfang: FamilienGrossTransfer.Empfang? = null
+    private var familienGrossFrist: Runnable? = null
+    private var familienGrossWach: android.os.PowerManager.WakeLock? = null
+
+    private fun familienGrossEmpfangBeenden() {
+        familienGrossEmpfang?.abbrechen()
+        familienGrossEmpfang = null
+        familienGrossFrist?.let(sperrHandler::removeCallbacks)
+        familienGrossFrist = null
+        familienGrossWach?.let { if (it.isHeld) runCatching { it.release() } }
+        familienGrossWach = null
+    }
+
 
     private fun familienBlockEmpfangen(
         pilot: FamilienTestPilot, eintrag: FamilienArchivAustausch.Eintrag,
@@ -3272,16 +3284,11 @@ class MainActivity : Activity() {
         groesse: Int, verbundenLokal: () -> Boolean, freigabe: () -> Boolean
     ) {
         val arbeit = checkNotNull(familienUebernahme)
-        val job = FamilienGrossTransfer.Empfang(android.os.SystemClock::elapsedRealtime)
-        check(familienGrossEmpfang == null && entsperrt && appImVordergrund && pilot.aktiv())
-        familienGrossEmpfang = job
-        runOnUiThread {
-            if (familienUebernahme === arbeit && familienGrossEmpfang === job)
-                arbeit.dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.isEnabled = true
-        }
+        val job = checkNotNull(familienGrossEmpfang)
+        val power = getSystemService(android.os.PowerManager::class.java)
         fun pruefen() {
-            check(job.aktiv() && !arbeit.abgebrochen.get() && arbeit.generation == ocrGeneration &&
-                entsperrt && verbundenLokal())
+            check(!arbeit.abgebrochen.get() && arbeit.generation == ocrGeneration &&
+                job.darfEmpfangen(entsperrt, verbundenLokal()))
         }
         val freigabeLock = Any()
         var letzteFreigabe = 0L
@@ -3294,25 +3301,15 @@ class MainActivity : Activity() {
             }
         }
         fun warteAufArchiv() {
-            while (!appImVordergrund) {
+            while (!appImVordergrund || !power.isInteractive) {
                 pruefeFreigabe()
                 Thread.sleep(100)
             }
             pruefeFreigabe(true)
         }
-        val timeout = Runnable {
-            if (familienGrossEmpfang === job) {
-                job.abbrechen()
-                pilot.close()
-            }
-        }
-        sperrHandler.postDelayed(timeout, FamilienGrossTransfer.EMPFANG_MS)
-        var wach: android.os.PowerManager.WakeLock? = null
         var ablage: File? = null
         try {
-            wach = getSystemService(android.os.PowerManager::class.java)
-                .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "$packageName:FamilienEmpfang")
-                .apply { setReferenceCounted(false); acquire(FamilienGrossTransfer.EMPFANG_MS) }
+            pruefen()
             FamilienGrossTransfer.speicherPruefen(this, groesse)
             val ordner = FamilienGrossTransfer.ablage(this)
             ablage = ordner
@@ -3336,7 +3333,7 @@ class MainActivity : Activity() {
                 val ergebnis = duplikatArbeiter.submit<Pair<String, Boolean>?> {
                     fun archivPruefen() {
                         pruefeFreigabe()
-                        check(appImVordergrund)
+                        check(job.darfUebernehmen(entsperrt, verbundenLokal(), appImVordergrund, power.isInteractive))
                     }
                     archivPruefen()
                     val hash = vorbereitet.hash
@@ -3406,10 +3403,8 @@ class MainActivity : Activity() {
             }
             throw e
         } finally {
-            sperrHandler.removeCallbacks(timeout)
-            wach?.let { if (it.isHeld) runCatching { it.release() } }
             ablage?.deleteRecursively()
-            if (familienGrossEmpfang === job) familienGrossEmpfang = null
+            runOnUiThread { if (familienGrossEmpfang === job) familienGrossEmpfangBeenden() }
         }
     }
 
@@ -3435,9 +3430,29 @@ class MainActivity : Activity() {
             .setNegativeButton(android.R.string.cancel, null)
         if (blockKopie) builder.setNeutralButton(R.string.family_large_continue, null)
         val dialog = builder.sitzungDialogAnzeigen()
-        if (blockKopie) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled = false
         val arbeit = FamilienUebernahme(dialog, text, balken, ocrGeneration, ziel)
         familienUebernahme = arbeit
+        if (blockKopie) {
+            val job = FamilienGrossTransfer.Empfang(android.os.SystemClock::elapsedRealtime)
+            val wach = runCatching {
+                getSystemService(android.os.PowerManager::class.java)
+                    .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "$packageName:FamilienEmpfang")
+                    .apply { setReferenceCounted(false); acquire(job.restzeit()) }
+            }.getOrNull()
+            if (wach == null) {
+                familienUebernahmeBeenden()
+                meldung(getString(R.string.family_large_failed))
+                return false
+            }
+            familienGrossWach = wach
+            familienGrossEmpfang = job
+            familienGrossFrist = Runnable {
+                if (familienGrossEmpfang === job) {
+                    job.abbrechen()
+                    pilot.close()
+                }
+            }.also { sperrHandler.postDelayed(it, job.restzeit()) }
+        }
         fun abbrechen() {
             if (familienUebernahme === arbeit) {
                 familienUebernahmeBeenden()
@@ -3450,6 +3465,7 @@ class MainActivity : Activity() {
     }
 
     private fun familienUebernahmeBeenden() {
+        familienGrossEmpfangBeenden()
         val arbeit = familienUebernahme ?: return
         familienUebernahme = null
         arbeit.abgebrochen.set(true)
