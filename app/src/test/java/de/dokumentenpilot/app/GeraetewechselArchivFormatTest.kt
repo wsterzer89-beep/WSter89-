@@ -35,10 +35,12 @@ class GeraetewechselArchivFormatTest {
     @Test fun qrBildSchluesseldateiUndTastaturOeffnenDieselbeSicherung() {
         for (schluessel in listOf(SicherungFormat.neuerSchluessel(), Sicherungsschluessel.neu())) {
             val qr = Sicherungsschluessel.qr(schluessel)
-            val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(qr, com.google.zxing.BarcodeFormat.QR_CODE, 240, 240)
-            val pixel = IntArray(240 * 240) { if (matrix[it % 240, it / 240]) 0xff000000.toInt() else -1 }
+            // Match the resolution used by the recovery-key display.
+            val seite = 600
+            val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(qr, com.google.zxing.BarcodeFormat.QR_CODE, seite, seite)
+            val pixel = IntArray(seite * seite) { if (matrix[it % seite, it / seite]) 0xff000000.toInt() else -1 }
             val bild = com.google.zxing.BinaryBitmap(com.google.zxing.common.HybridBinarizer(
-                com.google.zxing.RGBLuminanceSource(240, 240, pixel)))
+                com.google.zxing.RGBLuminanceSource(seite, seite, pixel)))
             val gelesen = com.google.zxing.qrcode.QRCodeReader().decode(bild).text
             val datei = (qr + "\n").byteInputStream()
             val pruefling = ByteArrayOutputStream().apply {
