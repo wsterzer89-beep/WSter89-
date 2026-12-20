@@ -192,6 +192,32 @@ class ExternerImportTest {
         assertFalse(bericht.contains("content://"))
     }
 
+    @Test fun scanAbbruchUnterbrichtVersiegelungUndOeffnenVorDerVorschau() {
+        fun datei(bytes: ByteArray) = ExternerImport.Datei("fixture", "Synthetisch", bytes,
+            android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888))
+        val signal = CancellationSignal()
+        val eingang = ByteArray(150_000) { 42 }
+        var pruefungen = 0
+        val abbruchBeimSchreiben = runCatching {
+            ScanUebergabe.Versiegelt.erstellen(datei(eingang)) {
+                if (++pruefungen == 3) signal.cancel()
+                signal.throwIfCanceled()
+            }
+        }
+        assertTrue(abbruchBeimSchreiben.exceptionOrNull() is android.os.OperationCanceledException)
+        assertTrue(eingang.all { it == 0.toByte() })
+
+        val versiegelt = ScanUebergabe.Versiegelt.erstellen(datei(ByteArray(150_000) { 7 }))
+        pruefungen = 0
+        val abbruchBeimLesen = runCatching {
+            versiegelt.oeffnen({
+                if (++pruefungen == 3) throw android.os.OperationCanceledException()
+            }) { error("Vorschau darf bei Abbruch nicht erzeugt werden") }
+        }
+        assertTrue(abbruchBeimLesen.exceptionOrNull() is android.os.OperationCanceledException)
+        assertTrue(runCatching { versiegelt.oeffnen { error("Abgebrochene Übergabe") } }.isFailure)
+    }
+
     @Test fun emlUndReinerTextWerdenNichtMehrAlsDokumentimportAngeboten() {
         for (typ in listOf("message/rfc822", "text/plain")) {
             val senden = Intent(Intent.ACTION_SEND).setType(typ).setPackage(context.packageName)
