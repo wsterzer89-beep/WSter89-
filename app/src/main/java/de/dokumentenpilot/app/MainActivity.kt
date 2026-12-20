@@ -3295,7 +3295,8 @@ class MainActivity : Activity() {
         val app = applicationContext
 
         fun pruefen() {
-            check(FamilienEmpfangDienst.aktiv === auftrag && job.aktiv() && verbundenLokal())
+            check(FamilienEmpfangDienst.aktiv === auftrag &&
+                job.darfEmpfangen(verbundenLokal(), auftrag.dienstAktiv))
         }
         val freigabeLock = Any()
         var letzteFreigabe = 0L
@@ -3311,9 +3312,9 @@ class MainActivity : Activity() {
             while (true) {
                 pruefeFreigabe()
                 val ui = FamilienEmpfangDienst.archivUi()
-                if (ui?.archivEmpfangVerfuegbar() == true) {
+                if (job.darfUebernehmen(ui?.archivEmpfangVerfuegbar() == true, verbundenLokal(), auftrag.dienstAktiv)) {
                     pruefeFreigabe(true)
-                    return ui
+                    return checkNotNull(ui)
                 }
                 Thread.sleep(100)
             }
@@ -3322,7 +3323,7 @@ class MainActivity : Activity() {
         var ablage: File? = null
         try {
             while (!auftrag.dienstAktiv) {
-                pruefen()
+                check(FamilienEmpfangDienst.aktiv === auftrag && job.aktiv() && verbundenLokal())
                 Thread.sleep(25)
             }
             pruefen()
