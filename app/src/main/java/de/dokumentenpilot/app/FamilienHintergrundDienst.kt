@@ -289,7 +289,12 @@ class FamilienHintergrundDienst : Service() {
                                     bearbeiten = true, loeschen = false)
                             }
                         },
-                        lesen = { peer, id, liefern -> zugriff(peer, id).ansehen(peer, id, liefern) },
+                        lesen = { peer, id, liefern ->
+                            FamilienGrossTransfer.legacyErlaubt(this, id) && zugriff(peer, id).ansehen(peer, id, liefern)
+                        },
+                        blockQuelle = { peer, id ->
+                            if (erlaubt(peer)) FamilienGrossTransfer.quelle(this, id) else null
+                        },
                         darfAnsehen = { peer, id -> zugriff(peer, id).darfAnsehen(peer, id) },
                         auswaehlen = { _, _, _, _ -> null },
                         empfangen = { _, _, _ -> },

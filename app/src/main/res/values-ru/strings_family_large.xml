@@ -1,0 +1,8 @@
+<resources>
+    <string name="family_large_progress">Передача документа… %1$d%%</string>
+    <string name="family_large_duplicate">Этот документ уже есть в вашем архиве.</string>
+    <string name="family_large_saved">Документ добавлен в ваш архив.</string>
+    <string name="family_large_resources">Для передачи недостаточно оперативной памяти или места в хранилище.</string>
+    <string name="family_large_failed">Не удалось добавить большой документ.</string>
+    <string name="family_large_continue">Продолжить в фоне</string>
+</resources>

@@ -20,7 +20,8 @@ internal object SicherungPdf {
         return laenge.toInt()
     }
 
-    fun lesen(datei: File, soll: Int, key: SecretKey, pruefen: () -> Unit, ziel: OutputStream) {
+    fun lesen(datei: File, soll: Int, key: SecretKey, pruefen: () -> Unit, ziel: OutputStream,
+              authentifiziertVorAusgabe: Boolean = false) {
         require(soll == groesse(datei))
         val chiffreLaenge = soll + 16
         val puffer = ByteArray(SicherungFormat.PDF_BLOCK)
@@ -50,7 +51,12 @@ internal object SicherungPdf {
                     pruefen()
                     val n = minOf(puffer.size, reste)
                     ein.readFully(puffer, 0, n)
-                    ausgeben(cipher.update(puffer, 0, n))
+                    val teil = cipher.update(puffer, 0, n)
+                    if (authentifiziertVorAusgabe && teil != null && teil.isNotEmpty()) {
+                        teil.fill(0)
+                        throw java.io.IOException()
+                    }
+                    ausgeben(teil)
                     reste -= n
                 }
                 check(ein.read() == -1)

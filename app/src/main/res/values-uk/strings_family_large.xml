@@ -1,0 +1,8 @@
+<resources>
+    <string name="family_large_progress">Передавання документа… %1$d%%</string>
+    <string name="family_large_duplicate">Цей документ уже є у вашому архіві.</string>
+    <string name="family_large_saved">Документ додано до вашого архіву.</string>
+    <string name="family_large_resources">Для передавання недостатньо оперативної пам’яті або місця у сховищі.</string>
+    <string name="family_large_failed">Не вдалося додати великий документ.</string>
+    <string name="family_large_continue">Продовжити у фоновому режимі</string>
+</resources>

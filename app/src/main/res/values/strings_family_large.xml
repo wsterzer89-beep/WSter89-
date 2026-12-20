@@ -1,0 +1,8 @@
+<resources>
+    <string name="family_large_progress">Dokument wird übertragen … %1$d%%</string>
+    <string name="family_large_duplicate">Dieses Dokument ist bereits im Archiv vorhanden.</string>
+    <string name="family_large_saved">Dokument wurde ins eigene Archiv übernommen.</string>
+    <string name="family_large_resources">Für diese Übertragung ist nicht genügend Arbeitsspeicher oder Speicherplatz verfügbar.</string>
+    <string name="family_large_failed">Das große Dokument konnte nicht übernommen werden.</string>
+    <string name="family_large_continue">Im Hintergrund fortsetzen</string>
+</resources>

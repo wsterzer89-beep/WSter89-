@@ -1,0 +1,8 @@
+<resources>
+    <string name="family_large_progress">Transferring document… %1$d%%</string>
+    <string name="family_large_duplicate">This document is already in your archive.</string>
+    <string name="family_large_saved">Document added to your archive.</string>
+    <string name="family_large_resources">There is not enough memory or storage for this transfer.</string>
+    <string name="family_large_failed">The large document could not be added.</string>
+    <string name="family_large_continue">Continue in background</string>
+</resources>

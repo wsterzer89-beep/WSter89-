@@ -7,12 +7,12 @@ import javax.net.ssl.SSLSocket
 
 /** Blocking pilot transport; invoke only on a worker thread after explicit user consent. */
 internal object FamilienTestVerbindung {
-    fun verbinden(einladung: FamilienTestEinladungFormat.Einladung, scope: FamilienTestLebenszyklus, bindung: FamilienTestWlan.Bindung, stand: (String) -> Unit = {}): SSLSocket = verbindenIntern(einladung, scope, bindung, stand)
+    fun verbinden(einladung: FamilienTestEinladungFormat.Einladung, scope: FamilienTestLebenszyklus, bindung: FamilienTestWlan.Bindung, archiv: Boolean = false, stand: (String) -> Unit = {}): SSLSocket = verbindenIntern(einladung, scope, bindung, archiv, stand)
 
     @androidx.annotation.VisibleForTesting(otherwise = androidx.annotation.VisibleForTesting.NONE)
     fun nurTransporttest(einladung: FamilienTestEinladungFormat.Einladung, scope: FamilienTestLebenszyklus): SSLSocket = verbindenIntern(einladung, scope, null)
 
-    private fun verbindenIntern(einladung: FamilienTestEinladungFormat.Einladung, scope: FamilienTestLebenszyklus, bindung: FamilienTestWlan.Bindung?, stand: (String) -> Unit = {}): SSLSocket {
+    private fun verbindenIntern(einladung: FamilienTestEinladungFormat.Einladung, scope: FamilienTestLebenszyklus, bindung: FamilienTestWlan.Bindung?, archiv: Boolean = false, stand: (String) -> Unit = {}): SSLSocket {
         // Revalidate even when the caller constructed the data class directly.
         FamilienTestEinladungFormat.kodieren(einladung)
         val context = SSLContext.getInstance("TLSv1.3")
@@ -37,6 +37,7 @@ internal object FamilienTestVerbindung {
             socket.useClientMode = true
             socket.enabledProtocols = arrayOf("TLSv1.3")
             socket.soTimeout = 5000
+            if (archiv) FamilienTransferProtokoll.anbieten(socket)
             socket.startHandshake()
             check(socket.session.protocol == "TLSv1.3")
             bindung?.pruefen()

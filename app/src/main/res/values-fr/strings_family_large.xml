@@ -1,0 +1,8 @@
+<resources>
+    <string name="family_large_progress">Transfert du document… %1$d%%</string>
+    <string name="family_large_duplicate">Ce document se trouve déjà dans vos archives.</string>
+    <string name="family_large_saved">Document ajouté à vos archives.</string>
+    <string name="family_large_resources">La mémoire ou l’espace de stockage est insuffisant pour ce transfert.</string>
+    <string name="family_large_failed">Le document volumineux n’a pas pu être ajouté.</string>
+    <string name="family_large_continue">Continuer en arrière-plan</string>
+</resources>

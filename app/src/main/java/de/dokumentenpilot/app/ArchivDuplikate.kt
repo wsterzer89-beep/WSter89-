@@ -17,6 +17,24 @@ internal class ArchivDuplikate(private val context: Context) {
         if (textMerkmale.vorhanden(id)) textMerkmale.speichern(id, null)
     }
 
+    fun findeGrossesPdf(hash: String, laenge: Int, pruefen: () -> Unit): Boolean {
+        val ordner = File(context.filesDir, "dokumente")
+        val kategorien = ArchivEinstellungen(context, ArchivEinstellungen.KATEGORIEN)
+        val merkmale = dateiMerkmale.alleLesen()
+        return FamilienArchivDaten.indexLesen(context).any { (id, _) ->
+            pruefen()
+            if (!FamilienArchivAustausch.gueltig(id) || kategorien.lesen(id) == MappenImportRegeln.KATEGORIE)
+                return@any false
+            val datei = File(ordner, id)
+            if (!datei.isFile || datei.length() != laenge.toLong() + ArchivKryptografie.DATEI_OVERHEAD)
+                return@any false
+            val vorhanden = merkmale[id]?.substringBefore(':') ?: FamilienGrossTransfer.mitSpeicher(context, laenge) {
+                SicherungPdf.hash(datei, ArchivSchluessel.holen(context, erzeugen = false), pruefen)
+            }
+            vorhanden == hash
+        }
+    }
+
     fun finden(titel: String, pdf: ByteArray, hash: String, quelle: String?, text: String?, pruefen: () -> Unit): Treffer? {
         val name = DokumentDuplikate.titel(titel)
         val ordner = File(context.filesDir, "dokumente")

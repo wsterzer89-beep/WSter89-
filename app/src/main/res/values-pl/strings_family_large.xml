@@ -1,0 +1,8 @@
+<resources>
+    <string name="family_large_progress">Przesyłanie dokumentu… %1$d%%</string>
+    <string name="family_large_duplicate">Ten dokument jest już w archiwum.</string>
+    <string name="family_large_saved">Dokument został dodany do archiwum.</string>
+    <string name="family_large_resources">Za mało pamięci lub miejsca na potrzeby tego transferu.</string>
+    <string name="family_large_failed">Nie udało się dodać dużego dokumentu.</string>
+    <string name="family_large_continue">Kontynuuj w tle</string>
+</resources>
