@@ -76,6 +76,7 @@ class FamilienGrossTransferTest {
                 assertTrue(sender.get(30, TimeUnit.SECONDS))
             }
         } finally { worker.shutdownNow() }
+        assertFalse(client.weiterAnzeigen())
         assertEquals(n, empfangen)
         assertTrue(temp.root.listFiles()!!.isEmpty())
     }
