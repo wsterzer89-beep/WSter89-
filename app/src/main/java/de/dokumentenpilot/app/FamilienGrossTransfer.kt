@@ -88,7 +88,15 @@ internal object FamilienGrossTransfer {
         private val beginn = jetzt()
         private val abbruch = AtomicBoolean()
 
-        fun aktiv() = !abbruch.get() && jetzt() - beginn in 0 until EMPFANG_MS
+        fun restzeit(): Long {
+            val vergangen = jetzt() - beginn
+            return if (!abbruch.get() && vergangen in 0 until EMPFANG_MS) EMPFANG_MS - vergangen else 0
+        }
+
+        fun aktiv() = restzeit() > 0
+        fun darfEmpfangen(entsperrt: Boolean, verbunden: Boolean) = entsperrt && verbunden && aktiv()
+        fun darfUebernehmen(entsperrt: Boolean, verbunden: Boolean, vordergrund: Boolean, interaktiv: Boolean) =
+            vordergrund && interaktiv && darfEmpfangen(entsperrt, verbunden)
         fun abbrechen() { abbruch.set(true) }
     }
 }
