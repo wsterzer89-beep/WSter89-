@@ -12,6 +12,11 @@ internal class ScanUebergabe(val diagnose: ScanDiagnose) {
     val fertig = CompletableFuture<Versiegelt>()
     val verfuegbarBis = SystemClock.elapsedRealtime() + 120_000L
 
+    fun pruefen() {
+        signal.throwIfCanceled()
+        if (SystemClock.elapsedRealtime() >= verfuegbarBis) throw android.os.OperationCanceledException()
+    }
+
     fun schliessen() {
         fertig.whenComplete { eingang, _ -> eingang?.schliessen() }
         // Provider cancellation may make a remote Binder call.
@@ -26,12 +31,14 @@ internal class ScanUebergabe(val diagnose: ScanDiagnose) {
         private var key: SecretKey?
     ) {
         @Synchronized
-        fun oeffnen(vorschau: (ByteArray) -> android.graphics.Bitmap): ExternerImport.Datei {
+        fun oeffnen(pruefen: () -> Unit = {}, vorschau: (ByteArray) -> android.graphics.Bitmap): ExternerImport.Datei {
+            pruefen()
             val schluessel = checkNotNull(key)
             val pdf = ByteArray(groesse)
             try {
                 var position = 0
                 for ((index, block) in verschluesselt.withIndex()) {
+                    pruefen()
                     val klar = ArchivKryptografie.entschluesseln(block, schluessel, blockNummer(index))
                     try {
                         klar.copyInto(pdf, position)
@@ -39,7 +46,15 @@ internal class ScanUebergabe(val diagnose: ScanDiagnose) {
                     } finally { klar.fill(0) }
                 }
                 check(position == groesse)
-                return ExternerImport.Datei(id, name, pdf, vorschau(pdf))
+                pruefen()
+                val bild = vorschau(pdf)
+                try {
+                    pruefen()
+                    return ExternerImport.Datei(id, name, pdf, bild)
+                } catch (e: Exception) {
+                    bild.recycle()
+                    throw e
+                }
             } catch (e: Exception) {
                 pdf.fill(0)
                 throw e
@@ -57,15 +72,18 @@ internal class ScanUebergabe(val diagnose: ScanDiagnose) {
             private const val BLOCK = 64 * 1024
             private fun blockNummer(index: Int) = java.nio.ByteBuffer.allocate(Int.SIZE_BYTES).putInt(index).array()
 
-            fun erstellen(datei: ExternerImport.Datei): Versiegelt {
+            fun erstellen(datei: ExternerImport.Datei, pruefen: () -> Unit = {}): Versiegelt {
                 val bloecke = mutableListOf<ByteArray>()
                 return try {
+                    pruefen()
                     val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
                     for ((index, offset) in (datei.pdf.indices step BLOCK).withIndex()) {
+                        pruefen()
                         val klar = datei.pdf.copyOfRange(offset, minOf(offset + BLOCK, datei.pdf.size))
                         try { bloecke.add(ArchivKryptografie.verschluesseln(klar, key, blockNummer(index))) }
                         finally { klar.fill(0) }
                     }
+                    pruefen()
                     Versiegelt(datei.id, datei.name, bloecke, datei.pdf.size, key)
                 } catch (e: Exception) {
                     bloecke.forEach { it.fill(0) }

@@ -134,4 +134,6 @@
     <string name="assistant_select_all">تحديد الكل</string>
     <string name="assistant_clear_selection">إلغاء التحديد</string>
     <string name="assistant_confirm_share">مشاركة %1$d مستندات؟</string>
+    <string name="single_pdf_share_notice">سيتلقى التطبيق المحدد نسخة مفكوكة التشفير من ملف PDF. هل تريد مشاركتها؟</string>
+    <string name="single_pdf_share_failed">تعذرت مشاركة ملف PDF.</string>
 </resources>

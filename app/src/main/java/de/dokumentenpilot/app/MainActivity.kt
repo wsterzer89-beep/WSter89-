@@ -5785,7 +5785,7 @@ class MainActivity : Activity() {
                         { uris, signal -> scanSeitenZuPdf(uris, signal, diagnose) }, diagnose) { pdf -> importVorschau(pdf, quelle.erwarteteSeiten) }
                     diagnose.phase = ScanDiagnose.Phase.PUFFER
                     diagnose.teil = null
-                    ScanUebergabe.Versiegelt.erstellen(datei)
+                    ScanUebergabe.Versiegelt.erstellen(datei, uebergabe::pruefen)
                 }
                 erfasst.fold(uebergabe.fertig::complete, uebergabe.fertig::completeExceptionally)
             }
@@ -5835,7 +5835,10 @@ class MainActivity : Activity() {
                 val ergebnis = runCatching {
                     if (serie.signal.isCanceled) throw android.os.OperationCanceledException()
                     diagnose.phase = ScanDiagnose.Phase.VORSCHAU
-                    versiegelt.oeffnen { importVorschau(it, scan.quelle.erwarteteSeiten) }
+                    versiegelt.oeffnen(
+                        { serie.signal.throwIfCanceled(); scan.uebergabe.pruefen() },
+                        { importVorschau(it, scan.quelle.erwarteteSeiten) }
+                    )
                 }
                 versiegelt.schliessen()
                 val datei = ergebnis.getOrNull()
@@ -6674,80 +6677,59 @@ class MainActivity : Activity() {
             .sitzungDialogAnzeigen()
     }
 
-    private fun dokumentTeilen(
-        dateiName: String
-    ) {
+    private fun dokumentTeilen(dateiName: String) {
         AlertDialog.Builder(this)
-            .setTitle(getString(R.string.ui_text_037))
-            .setMessage(
-                "Beim Teilen wird eine entschlüsselte " +
-                "Kopie der PDF an die ausgewählte App " +
-                "weitergegeben. Dort ist sie nicht mehr " +
-                "durch DokumentenPilot geschützt.\n\n" +
-                "Möchtest du fortfahren?"
-            )
-            .setPositiveButton(getString(R.string.ui_text_003)) { _, _ ->
-                try {
-                    val pdfDatei =
-                        run {
-                                                val originalName = dokumente.find {
-                                                    it.first == dateiName
-                                                }?.second ?: "Dokument"
+            .setTitle(R.string.ui_text_037)
+            .setMessage(R.string.single_pdf_share_notice)
+            .setPositiveButton(R.string.ui_text_003) { _, _ -> einzelPdfVorbereiten(dateiName) }
+            .setNegativeButton(R.string.ui_text_000, null)
+            .sitzungDialogAnzeigen()
+    }
 
-                                                val sichererName = originalName
-                                                    .substringAfterLast('/')
-                                                    .substringAfterLast('\\')
-                                                    .replace(Regex("""[\\/:*?"<>|]"""), "_")
-                                                    .ifBlank { "Dokument" }
-
-                                                val pdfName = if (
-                                                    sichererName.endsWith(".pdf", ignoreCase = true)
-                                                ) sichererName else "$sichererName.pdf"
-
-                                                TemporaerePdfFreigabe.erstellen(this, "pdf_einzelversand",
-                                                    pdfName.take(180), dokumentEntschluesseln(dateiName))
-                                            }
-
-                    val uri = FileProvider.getUriForFile(
-                        this,
-                        "$packageName.fileprovider",
-                        pdfDatei
-                    )
-
-                    val intent = Intent(
-                        Intent.ACTION_SEND
-                    ).apply {
-                        type = "application/pdf"
-                        putExtra(
-                            Intent.EXTRA_STREAM,
-                            uri
-                        )
-                        addFlags(
-                            Intent.FLAG_GRANT_READ_URI_PERMISSION
-                        )
-                        clipData =
-                            android.content.ClipData.newUri(
-                                contentResolver,
-                                "PDF",
-                                uri
-                            )
+    private fun einzelPdfVorbereiten(id: String) {
+        if (!entsperrt || !appImVordergrund || !FamilienArchivAustausch.gueltig(id)) return
+        val generation = ocrGeneration
+        val ursprung = findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        val titel = dokumente.find { it.first == id }?.second.orEmpty()
+        val name = pdfDateiname(titel.ifBlank { getString(R.string.external_import_default_name) }.take(160))
+        fun erlaubt() = entsperrt && appImVordergrund && ocrGeneration == generation
+        archivArbeiter.execute {
+            val ergebnis = runCatching {
+                check(erlaubt())
+                val datei = File(filesDir, "dokumente/$id")
+                val laenge = SicherungPdf.groesse(datei)
+                FamilienGrossTransfer.platz(cacheDir, laenge.toLong())
+                FamilienGrossTransfer.mitSpeicher(this, laenge, ArchivPdfBloecke.istBlockdatei(datei)) {
+                    TemporaerePdfFreigabe.erstellen(this, "pdf_einzelversand", name) { ziel ->
+                        SicherungPdf.lesen(datei, laenge, schluesselHolen(erzeugenErlaubt = false),
+                            { check(erlaubt() && !Thread.currentThread().isInterrupted) }, ziel,
+                            authentifiziertVorAusgabe = true)
+                        check(erlaubt())
                     }
-
-                    startActivity(
-                        Intent.createChooser(
-                            intent,
-                            "PDF teilen mit"
-                        )
-                    )
-
-                } catch (e: Exception) {
-                    meldung(
-                        "PDF konnte nicht geteilt werden"
-                    )
                 }
             }
-            .setNegativeButton(getString(R.string.ui_text_000), null)
-            .sitzungDialogAnzeigen()
+            runOnUiThread {
+                val kopie = ergebnis.getOrNull()
+                if (!erlaubt() || isDestroyed || isFinishing ||
+                    findViewById<ViewGroup>(android.R.id.content).getChildAt(0) !== ursprung) {
+                    kopie?.let { TemporaerePdfFreigabe.verwerfen(this, it) }
+                    return@runOnUiThread
+                }
+                runCatching {
+                    val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", checkNotNull(kopie))
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/pdf"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        clipData = android.content.ClipData.newRawUri("PDF", uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(intent, getString(R.string.ui_text_037)))
+                }.onFailure {
+                    kopie?.let { TemporaerePdfFreigabe.verwerfen(this, it) }
+                    meldung(getString(R.string.single_pdf_share_failed))
+                }
+            }
+        }
     }
 
     // DOKUMENTENLISTE MIT OCR-SUCHE
