@@ -24,7 +24,7 @@ class ArchivSicherungTest {
             val datei = File(File(quelle.filesDir, "dokumente").apply { mkdirs() }, id)
             val key = ArchivSchluessel.holen(quelle, erzeugen = true)
             val groesse = SicherungFormat.MAX_PDF_DATEI
-            val hash = SicherungPdf.ablegen(datei, groesse, key, {}) { aus ->
+            val hash = SicherungPdf.ablegen(datei, groesse, key, {}, blockformat = true) { aus ->
                 val block = ByteArray(SicherungFormat.PDF_BLOCK) { 65 }
                 repeat(groesse / block.size) { i ->
                     if (i == 0) "%PDF-1.7".toByteArray().copyInto(block)

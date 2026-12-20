@@ -225,7 +225,12 @@ internal class ArchivSicherung(
                         if (pdf == null) check(zwischen.delete())
                     } else {
                         idMap[doc.id] = id
-                        if (pdf != null) ablegen(zwischen, ArchivKryptografie.verschluesseln(pdf, zielKey))
+                        if (pdf != null) {
+                            if (pdf.size > FamilienArchivAustausch.MAX_PDF) {
+                                if (ablage.usableSpace < ArchivPdfBloecke.dateilaenge(pdf.size)) throw PlatzFehlt()
+                                SicherungPdf.ablegen(zwischen, pdf.size, zielKey, aktiv, blockformat = true) { it.write(pdf) }
+                            } else ablegen(zwischen, ArchivKryptografie.verschluesseln(pdf, zielKey))
+                        }
                         if (ocr.isNotEmpty()) ablegen(File(ablage, "$id.ocr"), ArchivKryptografie.verschluesseln(ocr, zielKey))
                         neu.add(Neu(id, doc, hash, ocr.isNotEmpty()))
                     }
