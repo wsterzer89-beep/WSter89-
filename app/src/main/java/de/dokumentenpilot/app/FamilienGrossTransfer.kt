@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal object FamilienGrossTransfer {
     class RessourcenFehlen : java.io.IOException()
     const val EMPFANG_MS = 5 * 60_000L
+    const val EMPFANG_MAX_MS = 15 * 60_000L
     private const val MIB = 1024L * 1024
     private var reserviert = 0L
     private val bereinigt = AtomicBoolean()
@@ -85,10 +86,19 @@ internal object FamilienGrossTransfer {
     class Empfang(private val jetzt: () -> Long) {
         private val beginn = jetzt()
         private val abbruch = AtomicBoolean()
+        @Volatile private var letzterBlock = beginn
 
         fun restzeit(): Long {
-            val vergangen = jetzt() - beginn
-            return if (!abbruch.get() && vergangen in 0 until EMPFANG_MS) EMPFANG_MS - vergangen else 0
+            val zeit = jetzt()
+            val seitStart = zeit - beginn
+            val seitBlock = zeit - letzterBlock
+            return if (!abbruch.get() && seitStart in 0 until EMPFANG_MAX_MS && seitBlock in 0 until EMPFANG_MS)
+                minOf(EMPFANG_MAX_MS - seitStart, EMPFANG_MS - seitBlock) else 0
+        }
+
+        fun blockEmpfangen() {
+            check(aktiv())
+            letzterBlock = jetzt()
         }
 
         fun aktiv() = restzeit() > 0

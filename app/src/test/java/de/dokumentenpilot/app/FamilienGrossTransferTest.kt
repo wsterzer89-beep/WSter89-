@@ -112,6 +112,23 @@ class FamilienGrossTransferTest {
         assertFalse(job.darfUebernehmen(true, true, vordergrund = true, interaktiv = true))
     }
 
+    @Test fun nurErfassteBloeckeVerlaengernBisZurAbsolutenFrist() {
+        var zeit = 100L
+        val job = FamilienGrossTransfer.Empfang { zeit }
+        repeat(3) {
+            zeit += 4 * 60_000
+            job.blockEmpfangen()
+            assertTrue(job.aktiv())
+        }
+        assertEquals(3 * 60_000L, job.restzeit())
+        zeit += 3 * 60_000
+        assertFalse(job.aktiv())
+        assertThrows(IllegalStateException::class.java) { job.blockEmpfangen() }
+        val untätig = FamilienGrossTransfer.Empfang { zeit }
+        zeit += 5 * 60_000
+        assertFalse(untätig.aktiv())
+    }
+
     @Test fun speichergrenzeUndEmpfangsfristSindFailClosed() {
         val bedarf = FamilienGrossTransfer.budget(100 * 1024 * 1024)
         assertTrue(FamilienGrossTransfer.reicht(bedarf, 0, bedarf, bedarf))
