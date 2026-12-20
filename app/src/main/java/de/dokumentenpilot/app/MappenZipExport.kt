@@ -33,7 +33,7 @@ internal class MappenZipExport(
     private var kopieren: CancellationSignal? = null
     private var geschlossen = false
 
-    fun starten(dokumente: List<Pair<String, String>>, speichern: Boolean) {
+    fun starten(mappenname: String, dokumente: List<Pair<String, String>>, speichern: Boolean) {
         if (geschlossen || !fenster.erlaubt() || pickerOffen || lauf != null ||
             zip != null || kopieren != null || dokumente.isEmpty()) return
         val signal = CancellationSignal()
@@ -53,7 +53,7 @@ internal class MappenZipExport(
                     Math.addExact(summe, Math.addExact(laenge + laenge / 500, 1024))
                 }
                 if (app.cacheDir.usableSpace < groesse) throw PlatzFehlt()
-                val ziel = TemporaerePdfFreigabe.neueDatei(app, "zip_versand", activity.getString(R.string.folder_zip_filename))
+                val ziel = TemporaerePdfFreigabe.neueDatei(app, "zip_versand", MappenZip.dateiname(mappenname, activity.getString(R.string.folder_zip_filename)))
                 datei = ziel
                 val eintraege = auswahl.map { (id, titel) ->
                     MappenZip.Dokument(titel) {
@@ -149,7 +149,7 @@ internal class MappenZipExport(
                     }
                 } else {
                     try {
-                        val uri = TemporaerePdfFreigabe.freigeben(activity, datei)
+                        val uri = TemporaerePdfFreigabe.freigeben(activity, datei, LESEFREIGABE_MS)
                         val intent = Intent(Intent.ACTION_SEND).apply {
                             type = "application/zip"
                             putExtra(Intent.EXTRA_STREAM, uri)
@@ -282,5 +282,6 @@ internal class MappenZipExport(
 
     companion object {
         private const val ANFRAGE = 9047
+        private const val LESEFREIGABE_MS = 10 * 60_000L
     }
 }

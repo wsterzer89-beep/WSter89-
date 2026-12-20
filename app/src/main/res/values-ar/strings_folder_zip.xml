@@ -6,7 +6,7 @@
     <string name="folder_zip_working">جارٍ إعداد ملف ZIP…</string>
     <string name="folder_zip_progress">المستندات المكتملة: %1$d من %2$d · تمت معالجة %3$s</string>
     <string name="folder_zip_copy_progress">تم حفظ %1$s من %2$s</string>
-    <string name="folder_zip_size">حجم ملف ZIP: %1$s. يحتوي الملف على مستندات PDF غير مشفّرة وغير محمية بكلمة مرور. يمكن للتطبيقات المستلِمة وموفري التخزين قراءتها. قد تُطبق حدود على حجم المرفقات.</string>
+    <string name="folder_zip_size">حجم ملف ZIP: %1$s. يحتوي الملف على مستندات PDF غير مشفّرة وغير محمية بكلمة مرور. يمكن للتطبيقات المستلِمة وموفري التخزين قراءتها. قد تُطبق حدود على حجم المرفقات. يظهر اسم المجلد كاسم للملف أمام المستلمين وموفري التخزين.</string>
     <string name="folder_zip_no_space">لا توجد مساحة تخزين كافية على الجهاز لتصدير ملف ZIP.</string>
     <string name="folder_zip_failed">تعذّر إكمال تصدير ملف ZIP.</string>
     <string name="folder_zip_saved">تم حفظ ملف ZIP.</string>

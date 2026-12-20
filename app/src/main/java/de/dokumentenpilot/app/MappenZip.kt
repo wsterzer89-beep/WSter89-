@@ -79,14 +79,7 @@ internal object MappenZip {
     }
 
     private fun eintragsname(titel: String, namen: MutableSet<String>): String {
-        val bereinigt = Normalizer.normalize(titel, Normalizer.Form.NFC)
-            .replace(Regex("[\\\\/:*?\"<>|\\p{C}]"), "_")
-            .trim(' ', '.')
-        val ohneEndung = if (bereinigt.endsWith(".pdf", ignoreCase = true)) bereinigt.dropLast(4) else bereinigt
-        // Leave room for the extension and collision suffix within 255 UTF-8 bytes.
-        val ende = ohneEndung.offsetByCodePoints(0, minOf(60, ohneEndung.codePointCount(0, ohneEndung.length)))
-        val basis = ohneEndung.substring(0, ende).trim(' ', '.').ifEmpty { "PDF" }
-        val stamm = if (basis.substringBefore('.').matches(RESERVIERT)) "_$basis" else basis
+        val stamm = dateistamm(titel, ".pdf", "PDF")
         var nummer = 1
         var name = "$stamm.pdf"
         while (!namen.add(name.lowercase(Locale.ROOT))) {
@@ -96,5 +89,20 @@ internal object MappenZip {
         return name
     }
 
+    fun dateiname(mappe: String, fallback: String): String =
+        dateistamm(mappe, ".zip", fallback.removeSuffix(".zip")) + ".zip"
+
+    private fun dateistamm(titel: String, endung: String, fallback: String): String {
+        val bereinigt = Normalizer.normalize(titel, Normalizer.Form.NFC)
+            .replace(UNSICHER, "_")
+            .trim(' ', '.')
+        val ohneEndung = if (bereinigt.endsWith(endung, ignoreCase = true))
+            bereinigt.dropLast(endung.length) else bereinigt
+        val ende = ohneEndung.offsetByCodePoints(0, minOf(60, ohneEndung.codePointCount(0, ohneEndung.length)))
+        val basis = ohneEndung.substring(0, ende).trim(' ', '.').ifEmpty { fallback }
+        return if (basis.substringBefore('.').matches(RESERVIERT)) "_$basis" else basis
+    }
+
+    private val UNSICHER = Regex("""[\\/:*?"<>|\p{C}]""")
     private val RESERVIERT = Regex("CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]", RegexOption.IGNORE_CASE)
 }

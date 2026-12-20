@@ -6,7 +6,7 @@
     <string name="folder_zip_working">Подготовка ZIP-архива…</string>
     <string name="folder_zip_progress">Обработано документов: %1$d из %2$d · %3$s</string>
     <string name="folder_zip_copy_progress">Сохранено %1$s из %2$s</string>
-    <string name="folder_zip_size">Размер ZIP: %1$s. В архиве находятся незашифрованные PDF без защиты паролем. Приложения-получатели и поставщики хранилищ могут их читать. Размер вложений может быть ограничен.</string>
+    <string name="folder_zip_size">Размер ZIP: %1$s. В архиве находятся незашифрованные PDF без защиты паролем. Приложения-получатели и поставщики хранилищ могут их читать. Размер вложений может быть ограничен. Получатели и поставщики хранилищ видят название папки в имени файла.</string>
     <string name="folder_zip_no_space">На устройстве недостаточно места для экспорта в ZIP.</string>
     <string name="folder_zip_failed">Не удалось завершить экспорт в ZIP.</string>
     <string name="folder_zip_saved">ZIP-архив сохранён.</string>
