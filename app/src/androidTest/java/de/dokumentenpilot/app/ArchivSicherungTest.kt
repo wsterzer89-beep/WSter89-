@@ -311,7 +311,13 @@ class ArchivSicherungTest {
         }
     }
 
-    @Test fun tlsGeraetewechselMitFuenftausendDokumentenUndUnveraenderterQuelle() {
+    @Test fun tlsGeraetewechselMitFuenftausendDokumentenUndUnveraenderterQuelle() =
+        tlsGeraetewechsel(5_000, gross = false)
+
+    @Test fun tlsGeraetewechselMitHundertMiBEinzeldateiUndUnveraenderterQuelle() =
+        tlsGeraetewechsel(3, gross = true)
+
+    private fun tlsGeraetewechsel(anzahl: Int, gross: Boolean) {
         val app = InstrumentationRegistry.getInstrumentation().targetContext
         val quelle = TestArchiv(app)
         val ziel = TestArchiv(app)
@@ -322,12 +328,27 @@ class ArchivSicherungTest {
             val zielKey = ArchivSchluessel.holen(ziel, erzeugen = true)
             val ordner = File(quelle.filesDir, "dokumente").apply { mkdirs() }
             val erwartet = linkedMapOf<String, String>()
-            val index = List(5_000) { nummer ->
+            val index = List(anzahl) { nummer ->
                 val id = "${UUID.randomUUID()}.dp"
                 val titel = "Synthetischer Beleg $nummer"
-                val pdf = "%PDF-1.4\n%$nummer ${"D".repeat(4_000)}\n%%EOF".toByteArray()
-                erwartet[titel] = DokumentDuplikate.sha256(pdf)
-                File(ordner, id).writeBytes(ArchivKryptografie.verschluesseln(pdf, quellKey))
+                val datei = File(ordner, id)
+                if (gross && nummer == 2) {
+                    val laenge = SicherungFormat.MAX_PDF_DATEI
+                    erwartet[titel] = SicherungPdf.ablegen(datei, laenge, quellKey, {}) { aus ->
+                        val block = ByteArray(SicherungFormat.PDF_BLOCK) { 65 }
+                        repeat(laenge / block.size) { i ->
+                            if (i == 0) "%PDF-1.7".toByteArray().copyInto(block)
+                            if (i == 1) block.fill(65)
+                            if (i == laenge / block.size - 1)
+                                "%%EOF".toByteArray().let { it.copyInto(block, block.size - it.size) }
+                            aus.write(block)
+                        }
+                    }
+                } else {
+                    val pdf = "%PDF-1.4\n%$nummer ${"D".repeat(4_000)}\n%%EOF".toByteArray()
+                    erwartet[titel] = DokumentDuplikate.sha256(pdf)
+                    datei.writeBytes(ArchivKryptografie.verschluesseln(pdf, quellKey))
+                }
                 id to titel
             }
             FamilienArchivDaten.indexSpeichern(quelle, index)
@@ -353,6 +374,8 @@ class ArchivSicherungTest {
 
             val quelleTransfer = ArchivSicherung(quelle) { quellKey }
             val zielTransfer = ArchivSicherung(ziel)
+            assertEquals(gross, quelleTransfer.transferBrauchtBlockformat())
+            if (gross) assertThrows(SicherungPdf.ZuGross::class.java) { quelleTransfer.transferPlatzbedarf() }
             val loopback = java.net.InetAddress.getLoopbackAddress()
             val vorherPss = android.os.Debug.getPss()
             val maxPss = java.util.concurrent.atomic.AtomicLong(vorherPss)
@@ -368,7 +391,7 @@ class ArchivSicherungTest {
                 server.use { listener ->
                     listener.enabledProtocols = arrayOf("TLSv1.3")
                     listener.soTimeout = 10_000
-                    val qr = GeraetewechselProtokoll.einladen("192.168.10.3", listener.localPort, tls.fingerprint)
+                    val qr = GeraetewechselProtokoll.einladen("192.168.10.3", listener.localPort, tls.fingerprint, blockformat = gross)
                     val sender = worker.submit {
                         (listener.accept() as javax.net.ssl.SSLSocket).use { socket ->
                             socket.enabledProtocols = arrayOf("TLSv1.3")
@@ -380,7 +403,7 @@ class ArchivSicherungTest {
                                 GeraetewechselProtokoll.Autorisierung(android.os.SystemClock::elapsedRealtime),
                                 { quellCode.set(it); true }, {}) { quelleRolle, _, _ ->
                                 check(quelleRolle)
-                                GeraetewechselArchivTransfer(quelleTransfer, ein, aus, {}) { _, _, _ -> }
+                                GeraetewechselArchivTransfer(quelleTransfer, ein, aus, {}, blockformat = gross) { _, _, _ -> }
                                     .senden("en") {}
                             }
                         }
@@ -395,9 +418,9 @@ class ArchivSicherungTest {
                         val aus = java.io.DataOutputStream(socket.outputStream)
                         GeraetewechselProtokoll.austausch(ein, aus, qr, null, { zielCode.set(it); true }, {}) { quelleRolle, _, _ ->
                             check(!quelleRolle)
-                            GeraetewechselArchivTransfer(zielTransfer, ein, aus, {}) { _, _, bytes -> empfangen.set(bytes) }
+                            GeraetewechselArchivTransfer(zielTransfer, ein, aus, {}, blockformat = gross) { _, _, bytes -> empfangen.set(bytes) }
                                 .empfangen({ bedarf -> check(ziel.cacheDir.usableSpace > bedarf) }, { plan ->
-                                    assertEquals(5_000, plan.neu.size)
+                                    assertEquals(anzahl, plan.neu.size)
                                     assertEquals(0, plan.duplikate)
                                     assertTrue(FamilienArchivDaten.indexLesen(ziel).isEmpty())
                                     true
@@ -412,11 +435,11 @@ class ArchivSicherungTest {
             assertEquals(quellCode.get(), zielCode.get())
             val zielIndex = FamilienArchivDaten.indexLesen(ziel)
             assertEquals(erwartet, zielIndex.associate { (id, titel) ->
-                titel to DokumentDuplikate.sha256(FamilienArchivDaten.entschluesseln(ziel, id))
+                titel to SicherungPdf.hash(File(File(ziel.filesDir, "dokumente"), id), zielKey) {}
             })
             assertEquals(index, FamilienArchivDaten.indexLesen(quelle))
             assertEquals(erwartet, index.associate { (id, titel) ->
-                titel to DokumentDuplikate.sha256(ArchivKryptografie.entschluesseln(File(ordner, id).readBytes(), quellKey))
+                titel to SicherungPdf.hash(File(ordner, id), quellKey) {}
             })
             val zielIds = ids.map { id -> zielIndex.single { it.second == index.first { eintrag -> eintrag.first == id }.second }.first }
             val zielMappe = UnterlagenMappen(ziel).laden().single()
@@ -437,8 +460,8 @@ class ArchivSicherungTest {
                 ArchivKryptografie.entschluesseln(chiffriert, quellKey)
             }
             assertEquals(erwartet[index[0].second], DokumentDuplikate.sha256(ArchivKryptografie.entschluesseln(chiffriert, zielKey)))
-            assertTrue(empfangen.get() > 20_000_000L)
-            android.util.Log.i("DokumentenPilotQR", "QR5000_OK docs=5000 bytes=${empfangen.get()} duration_ms=$dauer " +
+            assertTrue(empfangen.get() > (if (gross) SicherungFormat.MAX_PDF_DATEI else 20_000_000).toLong())
+            android.util.Log.i("DokumentenPilotQR", "QR_TLS_OK docs=$anzahl bytes=${empfangen.get()} duration_ms=$dauer " +
                 "pss_start_kib=$vorherPss pss_max_sample_kib=${maxPss.get()}")
         } finally {
             worker.shutdownNow()
