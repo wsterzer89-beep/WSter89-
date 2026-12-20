@@ -74,4 +74,39 @@ class SicherungFormatTest {
         }
     }
 
+    @Test fun grosseSicherungMitZweiPdfBloeckenBleibtLesbar() {
+        val datei = java.io.File.createTempFile("dpbackup-synthetisch-", ".dpbackup")
+        try {
+            val pdf = ByteArray(SicherungFormat.MAX_PDF)
+            "%PDF-1.4".toByteArray().copyInto(pdf)
+            val erwartet = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(pdf)
+            datei.outputStream().buffered().use { ausgabe ->
+                val schreiber = SicherungFormat.Schreiber(ausgabe, code)
+                schreiber.schreiben(SicherungFormat.METADATEN, "{}".toByteArray())
+                repeat(2) {
+                    schreiber.schreiben(SicherungFormat.PDF, pdf)
+                    schreiber.schreiben(SicherungFormat.OCR, "Synthetischer Text $it".toByteArray())
+                }
+                assertThrows(IllegalArgumentException::class.java) {
+                    schreiber.schreiben(SicherungFormat.PDF, ByteArray(SicherungFormat.MAX_PDF + 1))
+                }
+                schreiber.beenden()
+            }
+            assertTrue(datei.length() > 128L * 1024 * 1024)
+            datei.inputStream().buffered().use { eingabe ->
+                val leser = SicherungFormat.Leser(eingabe, code)
+                assertEquals("{}", leser.lesen(SicherungFormat.METADATEN).decodeToString())
+                repeat(2) {
+                    val klartext = leser.lesen(SicherungFormat.PDF)
+                    assertArrayEquals(erwartet, java.security.MessageDigest.getInstance("SHA-256").digest(klartext))
+                    assertEquals("Synthetischer Text $it", leser.lesen(SicherungFormat.OCR).decodeToString())
+                }
+                assertTrue(leser.lesen(SicherungFormat.ENDE).isEmpty())
+            }
+        } finally {
+            datei.delete()
+        }
+    }
+
 }
