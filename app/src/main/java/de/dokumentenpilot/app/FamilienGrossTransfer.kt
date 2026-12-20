@@ -103,9 +103,9 @@ internal object FamilienGrossTransfer {
         }
 
         fun aktiv() = restzeit() > 0
-        fun darfEmpfangen(entsperrt: Boolean, verbunden: Boolean) = entsperrt && verbunden && aktiv()
-        fun darfUebernehmen(entsperrt: Boolean, verbunden: Boolean, vordergrund: Boolean, interaktiv: Boolean) =
-            vordergrund && interaktiv && darfEmpfangen(entsperrt, verbunden)
+        fun darfEmpfangen(verbunden: Boolean, dienstAktiv: Boolean) = verbunden && dienstAktiv && aktiv()
+        fun darfUebernehmen(archivAktiv: Boolean, verbunden: Boolean, dienstAktiv: Boolean) =
+            archivAktiv && darfEmpfangen(verbunden, dienstAktiv)
         fun abbrechen() { abbruch.set(true) }
     }
 }
