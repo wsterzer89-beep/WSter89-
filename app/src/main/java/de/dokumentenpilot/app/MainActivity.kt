@@ -2902,7 +2902,7 @@ class MainActivity : Activity() {
             },
             katalogEmpfangen = { peer, eintraege, _ ->
                 if (wiederverbinden && pilot.aktiv()) {
-                    val gespeichert = FamilienSynchronbestand(this).speichern(peer, eintraege)
+                    val gespeichert = FamilienSynchronbestand(this).speichern(peer, eintraege, pilot::aktiv)
                     if (nurSynchronisieren) check(gespeichert)
                 }
             },
